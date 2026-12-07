@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.hp.genshinhypostases.GenshinHypostases;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.PyroHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
 import org.hp.genshinhypostases.entity.sub.CryoFrostFruitEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
@@ -61,8 +62,11 @@ public final class HypostasisGeoRenderers {
     // 七大无相 Boss 通用渲染器（禁用死亡侧翻 90 度、扩大全屏技能视锥剔除包围盒、启用半透明与自发光贴图层）
     public static final class BossRenderer<T extends AbstractHypostasisEntity> extends GeoEntityRenderer<T> {
         public BossRenderer(EntityRendererProvider.Context ctx, String modelId) {
-            super(ctx, new DynamicGeoModel<>(modelId, modelId,
-                    e -> rl("textures/entity/" + modelId + ".png")));
+            this(ctx, modelId, e -> rl("textures/entity/" + modelId + ".png"));
+        }
+
+        public BossRenderer(EntityRendererProvider.Context ctx, String modelId, Function<T, ResourceLocation> texResolver) {
+            super(ctx, new DynamicGeoModel<>(modelId, modelId, texResolver));
             this.shadowRadius = 0.95F;
             this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
         }
@@ -101,6 +105,13 @@ public final class HypostasisGeoRenderers {
                                         @Nullable MultiBufferSource bufferSource, float partialTick) {
             return RenderType.entityTranslucent(texture);
         }
+    }
+
+    // 无相之火专属动态双态渲染器：燃烧态渲染炽金流火外壳，外焰被水浇灭后实时切换为暗炭火山冷却岩贴图与余烬发光层！
+    public static BossRenderer<PyroHypostasisEntity> createPyroBoss(EntityRendererProvider.Context ctx) {
+        ResourceLocation ignitedTex = rl("textures/entity/pyro_hypostasis.png");
+        ResourceLocation extinguishedTex = rl("textures/entity/pyro_hypostasis_extinguished.png");
+        return new BossRenderer<>(ctx, "pyro_hypostasis", e -> e.isIgnited() ? ignitedTex : extinguishedTex);
     }
 
     public static SubEntityRenderer<RevivalPrismEntity> createRevivalPrism(EntityRendererProvider.Context ctx) {

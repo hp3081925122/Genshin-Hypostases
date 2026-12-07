@@ -24,7 +24,7 @@ public final class HypostasisClientEvents {
         event.registerEntityRenderer(ModRegistry.CRYO_HYPOSTASIS.get(),
                 ctx -> new HypostasisGeoRenderers.BossRenderer<>(ctx, "cryo_hypostasis"));
         event.registerEntityRenderer(ModRegistry.PYRO_HYPOSTASIS.get(),
-                ctx -> new HypostasisGeoRenderers.BossRenderer<>(ctx, "pyro_hypostasis"));
+                HypostasisGeoRenderers::createPyroBoss);
         event.registerEntityRenderer(ModRegistry.HYDRO_HYPOSTASIS.get(),
                 ctx -> new HypostasisGeoRenderers.BossRenderer<>(ctx, "hydro_hypostasis"));
         event.registerEntityRenderer(ModRegistry.DENDRO_HYPOSTASIS.get(),
