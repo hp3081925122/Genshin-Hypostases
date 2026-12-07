@@ -3,6 +3,7 @@ package org.hp.genshinhypostases.entity.boss;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -15,6 +16,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.hp.genshinhypostases.GenshinHypostasesConfig;
@@ -66,12 +71,12 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     public void tick() {
         super.tick();
-        // 严寒气场：交战期间柔和叠加附近玩家的冰冻值，手持火源或阴燃之珠可抵御严寒
+        // 严寒气场：交战期间柔和叠加附近玩家的冰冻值，手持火源或靠近场地四周「遗迹之烛」篝火可实时消退严寒！
         if (!this.level().isClientSide && this.isAlive() && this.getTarget() != null && this.tickCount % 15 == 0) {
             AABB chillBox = this.getBoundingBox().inflate(15.0D, 5.0D, 15.0D);
             for (Player p : this.level().getEntitiesOfClass(Player.class, chillBox, this::isValidCombatTarget)) {
-                if (isHoldingWarmItem(p) || p.isOnFire()) {
-                    p.setTicksFrozen(Math.max(0, p.getTicksFrozen() - 12));
+                if (isHoldingWarmItem(p) || p.isOnFire() || isNearWarmHeatSource(p)) {
+                    p.setTicksFrozen(Math.max(0, p.getTicksFrozen() - 26));
                 } else {
                     int cap = p.getTicksRequiredToFreeze() + 10;
                     p.setTicksFrozen(Math.min(cap, p.getTicksFrozen() + 6));
@@ -90,6 +95,22 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
         return s.is(Items.TORCH) || s.is(Items.CAMPFIRE) || s.is(Items.LANTERN)
                 || s.is(Items.FLINT_AND_STEEL) || s.is(Items.BLAZE_ROD) || s.is(Items.LAVA_BUCKET)
                 || s.is(ModRegistry.SMOLDERING_PEARL.get());
+    }
+
+    // 检测玩家是否靠近雪山场地四周点燃的「遗迹之烛」火盆柱、篝火或火焰热源
+    private static boolean isNearWarmHeatSource(Player p) {
+        BlockPos origin = p.blockPosition();
+        Level lvl = p.level();
+        for (BlockPos check : BlockPos.betweenClosed(origin.offset(-4, -2, -4), origin.offset(4, 3, 4))) {
+            BlockState st = lvl.getBlockState(check);
+            if (st.getBlock() instanceof CampfireBlock && st.getValue(CampfireBlock.LIT)) {
+                return true;
+            }
+            if (st.getBlock() instanceof BaseFireBlock || st.is(Blocks.LAVA) || st.is(Blocks.MAGMA_BLOCK)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

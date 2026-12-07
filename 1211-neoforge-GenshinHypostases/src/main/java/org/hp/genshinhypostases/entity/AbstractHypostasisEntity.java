@@ -92,6 +92,8 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     protected int nextSkillCooldown = 30;
     protected int skillCursor = 0;
     protected boolean defeatedPermanently = false;
+    @Nullable
+    protected BlockPos arenaHomePos = null;
 
     private String clientLastAnimKey = "";
     private boolean clientLastLoop = true;
@@ -302,6 +304,12 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
                 if (this.getTarget() == null && sid == STATE_GUARD_MOVE && st > 40) {
                     switchState(STATE_IDLE, 80, "idle", true, false);
                 }
+                if (this.getTarget() == null && this.arenaHomePos != null && this.tickCount % 20 == 0) {
+                    double dHome = this.distanceToSqr(this.arenaHomePos.getX() + 0.5D, this.arenaHomePos.getY(), this.arenaHomePos.getZ() + 0.5D);
+                    if (dHome > 16.0D * 16.0D) {
+                        this.getNavigation().moveTo(this.arenaHomePos.getX() + 0.5D, this.arenaHomePos.getY(), this.arenaHomePos.getZ() + 0.5D, 1.1D);
+                    }
+                }
             } else {
                 tickActiveSkill(sid, st, this.getTarget());
             }
@@ -511,16 +519,26 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         this.bossEvent.removePlayer(player);
     }
 
+    public void setArenaHomePos(@Nullable BlockPos pos) {
+        this.arenaHomePos = pos;
+    }
+
     @Override
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
         compound.putBoolean("DefeatedPermanently", this.defeatedPermanently);
+        if (this.arenaHomePos != null) {
+            compound.putLong("ArenaHomePos", this.arenaHomePos.asLong());
+        }
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
         this.defeatedPermanently = compound.getBoolean("DefeatedPermanently");
+        if (compound.contains("ArenaHomePos")) {
+            this.arenaHomePos = BlockPos.of(compound.getLong("ArenaHomePos"));
+        }
     }
 
     // ==================== 通用几何与区域伤害辅助方法 ====================

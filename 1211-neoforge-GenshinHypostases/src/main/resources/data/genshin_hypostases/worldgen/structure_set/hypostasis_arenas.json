@@ -1,0 +1,38 @@
+{
+  "structures": [
+    {
+      "structure": "genshin_hypostases:electro_arena",
+      "weight": 1
+    },
+    {
+      "structure": "genshin_hypostases:anemo_arena",
+      "weight": 1
+    },
+    {
+      "structure": "genshin_hypostases:geo_arena",
+      "weight": 1
+    },
+    {
+      "structure": "genshin_hypostases:cryo_arena",
+      "weight": 1
+    },
+    {
+      "structure": "genshin_hypostases:pyro_arena",
+      "weight": 1
+    },
+    {
+      "structure": "genshin_hypostases:hydro_arena",
+      "weight": 1
+    },
+    {
+      "structure": "genshin_hypostases:dendro_arena",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 194827365,
+    "spacing": 32,
+    "separation": 12
+  }
+}

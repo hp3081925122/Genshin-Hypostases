@@ -24,6 +24,8 @@ public final class GenshinHypostasesConfig {
     public static final ModConfigSpec.IntValue CORE_EXPOSE_TICKS;
     public static final ModConfigSpec.BooleanValue ENABLE_REVIVAL_MECHANISM;
     public static final ModConfigSpec.IntValue REVIVAL_DURATION_TICKS;
+    public static final ModConfigSpec.BooleanValue ARENA_INITIAL_GUARDIAN_SPAWN;
+    public static final ModConfigSpec.IntValue ARENA_RESPAWN_COOLDOWN_SECONDS;
 
     // 通用与专属招式伤害倍率（实际伤害 = 对应无相当前基础攻击力 * 倍率）
     public static final ModConfigSpec.DoubleValue LIGHT_SKILL_MULTIPLIER;
@@ -74,6 +76,14 @@ public final class GenshinHypostasesConfig {
                 .comment("濒死复苏阶段标准持续时间（单位：刻，默认 320 刻 = 16 秒）",
                         "Duration in ticks of the near-death revival phase")
                 .defineInRange("revival_duration_ticks", 320, 80, 1_200);
+        ARENA_INITIAL_GUARDIAN_SPAWN = builder
+                .comment("自然生成的无相场地在玩家首次靠近祭坛时是否自动唤醒首只镇守无相",
+                        "Whether naturally generated arenas automatically spawn an initial guardian Hypostasis when a player approaches")
+                .define("arena_initial_guardian_spawn", true);
+        ARENA_RESPAWN_COOLDOWN_SECONDS = builder
+                .comment("场地中心无相复苏祭坛再次召唤首领的自然冷却时间（秒，手持紫水晶碎片或共鸣法杖可立即唤醒）",
+                        "Cooldown in seconds before an arena altar can resummon its Hypostasis without a catalyst")
+                .defineInRange("arena_respawn_cooldown_seconds", 180, 5, 86_400);
         builder.pop();
 
         builder.comment("技能伤害倍率分级配置（最终伤害 = 当前无相基础攻击力 * 对应技能倍率）",
