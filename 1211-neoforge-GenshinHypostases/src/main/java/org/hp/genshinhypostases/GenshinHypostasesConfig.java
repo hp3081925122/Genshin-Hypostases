@@ -4,7 +4,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-// 七大无相系列全局战斗属性、百分比转阶段、超质壳防御、技能倍率与复苏机制配置。
+// 七大无相系列全局战斗属性、多段连招节奏、百分比双阶段狂暴、超质壳防御、技能倍率与复苏机制配置。
 public final class GenshinHypostasesConfig {
     public static final ModConfigSpec SPEC;
 
@@ -17,17 +17,24 @@ public final class GenshinHypostasesConfig {
 
     public static final Map<HypostasisElement, BossAttrSpec> BOSS_ATTRIBUTES = new EnumMap<>(HypostasisElement.class);
 
-    // 全局核心机制配置
+    // 全局核心机制与连招节奏配置
     public static final ModConfigSpec.DoubleValue FOLLOW_RANGE;
     public static final ModConfigSpec.DoubleValue ENRAGE_HEALTH_RATIO;
+    public static final ModConfigSpec.DoubleValue OVERDRIVE_HEALTH_RATIO;
+    public static final ModConfigSpec.DoubleValue ENRAGED_DAMAGE_BONUS;
+    public static final ModConfigSpec.DoubleValue OVERDRIVE_DAMAGE_BONUS;
+    public static final ModConfigSpec.DoubleValue ELEMENTAL_PIERCE_RATIO;
     public static final ModConfigSpec.DoubleValue SHELL_DAMAGE_REDUCTION;
+    public static final ModConfigSpec.IntValue COMBO_SKILLS_BEFORE_EXPOSE;
+    public static final ModConfigSpec.IntValue COMBO_CHAIN_GAP_TICKS;
+    public static final ModConfigSpec.IntValue POST_EXPOSE_CRUISE_TICKS;
     public static final ModConfigSpec.IntValue CORE_EXPOSE_TICKS;
     public static final ModConfigSpec.BooleanValue ENABLE_REVIVAL_MECHANISM;
     public static final ModConfigSpec.IntValue REVIVAL_DURATION_TICKS;
     public static final ModConfigSpec.BooleanValue ARENA_INITIAL_GUARDIAN_SPAWN;
     public static final ModConfigSpec.IntValue ARENA_RESPAWN_COOLDOWN_SECONDS;
 
-    // 通用与专属招式伤害倍率（实际伤害 = 对应无相当前基础攻击力 * 倍率）
+    // 通用与专属招式伤害倍率（实际伤害 = 对应无相当前基础攻击力 * 倍率 * 阶段增幅）
     public static final ModConfigSpec.DoubleValue LIGHT_SKILL_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue MEDIUM_SKILL_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue HEAVY_SKILL_MULTIPLIER;
@@ -37,78 +44,84 @@ public final class GenshinHypostasesConfig {
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
-        builder.comment("七大无相各自的基础属性配置（仅在首次生成时通过 NBT 标记写入一次，不覆盖后续指令或 KubeJS 调整）",
-                "Per-Hypostasis base attributes (applied once on initial spawn via NBT flag; never overwrites commands/KubeJS edits)")
-                .push("boss_attributes");
+        builder.comment("七大无相各自的基础属性配置（仅在首次生成时通过 NBT 标记写入一次，不覆盖后续指令或 KubeJS 调整）")
+                .push("boss_attributes_v2");
 
-        defineBossAttr(builder, HypostasisElement.ELECTRO, "无相之雷 (Aleph)", 320.0D, 12.0D, 10.0D);
-        defineBossAttr(builder, HypostasisElement.ANEMO, "无相之风 (Beth)", 300.0D, 11.5D, 8.0D);
-        defineBossAttr(builder, HypostasisElement.GEO, "无相之岩 (Gimel)", 360.0D, 13.0D, 14.0D);
-        defineBossAttr(builder, HypostasisElement.CRYO, "无相之冰 (Daleth)", 330.0D, 12.5D, 11.0D);
-        defineBossAttr(builder, HypostasisElement.PYRO, "无相之火 (Ayin)", 340.0D, 13.5D, 10.0D);
-        defineBossAttr(builder, HypostasisElement.HYDRO, "无相之水 (He)", 310.0D, 11.5D, 9.0D);
-        defineBossAttr(builder, HypostasisElement.DENDRO, "无相之草 (Zayin)", 340.0D, 12.5D, 10.0D);
+        defineBossAttr(builder, HypostasisElement.ELECTRO, "无相之雷 (Aleph)", 500.0D, 17.5D, 14.0D);
+        defineBossAttr(builder, HypostasisElement.ANEMO, "无相之风 (Beth)", 460.0D, 16.5D, 12.0D);
+        defineBossAttr(builder, HypostasisElement.GEO, "无相之岩 (Gimel)", 560.0D, 18.5D, 18.0D);
+        defineBossAttr(builder, HypostasisElement.CRYO, "无相之冰 (Daleth)", 500.0D, 17.5D, 15.0D);
+        defineBossAttr(builder, HypostasisElement.PYRO, "无相之火 (Ayin)", 520.0D, 19.0D, 14.0D);
+        defineBossAttr(builder, HypostasisElement.HYDRO, "无相之水 (He)", 480.0D, 16.5D, 13.0D);
+        defineBossAttr(builder, HypostasisElement.DENDRO, "无相之草 (Zayin)", 520.0D, 17.5D, 14.0D);
         builder.pop();
 
-        builder.comment("无相系列通用阶段、防御与复苏配置",
-                "Global phase transition, outer shell defense and revival settings")
-                .push("mechanics");
+        builder.comment("无相系列多段连招节奏、双阶段百分比狂暴、防御与场地复苏配置")
+                .push("combat_tempo_v2");
         FOLLOW_RANGE = builder
-                .comment("无相系列索敌与追击范围", "Target aggro and follow range")
-                .defineInRange("follow_range", 48.0D, 16.0D, 128.0D);
+                .comment("无相系列索敌与追击范围")
+                .defineInRange("follow_range", 52.0D, 16.0D, 128.0D);
         ENRAGE_HEALTH_RATIO = builder
-                .comment("进入高频二阶段的生命值百分比阈值（0.5 表示 50% 半血转阶段）",
-                        "Health percentage threshold for enraged phase 2 (0.5 = 50% health)")
-                .defineInRange("enrage_health_ratio", 0.50D, 0.05D, 0.95D);
+                .comment("进入高频狂暴二阶段的生命值百分比阈值（0.55 表示 55% 血量转入二阶段）")
+                .defineInRange("enrage_health_ratio", 0.55D, 0.05D, 0.95D);
+        OVERDRIVE_HEALTH_RATIO = builder
+                .comment("进入深渊超载终段的生命值百分比阈值（0.25 表示 25% 血量进入极限连招态）")
+                .defineInRange("overdrive_health_ratio", 0.25D, 0.05D, 0.85D);
+        ENRAGED_DAMAGE_BONUS = builder
+                .comment("二阶段狂暴态技能伤害倍率增幅系数")
+                .defineInRange("enraged_damage_bonus", 1.20D, 1.0D, 5.0D);
+        OVERDRIVE_DAMAGE_BONUS = builder
+                .comment("25% 血量深渊超载态技能伤害倍率增幅系数")
+                .defineInRange("overdrive_damage_bonus", 1.35D, 1.0D, 5.0D);
+        ELEMENTAL_PIERCE_RATIO = builder
+                .comment("技能总伤害中转化为穿透普通护甲的元素魔法伤害占比（总伤害仍严格由基础攻击力*倍率决定）")
+                .defineInRange("elemental_pierce_ratio", 0.36D, 0.0D, 1.0D);
         SHELL_DAMAGE_REDUCTION = builder
-                .comment("超质壳闭合保护核心期间的减伤比例（1.0 为完全免疫常规攻击）",
-                        "Damage reduction while outer shell cubes protect the core (1.0 = full immunity)")
+                .comment("超质壳闭合保护核心期间的减伤比例（1.0 为完全免疫常规攻击）")
                 .defineInRange("shell_damage_reduction", 1.0D, 0.0D, 1.0D);
+        COMBO_SKILLS_BEFORE_EXPOSE = builder
+                .comment("一阶段每次暴露核心前连续施放的技能连段数（狂暴态自动+1，超载态自动+2）")
+                .defineInRange("combo_skills_before_expose", 2, 1, 8);
+        COMBO_CHAIN_GAP_TICKS = builder
+                .comment("连招链内部上一招收招与下一招起手之间的极短衔接刻数（20刻=1秒）")
+                .defineInRange("combo_chain_gap_ticks", 7, 1, 80);
+        POST_EXPOSE_CRUISE_TICKS = builder
+                .comment("核心暴露结束闭合外壳后重新发起下一轮连招的间隔刻数")
+                .defineInRange("post_expose_cruise_ticks", 10, 2, 100);
         CORE_EXPOSE_TICKS = builder
-                .comment("招式结束后的核心暴露可输出窗口时长（单位：刻，20刻=1秒）",
-                        "Duration in ticks of the vulnerable core exposure window after attacks")
-                .defineInRange("core_expose_ticks", 85, 20, 400);
+                .comment("一整套连招结束后的核心暴露可输出窗口时长（单位：刻，20刻=1秒）")
+                .defineInRange("core_expose_ticks", 52, 20, 400);
         ENABLE_REVIVAL_MECHANISM = builder
-                .comment("是否启用各无相濒死复苏/净化阶段机制",
-                        "Whether to enable each Hypostasis's near-death revival/purification phase")
+                .comment("是否启用各无相濒死复苏/净化阶段机制")
                 .define("enable_revival_mechanism", true);
         REVIVAL_DURATION_TICKS = builder
-                .comment("濒死复苏阶段标准持续时间（单位：刻，默认 320 刻 = 16 秒）",
-                        "Duration in ticks of the near-death revival phase")
-                .defineInRange("revival_duration_ticks", 320, 80, 1_200);
+                .comment("濒死复苏阶段标准持续时间（单位：刻，默认 250 刻 = 12.5 秒）")
+                .defineInRange("revival_duration_ticks", 250, 80, 1_200);
         ARENA_INITIAL_GUARDIAN_SPAWN = builder
-                .comment("自然生成的无相场地在玩家首次靠近祭坛时是否自动唤醒首只镇守无相",
-                        "Whether naturally generated arenas automatically spawn an initial guardian Hypostasis when a player approaches")
+                .comment("自然生成的无相场地在玩家首次靠近祭坛时是否自动唤醒首只镇守无相")
                 .define("arena_initial_guardian_spawn", true);
         ARENA_RESPAWN_COOLDOWN_SECONDS = builder
-                .comment("场地中心无相复苏祭坛再次召唤首领的自然冷却时间（秒，手持紫水晶碎片或共鸣法杖可立即唤醒）",
-                        "Cooldown in seconds before an arena altar can resummon its Hypostasis without a catalyst")
+                .comment("场地中心无相复苏祭坛再次召唤首领的自然冷却时间（秒，手持紫水晶碎片或共鸣法杖可立即唤醒）")
                 .defineInRange("arena_respawn_cooldown_seconds", 180, 5, 86_400);
         builder.pop();
 
-        builder.comment("技能伤害倍率分级配置（最终伤害 = 当前无相基础攻击力 * 对应技能倍率）",
-                "Skill damage multipliers (final damage = boss base attack_damage * multiplier)")
-                .push("skill_multipliers");
+        builder.comment("技能伤害倍率分级配置（最终伤害 = 当前无相基础攻击力 * 对应技能倍率 * 阶段增幅）")
+                .push("skill_multipliers_v2");
         PROJECTILE_SKILL_MULTIPLIER = builder
-                .comment("高频弹幕/追踪晶弹/阵雨/落石单发伤害倍率",
-                        "Rapid projectile / shard / rain / icicle hit multiplier")
-                .defineInRange("projectile_multiplier", 0.78D, 0.1D, 50.0D);
+                .comment("高频弹幕/追踪晶弹/阵雨/冰锥单发伤害倍率")
+                .defineInRange("projectile_multiplier", 0.92D, 0.1D, 50.0D);
         LIGHT_SKILL_MULTIPLIER = builder
-                .comment("轻段连招/光墙/浪潮/鞭击第一段伤害倍率",
-                        "Light combo / barrier / wave / whip hit multiplier")
-                .defineInRange("light_skill_multiplier", 1.08D, 0.1D, 50.0D);
+                .comment("轻段连招/光墙/扩散浪潮/长鞭初段伤害倍率")
+                .defineInRange("light_skill_multiplier", 1.22D, 0.1D, 50.0D);
         MEDIUM_SKILL_MULTIPLIER = builder
-                .comment("中段招式/冲锋/激光/落雷/跃豚扑击伤害倍率",
-                        "Medium skill / charge / laser / lightning / dolphin leap multiplier")
-                .defineInRange("medium_skill_multiplier", 1.32D, 0.1D, 50.0D);
+                .comment("中段招式/高速冲锋/旋转激光/天雷/跃豚扑击伤害倍率")
+                .defineInRange("medium_skill_multiplier", 1.50D, 0.1D, 50.0D);
         HEAVY_SKILL_MULTIPLIER = builder
-                .comment("重击招式/巨岩锤/猜拳终段/刺球终跳/合掌巨浪伤害倍率",
-                        "Heavy slam / rock hammer / final bounce / palm clap multiplier")
-                .defineInRange("heavy_skill_multiplier", 1.55D, 0.1D, 50.0D);
+                .comment("重击招式/巨岩锤/猜拳终段/刺球终跳/双浪合掌伤害倍率")
+                .defineInRange("heavy_skill_multiplier", 1.82D, 0.1D, 50.0D);
         ULTIMATE_SKILL_MULTIPLIER = builder
-                .comment("蓄力大招/高频地脉共振爆破/真空风暴爆发/荆棘收拢绞杀伤害倍率",
-                        "Ultimate burst / geo high resonance / vacuum burst / thorn ring crush multiplier")
-                .defineInRange("ultimate_skill_multiplier", 2.15D, 0.1D, 100.0D);
+                .comment("蓄力大招/高频地脉共振爆破/真空风暴爆发/荆棘收拢绞杀伤害倍率")
+                .defineInRange("ultimate_skill_multiplier", 2.55D, 0.1D, 100.0D);
         builder.pop();
 
         SPEC = builder.build();
@@ -118,13 +131,13 @@ public final class GenshinHypostasesConfig {
                                        double hp, double atk, double armor) {
         builder.comment(title).push(el.id);
         ModConfigSpec.DoubleValue maxHp = builder
-                .comment("最大生命值", "Maximum health")
+                .comment("最大生命值")
                 .defineInRange("max_health", hp, 20.0D, 1_000_000.0D);
         ModConfigSpec.DoubleValue attack = builder
-                .comment("基础攻击力", "Base attack damage")
+                .comment("基础攻击力")
                 .defineInRange("attack_damage", atk, 1.0D, 100_000.0D);
         ModConfigSpec.DoubleValue arm = builder
-                .comment("基础护甲值", "Base armor")
+                .comment("基础护甲值")
                 .defineInRange("armor", armor, 0.0D, 1_000.0D);
         builder.pop();
         BOSS_ATTRIBUTES.put(el, new BossAttrSpec(maxHp, attack, arm));

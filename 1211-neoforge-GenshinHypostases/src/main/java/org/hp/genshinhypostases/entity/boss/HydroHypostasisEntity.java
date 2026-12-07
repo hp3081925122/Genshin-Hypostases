@@ -7,6 +7,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
@@ -20,9 +21,7 @@ import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.jetbrains.annotations.Nullable;
 
-// 无相之水（代号：赫 He）：严格还原原神 BWIKI「明暗双生水滴（玩家可拦截治疗球吃球回血！）+ 跃豚与巨浪合掌 + 爬行水滴复苏」全套机制。
-// 技能包含：碧海跃豚扑击、潮汐水滴召唤（浅蓝治愈水滴 + 深蓝自爆水滴）、水龙卷暴雨阵、禁锢水泡与双浪合掌。
-// 濒死复苏：外圈生成 3 只向中央爬行的复苏水滴，在它们触碰核心前用草/冰/火/雷或武器将其全数拦截消灭即可彻底击败！
+// 无相之水（代号：赫 He）：高密度压制版 BWIKI「二连跃豚扑杀 + 明暗双生水滴（可抢治疗球）+ 三水龙卷高密暴雨 + 六泡封路交叉双浪合掌」。
 public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
     public static final int STATE_DOLPHIN_LEAP = 10;
     public static final int STATE_TIDAL_BLESSING = 11;
@@ -75,11 +74,11 @@ public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
         switch (pick) {
             case STATE_DOLPHIN_LEAP -> {
                 this.leapDir = horizontalDirTo(target);
-                switchState(STATE_DOLPHIN_LEAP, 56, "dolphin_leap", false, false);
+                switchState(STATE_DOLPHIN_LEAP, 64, "dolphin_leap", false, false);
             }
-            case STATE_TIDAL_BLESSING -> switchState(STATE_TIDAL_BLESSING, 52, "tidal_blessing", false, false);
-            case STATE_WATER_TORNADO_RAIN -> switchState(STATE_WATER_TORNADO_RAIN, 92, "water_tornado_rain", false, false);
-            default -> switchState(STATE_BUBBLE_TRAP_CLAP, 64, "bubble_trap_clap", false, false);
+            case STATE_TIDAL_BLESSING -> switchState(STATE_TIDAL_BLESSING, 38, "tidal_blessing", false, false);
+            case STATE_WATER_TORNADO_RAIN -> switchState(STATE_WATER_TORNADO_RAIN, 78, "water_tornado_rain", false, false);
+            default -> switchState(STATE_BUBBLE_TRAP_CLAP, 52, "bubble_trap_clap", false, false);
         }
     }
 
@@ -94,99 +93,124 @@ public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
         }
     }
 
-    // 碧海跃豚：化作水海豚跃起抛物线扑砸地面掀起水浪
+    // 二连碧海跃豚扑杀：第 8..26 刻第一跃砸地爆开水花飞弹，第 33..52 刻急转锁定第二跃掀起澎湃海啸波！
     private void tickDolphinLeap(int st, @Nullable LivingEntity target) {
-        if (st <= 11) {
+        if (st <= 7 || (st >= 29 && st <= 32)) {
             if (target != null) {
-                faceEntitySmooth(target, 26.0F);
+                faceEntitySmooth(target, 65.0F);
                 this.leapDir = horizontalDirTo(target);
             }
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        } else if (st == 12) {
-            this.playSound(SoundEvents.DOLPHIN_JUMP, 1.3F, 1.0F);
-            this.setDeltaMovement(this.leapDir.x * 0.55D, 0.52D, this.leapDir.z * 0.55D);
-        } else if (st > 12 && st < 34) {
-            this.setDeltaMovement(this.leapDir.x * 0.42D, this.getDeltaMovement().y - 0.04D, this.leapDir.z * 0.42D);
-        } else if (st == 35) {
+        } else if (st == 8 || st == 33) {
+            this.playSound(SoundEvents.DOLPHIN_JUMP, 1.35F, st == 8 ? 1.0F : 1.15F);
+            this.setDeltaMovement(this.leapDir.x * 0.72D, 0.56D, this.leapDir.z * 0.72D);
+        } else if ((st > 8 && st < 26) || (st > 33 && st < 52)) {
+            this.setDeltaMovement(this.leapDir.x * 0.56D, this.getDeltaMovement().y - 0.048D, this.leapDir.z * 0.56D);
+        } else if (st == 26 || st == 52) {
             this.setDeltaMovement(0.0D, 0.0D, 0.0D);
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.3F, 0.9F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, new Vec3(this.getX(), gy + 0.7D, this.getZ()), 1.9F);
+            this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.4F, 0.9F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, new Vec3(this.getX(), gy + 0.7D, this.getZ()), 2.15F);
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.HYDRO,
-                    new Vec3(this.getX(), gy, this.getZ()), 9.0F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
-            dealAreaSkillDamage(this.position(), 4.2D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.46D);
-        } else if (st >= 56) {
+                    new Vec3(this.getX(), gy, this.getZ()), st == 52 ? 12.0F : 9.0F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+            dealAreaSkillDamage(this.position(), 4.6D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.48D);
+            for (int k = 0; k < 6; k++) {
+                double ang = (Math.PI * 2.0D * k) / 6.0D + st;
+                Vec3 vel = new Vec3(Math.cos(ang) * 0.85D, 0.06D, Math.sin(ang) * 0.85D);
+                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.HYDRO,
+                        this.position().add(0.0D, 1.1D, 0.0D), vel, null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
+            }
+        } else if (st >= 64) {
             enterCoreExposureWindow();
         }
     }
 
-    // 潮汐水滴召唤：同时召唤 1 只浅天蓝「治愈水滴」与 1 只深海蓝「爆裂水滴」
+    // 极速潮汐水滴召唤：召唤治愈与自爆水滴并同时炸开护体水浪（狂暴态额外多召 1 只自爆水滴）
     private void tickTidalBlessing(int st) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 22) {
-            this.playSound(SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, 1.35F, 1.1F);
-            for (int role = 0; role <= 1; role++) {
-                double ang = role * Math.PI + this.random.nextDouble() * 0.5D;
-                double dx = this.getX() + Math.cos(ang) * 4.6D;
-                double dz = this.getZ() + Math.sin(ang) * 4.6D;
+        if (st == 16) {
+            this.playSound(SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, 1.4F, 1.1F);
+            int total = isEnragedPhase() ? 3 : 2;
+            for (int i = 0; i < total; i++) {
+                int role = (i == 0) ? HydroDropletEntity.ROLE_HEALER : HydroDropletEntity.ROLE_BLASTER;
+                double ang = (Math.PI * 2.0D * i) / total + this.random.nextDouble() * 0.4D;
+                double dx = this.getX() + Math.cos(ang) * 4.8D;
+                double dz = this.getZ() + Math.sin(ang) * 4.8D;
                 double dy = findGroundY(dx, this.getY(), dz);
                 HydroDropletEntity drop = new HydroDropletEntity(ModRegistry.HYDRO_DROPLET.get(), this.level());
                 drop.moveTo(dx, dy, dz, 0.0F, 0.0F);
                 drop.setup(this, role);
                 this.level().addFreshEntity(drop);
-                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, new Vec3(dx, dy + 0.5D, dz), 1.0F);
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, new Vec3(dx, dy + 0.5D, dz), 1.1F);
             }
-        } else if (st >= 52) {
+            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.HYDRO,
+                    new Vec3(this.getX(), gy, this.getZ()), 10.5F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+        } else if (st >= 38) {
             enterCoreExposureWindow();
         }
     }
 
-    // 水龙卷暴雨阵：中心暴露核心，同时巡游水龙卷并连续降下四轮追踪激流暴雨
+    // 三水龙卷高密暴雨阵：中心暴露核心，3 道巡游水龙卷封路 + 每 8 刻双点激流轰炸！
     private void tickWaterTornadoRain(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 16) {
+        if (st == 10) {
             this.entityData.set(CORE_EXPOSED, true);
-            Vec3 drift = target != null ? horizontalDirTo(target).scale(0.10D) : getForwardFlat().scale(0.10D);
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            HypostasisFxEntity.spawnMovingTornado(this.level(), this,
-                    new Vec3(this.getX() + drift.x * 16.0D, gy, this.getZ() + drift.z * 16.0D), drift, 76);
-        } else if (st == 20 || st == 36 || st == 52 || st == 68) {
+            for (int i = 0; i < 3; i++) {
+                double ang = (Math.PI * 2.0D * i) / 3.0D;
+                Vec3 drift = new Vec3(Math.cos(ang + 0.9D), 0.0D, Math.sin(ang + 0.9D)).scale(0.18D);
+                HypostasisFxEntity.spawnMovingTornado(this.level(), this,
+                        new Vec3(this.getX() + Math.cos(ang) * 3.5D, gy, this.getZ() + Math.sin(ang) * 3.5D), drift, 70);
+            }
+        } else if (st >= 14 && st <= 64 && st % 8 == 0) {
             Vec3 pos = target != null ? target.position() : this.position().add(getForwardFlat().scale(3.5D));
-            double gy = findGroundY(pos.x, pos.y, pos.z);
+            Vec3 lead = target != null ? target.getDeltaMovement().scale(6.5D) : Vec3.ZERO;
+            Vec3 p1 = pos.add(lead);
             HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.HYDRO,
-                    new Vec3(pos.x, gy, pos.z), 2.2F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-        } else if (st == 78) {
+                    new Vec3(p1.x, findGroundY(p1.x, pos.y, p1.z), p1.z), 2.3F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+            double rAng = this.random.nextDouble() * Math.PI * 2.0D;
+            double rad = 2.5D + this.random.nextDouble() * 5.5D;
+            double sx = this.getX() + Math.cos(rAng) * rad;
+            double sz = this.getZ() + Math.sin(rAng) * rad;
+            HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.HYDRO,
+                    new Vec3(sx, findGroundY(sx, this.getY(), sz), sz), 1.95F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+        } else if (st == 68) {
             this.entityData.set(CORE_EXPOSED, false);
-        } else if (st >= 92) {
-            enterCoreExposureWindow(60);
+        } else if (st >= 78) {
+            enterCoreExposureWindow();
         }
     }
 
-    // 禁锢水泡与双浪合掌
+    // 六泡封路与双浪交叉合掌斩
     private void tickBubbleTrapClap(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (target != null && st < 34) {
-            faceEntitySmooth(target, 24.0F);
+        if (target != null && st < 28) {
+            faceEntitySmooth(target, 32.0F);
         }
-        if (st == 14) {
-            this.playSound(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, 1.25F, 1.1F);
+        if (st == 10) {
+            this.playSound(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, 1.3F, 1.1F);
             Vec3 anchor = target != null ? target.position() : this.position();
-            for (int i = 0; i < 3; i++) {
-                double ang = (Math.PI * 2.0D * i) / 3.0D + this.random.nextDouble() * 0.5D;
-                double bx = anchor.x + Math.cos(ang) * 2.8D;
-                double bz = anchor.z + Math.sin(ang) * 2.8D;
+            for (int i = 0; i < 6; i++) {
+                double ang = (Math.PI * 2.0D * i) / 6.0D + this.random.nextDouble() * 0.35D;
+                double bx = anchor.x + Math.cos(ang) * 3.1D;
+                double bz = anchor.z + Math.sin(ang) * 3.1D;
                 double by = findGroundY(bx, anchor.y, bz);
-                HypostasisFxEntity.spawnHydroTrapBubble(this.level(), this, new Vec3(bx, by, bz), 85);
+                HypostasisFxEntity.spawnHydroTrapBubble(this.level(), this, new Vec3(bx, by, bz), 95);
             }
-        } else if (st == 42) {
-            Vec3 clapCenter = this.position().add(getForwardFlat().scale(2.5D));
+        } else if (st == 32) {
+            Vec3 clapCenter = this.position().add(getForwardFlat().scale(2.7D));
             double gy = findGroundY(clapCenter.x, clapCenter.y, clapCenter.z);
-            this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.4F, 0.8F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, clapCenter.add(0.0D, 1.2D, 0.0D), 2.1F);
+            this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.45F, 0.8F);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.HYDRO, clapCenter.add(0.0D, 1.25D, 0.0D),
+                    4.6F, this.getYRot(), 26.0F, 160.0F);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.HYDRO, clapCenter.add(0.0D, 1.25D, 0.0D),
+                    4.6F, this.getYRot(), -26.0F, 160.0F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, clapCenter.add(0.0D, 1.2D, 0.0D), 2.4F);
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.HYDRO,
-                    new Vec3(clapCenter.x, gy, clapCenter.z), 10.5F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            dealAreaSkillDamage(clapCenter, 4.6D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.50D);
-        } else if (st >= 64) {
+                    new Vec3(clapCenter.x, gy, clapCenter.z), 13.0F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+            dealAreaSkillDamage(clapCenter, 5.0D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.52D);
+        } else if (st >= 52) {
             enterCoreExposureWindow();
         }
     }
@@ -207,7 +231,7 @@ public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
         this.spawnedDropletsThisCycle = remaining;
         this.mergedDropletsThisCycle = 0;
 
-        int dur = GenshinHypostasesConfig.REVIVAL_DURATION_TICKS.get() + 40;
+        int dur = GenshinHypostasesConfig.REVIVAL_DURATION_TICKS.get() + 30;
         switchState(STATE_REVIVAL, dur, "revival_dormant", true, false);
         this.entityData.set(MECHANISM_BAR_RATIO, remaining / 3.0F);
         this.playSound(SoundEvents.BEACON_ACTIVATE, 1.35F, 1.15F);
@@ -242,7 +266,7 @@ public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
         }
         this.mergedDropletsThisCycle++;
         this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.3F, 1.0F);
-        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 1.2D, 0.0D), 1.5F);
+        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 1.2D, 0.0D), 1.6F);
         checkRevivalResolution();
     }
 
@@ -258,16 +282,16 @@ public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
     }
 
     private void completeHydroRevival(int mergedCount) {
-        this.setHealth(Math.max(15.0F, this.getMaxHealth() * (0.18F * mergedCount)));
+        this.setHealth(Math.max(20.0F, this.getMaxHealth() * (0.20F * mergedCount)));
         this.entityData.set(MECHANISM_BAR_RATIO, -1.0F);
         this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.3F, 1.15F);
-        enterGuardCruise(25);
+        enterGuardCruise(8);
     }
 
     @Override
     protected void tickRevivalPhase(int stateTick) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.5D, 0.0D);
-        if (stateTick % 15 == 0) {
+        if (stateTick % 12 == 0) {
             checkRevivalResolution();
         }
         if (stateTick >= this.stateMaxTicks) {

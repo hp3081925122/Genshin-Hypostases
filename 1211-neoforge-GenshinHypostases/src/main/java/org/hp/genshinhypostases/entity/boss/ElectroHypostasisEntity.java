@@ -28,8 +28,8 @@ import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
 import org.jetbrains.annotations.Nullable;
 
-// 无相之雷（代号：阿莱夫 Aleph）：严格还原原神 BWIKI 全套技能与复苏棱镜分裂机制。
-// 技能包含：猜拳三连（石头·剪刀·布）、钻头螺旋突进、四向旋转激光阵（内圈暴露核心+收束合拢夹击）、划地为牢（八方雷柱光墙+落雷）、雷潮同心脉冲浪、追踪雷晶弹幕。
+// 无相之雷（代号：阿莱夫 Aleph）：高密度压制版 BWIKI 全套技能与复苏棱镜分裂机制。
+// 技能包含：高速突进猜拳三连（裂地雷拳·双交叉X雷刃·镇压双雷潮）、二段折返螺旋钻冲、变速反转四向激光阵+外圈天雷、高密落雷划地为牢、交错雷潮弹幕、环形浮游雷棱齐射。
 public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
     public static final int STATE_RPS_COMBO = 10;
     public static final int STATE_DRILL_CHARGE = 11;
@@ -73,46 +73,57 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
     }
 
     public boolean isFiringRotatingLasers() {
-        return getStateId() == STATE_LASER_ARRAY && getStateTick() >= 16 && getStateTick() <= 112;
+        return getStateId() == STATE_LASER_ARRAY && getStateTick() >= 14 && getStateTick() <= 106;
     }
 
     public float getCurrentLaserAngleDegrees(float partialTick) {
-        float elapsed = Math.max(0.0F, (getStateTick() + partialTick) - 16.0F);
-        return this.entityData.get(LASER_START_YAW) + elapsed * 2.15F;
+        float elapsed = Math.max(0.0F, (getStateTick() + partialTick) - 14.0F);
+        float speed = isEnragedPhase() ? 3.35F : 2.70F;
+        if (isEnragedPhase() && elapsed > 48.0F) {
+            // 狂暴二阶段激光扫过半程后猛然反转旋转方向，封杀无脑单向绕圈！
+            float firstHalf = 48.0F * speed;
+            return this.entityData.get(LASER_START_YAW) + firstHalf - (elapsed - 48.0F) * (speed * 1.12F);
+        }
+        return this.entityData.get(LASER_START_YAW) + elapsed * speed;
     }
 
     @Override
     protected void selectAndStartNextSkill(LivingEntity target, double distSqr) {
         int pick;
         if (isEnragedPhase()) {
-            int[] pool = {STATE_RPS_COMBO, STATE_LASER_ARRAY, STATE_THUNDER_PRISON, STATE_THUNDER_TIDE, STATE_DRILL_CHARGE, STATE_SHARD_BARRAGE};
+            int[] pool = {STATE_RPS_COMBO, STATE_DRILL_CHARGE, STATE_LASER_ARRAY, STATE_THUNDER_PRISON, STATE_SHARD_BARRAGE, STATE_THUNDER_TIDE};
             pick = pool[this.skillCursor % pool.length];
-        } else if (distSqr <= 36.0D) {
-            int[] pool = {STATE_RPS_COMBO, STATE_THUNDER_TIDE, STATE_LASER_ARRAY, STATE_DRILL_CHARGE};
+        } else if (distSqr <= 42.0D) {
+            int[] pool = {STATE_RPS_COMBO, STATE_THUNDER_TIDE, STATE_DRILL_CHARGE, STATE_LASER_ARRAY};
             pick = pool[this.skillCursor % pool.length];
         } else {
-            int[] pool = {STATE_DRILL_CHARGE, STATE_SHARD_BARRAGE, STATE_THUNDER_PRISON, STATE_LASER_ARRAY};
+            int[] pool = {STATE_DRILL_CHARGE, STATE_SHARD_BARRAGE, STATE_THUNDER_PRISON, STATE_RPS_COMBO};
             pick = pool[this.skillCursor % pool.length];
         }
         this.skillCursor++;
 
         switch (pick) {
-            case STATE_RPS_COMBO -> switchState(STATE_RPS_COMBO, 70, "rps_combo", false, false);
+            case STATE_RPS_COMBO -> {
+                if (distSqr > 36.0D) {
+                    performElementalBlinkTowards(target, 3.8D);
+                }
+                switchState(STATE_RPS_COMBO, 56, "rps_combo", false, false);
+            }
             case STATE_DRILL_CHARGE -> {
                 this.drillDirection = horizontalDirTo(target);
                 this.chargeHitIds.clear();
-                switchState(STATE_DRILL_CHARGE, 44, "drill_charge", false, false);
+                switchState(STATE_DRILL_CHARGE, isEnragedPhase() ? 54 : 36, "drill_charge", false, false);
             }
             case STATE_LASER_ARRAY -> {
                 this.entityData.set(LASER_START_YAW, this.getYRot());
-                switchState(STATE_LASER_ARRAY, 130, "laser_array", false, false);
+                switchState(STATE_LASER_ARRAY, 120, "laser_array", false, false);
             }
             case STATE_THUNDER_PRISON -> {
                 this.prisonCenter = target.position();
-                switchState(STATE_THUNDER_PRISON, 110, "thunder_prison", false, false);
+                switchState(STATE_THUNDER_PRISON, 102, "thunder_prison", false, false);
             }
-            case STATE_THUNDER_TIDE -> switchState(STATE_THUNDER_TIDE, 84, "thunder_tide", false, false);
-            default -> switchState(STATE_SHARD_BARRAGE, 72, "shard_barrage", false, false);
+            case STATE_THUNDER_TIDE -> switchState(STATE_THUNDER_TIDE, 72, "thunder_tide", false, false);
+            default -> switchState(STATE_SHARD_BARRAGE, 54, "shard_barrage", false, false);
         }
     }
 
@@ -121,85 +132,132 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
         switch (stateId) {
             case STATE_RPS_COMBO -> tickRpsCombo(st, target);
             case STATE_DRILL_CHARGE -> tickDrillCharge(st, target);
-            case STATE_LASER_ARRAY -> tickLaserArray(st);
+            case STATE_LASER_ARRAY -> tickLaserArray(st, target);
             case STATE_THUNDER_PRISON -> tickThunderPrison(st, target);
-            case STATE_THUNDER_TIDE -> tickThunderTide(st);
+            case STATE_THUNDER_TIDE -> tickThunderTide(st, target);
             case STATE_SHARD_BARRAGE -> tickShardBarrage(st, target);
             default -> enterCoreExposureWindow();
         }
     }
 
-    // 猜拳三连：第 14 刻石头重拳 -> 第 36 刻剪刀交叉斩 -> 第 60 刻布掌镇压
+    // 高速突进猜拳三连：第 11 刻石头奔雷拳 -> 第 28 刻剪刀 X 型双交叉月牙斩+雷刃 -> 第 46 刻布掌镇压双雷潮+四方天雷
     private void tickRpsCombo(int st, @Nullable LivingEntity target) {
-        if (target != null && (st < 10 || (st > 20 && st < 30) || (st > 42 && st < 54))) {
-            faceEntitySmooth(target, 22.0F);
-            Vec3 step = horizontalDirTo(target).scale(0.20D);
+        if (target != null && (st < 9 || (st > 15 && st < 25) || (st > 33 && st < 43))) {
+            faceEntitySmooth(target, 34.0F);
+            Vec3 step = horizontalDirTo(target).scale(0.38D);
             this.setDeltaMovement(step.x, this.getDeltaMovement().y, step.z);
         } else {
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
         }
 
-        if (st == 14) {
-            Vec3 hitPos = this.position().add(getForwardFlat().scale(2.1D));
-            this.playSound(SoundEvents.ANVIL_LAND, 0.85F, 0.9F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, hitPos.add(0.0D, 0.9D, 0.0D), 1.35F);
-            dealAreaSkillDamage(hitPos, 3.3D, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.36D);
-        } else if (st == 36) {
+        if (st == 11) {
+            Vec3 fwd = getForwardFlat();
+            Vec3 hitPos = this.position().add(fwd.scale(2.3D));
+            this.playSound(SoundEvents.ANVIL_LAND, 0.95F, 0.95F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, hitPos.add(0.0D, 0.9D, 0.0D), 1.55F);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ELECTRO, this.position().add(0.0D, 1.1D, 0.0D), 3.4F, this.getYRot(), 0.0F, 115.0F);
+            dealAreaSkillDamage(hitPos, 3.8D, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.38D);
+            // 石头重拳震出前方连环奔雷地刺
+            for (int d = 4; d <= 8; d += 2) {
+                Vec3 sp = this.position().add(fwd.scale(d));
+                double gy = findGroundY(sp.x, sp.y, sp.z);
+                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ELECTRO,
+                        new Vec3(sp.x, gy, sp.z), 1.8F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+            }
+        } else if (st == 28) {
+            Vec3 hitPos = this.position().add(getForwardFlat().scale(2.7D));
+            this.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.35F, 0.72F);
+            Vec3 arcOrigin = this.position().add(0.0D, 1.25D, 0.0D);
+            // 剪刀 X 型双交叉雷电月牙刀光！
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ELECTRO, arcOrigin, 4.4F, this.getYRot(), 32.0F, 145.0F);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ELECTRO, arcOrigin, 4.4F, this.getYRot(), -32.0F, 145.0F);
+            dealAreaSkillDamage(hitPos, 4.4D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.42D);
+            for (int i = -1; i <= 1; i++) {
+                float rad = (this.getYRot() + i * 16.0F) * Mth.DEG_TO_RAD;
+                Vec3 dir = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad)).scale(1.12D);
+                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ELECTRO,
+                        arcOrigin, dir, null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
+            }
+        } else if (st == 46) {
             Vec3 hitPos = this.position().add(getForwardFlat().scale(2.5D));
-            this.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.2F, 0.75F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, hitPos.add(0.0D, 1.1D, 0.0D), 1.55F);
-            dealAreaSkillDamage(hitPos, 3.8D, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.40D);
-        } else if (st == 60) {
-            Vec3 hitPos = this.position().add(getForwardFlat().scale(2.4D));
-            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.95F, 1.15F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, hitPos.add(0.0D, 0.5D, 0.0D), 1.9F);
+            double gy = findGroundY(hitPos.x, hitPos.y, hitPos.z);
+            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.1F, 1.15F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, hitPos.add(0.0D, 0.6D, 0.0D), 2.25F);
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.ELECTRO,
-                    new Vec3(hitPos.x, findGroundY(hitPos.x, hitPos.y, hitPos.z), hitPos.z),
-                    6.5F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
-            dealAreaSkillDamage(hitPos, 4.4D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.48D);
-        } else if (st >= 70) {
+                    new Vec3(hitPos.x, gy, hitPos.z), 9.5F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+            dealAreaSkillDamage(hitPos, 4.8D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.50D);
+            if (isEnragedPhase() && target != null) {
+                double tgy = findGroundY(target.getX(), target.getY(), target.getZ());
+                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ELECTRO,
+                        new Vec3(target.getX(), tgy, target.getZ()), 2.2F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+            }
+        } else if (st >= 56) {
             enterCoreExposureWindow();
         }
     }
 
-    // 钻头螺旋冲锋：蓄力锁定方向后高速直线突进
+    // 钻头螺旋极速冲锋：沿途留下雷暴裂隙，狂暴二阶段自动急停二段折返追杀！
     private void tickDrillCharge(int st, @Nullable LivingEntity target) {
-        if (st <= 12) {
+        if (st <= 8) {
             if (target != null) {
-                faceEntitySmooth(target, 25.0F);
+                faceEntitySmooth(target, 36.0F);
                 this.drillDirection = horizontalDirTo(target);
             }
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-            if (st == 12) {
-                this.playSound(SoundEvents.TRIDENT_RIPTIDE_3.value(), 1.15F, 0.95F);
+            if (st == 8) {
+                this.playSound(SoundEvents.TRIDENT_RIPTIDE_3.value(), 1.25F, 1.0F);
             }
-        } else if (st <= 34) {
-            Vec3 vel = this.drillDirection.scale(0.72D);
+        } else if (st <= 28 || (isEnragedPhase() && st >= 33 && st <= 48)) {
+            if (st == 33) {
+                this.chargeHitIds.clear();
+                if (target != null) {
+                    faceEntitySmooth(target, 120.0F);
+                    this.drillDirection = horizontalDirTo(target);
+                } else {
+                    this.drillDirection = this.drillDirection.scale(-1.0D);
+                }
+                this.playSound(SoundEvents.TRIDENT_RIPTIDE_3.value(), 1.25F, 1.15F);
+            }
+            Vec3 vel = this.drillDirection.scale(0.96D);
             this.setDeltaMovement(vel.x, this.getDeltaMovement().y * 0.5D, vel.z);
+            if (st % 4 == 0) {
+                double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, new Vec3(this.getX(), gy + 0.8D, this.getZ()), 0.9F);
+                if (isEnragedPhase() && st % 8 == 0) {
+                    HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ELECTRO,
+                            new Vec3(this.getX(), gy, this.getZ()), 1.85F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+                }
+            }
             float dmg = computeSkillDamage(GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.15D), this::isValidCombatTarget)) {
+            for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.35D), this::isValidCombatTarget)) {
                 if (this.chargeHitIds.add(v.getId())) {
-                    if (v.hurt(this.damageSources().mobAttack(this), dmg)) {
-                        applyControlledKnockback(v, 0.45D, -this.drillDirection.x, -this.drillDirection.z);
-                    }
+                    inflictHypostasisDamage(v, this, dmg, 0.46D, -this.drillDirection.x, -this.drillDirection.z);
                 }
             }
         } else {
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-            if (st >= 44) {
+            if (st >= this.stateMaxTicks) {
                 enterCoreExposureWindow();
             }
         }
     }
 
-    // 四向旋转激光阵：内圈 2.55 格安全区且暴露核心供近战贪刀，第 117 刻外壳合拢夹击内圈贪刀者！
-    private void tickLaserArray(int st) {
+    // 四向旋转激光阵：内圈 2.55 格暴露核心可博弈贪刀，外圈同步落雷封路，收招猛然合拢夹击内圈！
+    private void tickLaserArray(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 16) {
+        if (st == 14) {
             this.entityData.set(CORE_EXPOSED, true);
-            this.playSound(SoundEvents.BEACON_ACTIVATE, 1.3F, 1.2F);
-        } else if (st >= 16 && st <= 112) {
-            if (st % 6 == 0) {
+            this.playSound(SoundEvents.BEACON_ACTIVATE, 1.35F, 1.2F);
+        } else if (st > 14 && st <= 106) {
+            if (isEnragedPhase() && st == 62) {
+                this.playSound(SoundEvents.TRIDENT_THUNDER.value(), 0.9F, 1.4F);
+            }
+            if (st % 16 == 0 && target != null && this.distanceToSqr(target) > 9.0D) {
+                double gy = findGroundY(target.getX(), target.getY(), target.getZ());
+                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ELECTRO,
+                        new Vec3(target.getX(), gy, target.getZ()), 1.9F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+            }
+            if (st % 4 == 0) {
                 float baseDeg = getCurrentLaserAngleDegrees(0.0F);
                 Vec3 origin = this.position().add(0.0D, 1.15D, 0.0D);
                 float dmg = computeSkillDamage(GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
@@ -207,7 +265,7 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
                 for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, arena, this::isValidCombatTarget)) {
                     Vec3 toV = v.position().add(0.0D, v.getBbHeight() * 0.45D, 0.0D).subtract(origin);
                     double flatDist = Math.hypot(toV.x, toV.z);
-                    if (flatDist < 2.55D || flatDist > 16.0D || Math.abs(toV.y) > 2.2D) {
+                    if (flatDist < 2.50D || flatDist > 16.0D || Math.abs(toV.y) > 2.3D) {
                         continue;
                     }
                     boolean hitBeam = false;
@@ -215,9 +273,9 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
                         float rad = (baseDeg + arm * 90.0F) * Mth.DEG_TO_RAD;
                         Vec3 dir = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad));
                         double proj = toV.x * dir.x + toV.z * dir.z;
-                        if (proj > 2.4D && proj <= 16.0D) {
+                        if (proj > 2.35D && proj <= 16.0D) {
                             double perp = Math.abs(toV.x * dir.z - toV.z * dir.x);
-                            if (perp <= 0.88D) {
+                            if (perp <= 0.95D) {
                                 HitResult clip = this.level().clip(new ClipContext(origin, origin.add(dir.scale(proj)),
                                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
                                 if (clip.getType() == HitResult.Type.MISS) {
@@ -227,33 +285,28 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
                             }
                         }
                     }
-                    if (hitBeam && v.hurt(this.damageSources().indirectMagic(this, this), dmg)) {
-                        applyControlledKnockback(v, 0.30D, origin.x - v.getX(), origin.z - v.getZ());
+                    if (hitBeam) {
+                        inflictHypostasisDamage(v, this, dmg, 0.32D, origin.x - v.getX(), origin.z - v.getZ());
                     }
                 }
             }
-        } else if (st == 113) {
+        } else if (st == 107) {
             this.entityData.set(CORE_EXPOSED, false);
-            this.playSound(SoundEvents.BEACON_DEACTIVATE, 1.1F, 1.2F);
-        } else if (st == 117) {
-            // 外壳猛然收束合拢夹击内圈未撤离的玩家！
-            this.playSound(SoundEvents.ANVIL_LAND, 1.0F, 0.85F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, this.position().add(0.0D, 1.2D, 0.0D), 1.8F);
-            dealAreaSkillDamage(this.position(), 2.85D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.48D);
-        } else if (st >= 130) {
-            enterCoreExposureWindow(65);
+            this.playSound(SoundEvents.BEACON_DEACTIVATE, 1.15F, 1.25F);
+        } else if (st == 111) {
+            this.playSound(SoundEvents.ANVIL_LAND, 1.1F, 0.85F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, this.position().add(0.0D, 1.2D, 0.0D), 2.1F);
+            dealAreaSkillDamage(this.position(), 3.2D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.50D);
+        } else if (st >= 120) {
+            enterCoreExposureWindow(48);
         }
     }
 
-    // 划地为牢：八方雷柱围成八边形光幕雷牢并持续降下预警落雷，期间中心核心暴露
+    // 划地为牢：八方雷柱光幕封锁 + 高频双点预判天雷轰炸！
     private void tickThunderPrison(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 6) {
-            if (target != null) {
-                this.prisonCenter = target.position();
-            } else {
-                this.prisonCenter = this.position();
-            }
+        if (st == 5) {
+            this.prisonCenter = target != null ? target.position() : this.position();
             for (int i = 0; i < 8; i++) {
                 double ang = (Math.PI * 2.0D * i) / 8.0D;
                 double px = this.prisonCenter.x + Math.cos(ang) * 7.8D;
@@ -261,77 +314,94 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
                 double py = findGroundY(px, this.prisonCenter.y, pz);
                 ElectroPrisonPillarEntity pillar = new ElectroPrisonPillarEntity(ModRegistry.ELECTRO_PILLAR.get(), this.level());
                 pillar.moveTo(px, py, pz, (float) (ang * Mth.RAD_TO_DEG), 0.0F);
-                pillar.setup(this.getId(), i, 98);
+                pillar.setup(this.getId(), i, 92);
                 this.level().addFreshEntity(pillar);
             }
-            this.playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 0.9F, 1.25F);
-        } else if (st == 14) {
+            double cgy = findGroundY(this.prisonCenter.x, this.prisonCenter.y, this.prisonCenter.z);
+            HypostasisFxEntity.spawnHazardZone(this.level(), this, HypostasisElement.ELECTRO,
+                    new Vec3(this.prisonCenter.x, cgy, this.prisonCenter.z), 7.6F, 90, 0.35D);
+            this.playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 1.0F, 1.25F);
+        } else if (st == 12) {
             this.entityData.set(CORE_EXPOSED, true);
-        } else if (st > 14 && st <= 98) {
-            // 触碰八边形雷幕边界电击伤害
-            if (st % 10 == 0) {
+        } else if (st > 12 && st <= 92) {
+            if (st % 8 == 0) {
                 AABB ringBox = new AABB(this.prisonCenter.x - 9.0D, this.prisonCenter.y - 2.0D, this.prisonCenter.z - 9.0D,
                         this.prisonCenter.x + 9.0D, this.prisonCenter.y + 4.0D, this.prisonCenter.z + 9.0D);
-                float wallDmg = computeSkillDamage(GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+                float wallDmg = computeSkillDamage(GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
                 for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, ringBox, this::isValidCombatTarget)) {
                     double d = Math.hypot(v.getX() - this.prisonCenter.x, v.getZ() - this.prisonCenter.z);
-                    if (d >= 7.1D && d <= 8.4D) {
-                        if (v.hurt(this.damageSources().indirectMagic(this, this), wallDmg)) {
-                            applyControlledKnockback(v, 0.35D, v.getX() - this.prisonCenter.x, v.getZ() - this.prisonCenter.z);
-                        }
+                    if (d >= 7.0D && d <= 8.6D) {
+                        // 强行把妄图冲出雷牢的敌人电回牢笼中心！
+                        inflictHypostasisDamage(v, this, wallDmg, 0.45D, v.getX() - this.prisonCenter.x, v.getZ() - this.prisonCenter.z);
                     }
                 }
             }
-            // 雷牢内部周期性降下预警天雷
-            if (st % 14 == 0) {
-                Vec3 strikePos = target != null ? target.position() : this.prisonCenter;
-                double sx = strikePos.x + (this.random.nextDouble() - 0.5D) * 2.2D;
-                double sz = strikePos.z + (this.random.nextDouble() - 0.5D) * 2.2D;
-                double sy = findGroundY(sx, strikePos.y, sz);
+            int strikeInterval = isEnragedPhase() ? 6 : 8;
+            if (st % strikeInterval == 0) {
+                Vec3 anchor = target != null ? target.position() : this.prisonCenter;
+                Vec3 velLead = target != null ? target.getDeltaMovement().scale(6.0D) : Vec3.ZERO;
+                double sx1 = anchor.x + velLead.x;
+                double sz1 = anchor.z + velLead.z;
                 HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ELECTRO,
-                        new Vec3(sx, sy, sz), 2.1F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+                        new Vec3(sx1, findGroundY(sx1, anchor.y, sz1), sz1), 2.1F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+                double ang2 = this.random.nextDouble() * Math.PI * 2.0D;
+                double r2 = 1.8D + this.random.nextDouble() * 4.5D;
+                double sx2 = this.prisonCenter.x + Math.cos(ang2) * r2;
+                double sz2 = this.prisonCenter.z + Math.sin(ang2) * r2;
+                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ELECTRO,
+                        new Vec3(sx2, findGroundY(sx2, anchor.y, sz2), sz2), 1.9F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
             }
-        } else if (st == 100) {
+        } else if (st == 94) {
             this.entityData.set(CORE_EXPOSED, false);
-        } else if (st >= 110) {
-            enterGuardCruise(28);
+        } else if (st >= 102) {
+            enterGuardCruise(10);
         }
     }
 
-    // 雷潮脉冲：外壳环绕起伏，向四周连续发射可跳跃躲避的环形雷电地面浪潮，期间中心暴露核心
-    private void tickThunderTide(int st) {
+    // 雷潮脉冲：高频连发 4~5 道扩散雷潮并伴随浮游雷弹点射
+    private void tickThunderTide(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 12) {
+        if (st == 10) {
             this.entityData.set(CORE_EXPOSED, true);
         }
-        if (st == 14 || st == 28 || st == 42 || st == 56 || (isEnragedPhase() && st == 70)) {
+        if (st == 10 || st == 21 || st == 32 || st == 43 || (isEnragedPhase() && st == 54)) {
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            this.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.2F, 0.95F);
+            this.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.3F, 0.95F);
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.ELECTRO,
-                    new Vec3(this.getX(), gy, this.getZ()), 14.0F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+                    new Vec3(this.getX(), gy, this.getZ()), 15.0F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+            if (target != null) {
+                Vec3 muzzle = this.position().add(0.0D, 2.2D, 0.0D);
+                Vec3 vel = target.getEyePosition().subtract(muzzle).normalize().scale(1.02D);
+                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ELECTRO,
+                        muzzle, vel, target, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
+            }
         }
-        if (st == 74) {
+        if (st == 64) {
             this.entityData.set(CORE_EXPOSED, false);
-        } else if (st >= 84) {
-            enterCoreExposureWindow(55);
+        } else if (st >= 72) {
+            enterCoreExposureWindow();
         }
     }
 
-    // 浮空雷晶连射弹幕
+    // 环形浮游雷棱齐射：每 4 刻同时齐射 3 枚弧线高速追踪雷晶（彻底告别单颗慢弹！）
     private void tickShardBarrage(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
         if (target != null) {
-            faceEntitySmooth(target, 20.0F);
+            faceEntitySmooth(target, 28.0F);
         }
-        if (st >= 12 && st <= 54 && st % 6 == 0 && target != null) {
-            Vec3 muzzle = this.position().add(0.0D, 2.0D, 0.0D)
-                    .add((this.random.nextDouble() - 0.5D) * 1.4D, (this.random.nextDouble() - 0.5D) * 0.6D, (this.random.nextDouble() - 0.5D) * 1.4D);
-            Vec3 vel = target.getEyePosition().subtract(muzzle).normalize().scale(0.82D);
-            this.playSound(SoundEvents.AMETHYST_CLUSTER_PLACE, 0.9F, 1.45F);
-            HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ELECTRO,
-                    muzzle, vel, target, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
+        if (st >= 8 && st <= 44 && st % 4 == 0 && target != null) {
+            this.playSound(SoundEvents.AMETHYST_CLUSTER_PLACE, 1.0F, 1.45F);
+            int volley = isEnragedPhase() ? 3 : 2;
+            for (int i = 0; i < volley; i++) {
+                double ringAng = (st * 0.35D) + (Math.PI * 2.0D * i) / volley;
+                Vec3 muzzle = this.position().add(Math.cos(ringAng) * 1.65D, 2.0D + (i % 2) * 0.45D, Math.sin(ringAng) * 1.65D);
+                Vec3 spread = new Vec3((this.random.nextDouble() - 0.5D) * 0.14D, (this.random.nextDouble() - 0.5D) * 0.08D, (this.random.nextDouble() - 0.5D) * 0.14D);
+                Vec3 vel = target.getEyePosition().subtract(muzzle).normalize().add(spread).normalize().scale(1.10D);
+                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ELECTRO,
+                        muzzle, vel, target, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
+            }
         }
-        if (st >= 72) {
+        if (st >= 54) {
             enterCoreExposureWindow();
         }
     }
@@ -355,8 +425,8 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
 
         for (int i = 0; i < remaining; i++) {
             double ang = (Math.PI * 2.0D * i) / remaining;
-            double px = this.getX() + Math.cos(ang) * 5.2D;
-            double pz = this.getZ() + Math.sin(ang) * 5.2D;
+            double px = this.getX() + Math.cos(ang) * 5.8D;
+            double pz = this.getZ() + Math.sin(ang) * 5.8D;
             double py = findGroundY(px, this.getY(), pz) + 0.8D;
             RevivalPrismEntity prism = new RevivalPrismEntity(ModRegistry.REVIVAL_PRISM.get(), this.level());
             prism.moveTo(px, py, pz, 0.0F, 0.0F);
@@ -380,6 +450,12 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     protected void tickRevivalPhase(int stateTick) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.5D, 0.0D);
+        // 复苏期间棱镜释放自卫电脉冲击环干扰站桩
+        if (stateTick % 35 == 0) {
+            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.ELECTRO,
+                    new Vec3(this.getX(), gy, this.getZ()), 9.0F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get() * 0.65D);
+        }
         if (stateTick >= this.stateMaxTicks) {
             List<RevivalPrismEntity> surviving = this.level().getEntitiesOfClass(RevivalPrismEntity.class,
                     this.getBoundingBox().inflate(24.0D), p -> p.isAlive() && p.getOwnerId() == this.getId());
@@ -390,11 +466,11 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
             if (count <= 0 || this.destroyedPrismsTotal >= 3) {
                 finishPermanentDefeat();
             } else {
-                float healRatio = 0.167F * count;
-                this.setHealth(Math.max(10.0F, this.getMaxHealth() * healRatio));
+                float healRatio = 0.20F * count;
+                this.setHealth(Math.max(20.0F, this.getMaxHealth() * healRatio));
                 this.entityData.set(MECHANISM_BAR_RATIO, -1.0F);
                 this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.3F, 1.1F);
-                enterGuardCruise(25);
+                enterGuardCruise(8);
             }
         }
     }

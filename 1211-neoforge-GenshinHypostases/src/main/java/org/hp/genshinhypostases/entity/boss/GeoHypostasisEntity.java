@@ -7,6 +7,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,9 +24,8 @@ import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.jetbrains.annotations.Nullable;
 
-// 无相之岩（代号：基梅尔 Gimel）：严格还原原神 BWIKI「玄岩柱栖息 + 拆柱跌落瘫痪 + 掩体挡枪 + 护盾晶石避高频共振」全套机制。
-// 技能包含：柱顶晶石机枪（其他玄岩柱可作掩体阻挡）、巨岩重锤震地、地脉共振冲击、高频全屏共振脉冲（击碎共振护盾晶石进入金色护盾穹顶罩即可免疫！）。
-// 濒死复苏：召唤复苏岩柱，使用镐子、斧头、重锤、爆炸或岩元素击碎全部复苏岩柱即可彻底击败。
+// 无相之岩（代号：基梅尔 Gimel）：高密度压制版 BWIKI 全套玄岩柱战术机制。
+// 技能包含：双联装爆裂岩晶机枪（玄岩柱可作物理掩体）、折跃巨岩重锤+三叉连环地裂岩刺、多点预判地脉共振岩崩、高频全屏毁灭共振+追踪岩陨（击碎共振护盾晶石入罩免疫）。
 public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
     public static final int STATE_PILLAR_GATLING = 10;
     public static final int STATE_ROCK_HAMMER = 11;
@@ -82,12 +82,13 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
     }
 
     private void perchOnPillar(BasaltPillarEntity pillar) {
+        Vec3 old = this.position().add(0.0D, 1.1D, 0.0D);
         this.perchedPillarId = pillar.getId();
         this.setNoGravity(true);
         this.setDeltaMovement(Vec3.ZERO);
         this.moveTo(pillar.getX(), pillar.getY() + 2.78D, pillar.getZ(), this.getYRot(), 0.0F);
-        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, this.position().add(0.0D, 1.1D, 0.0D), 1.3F);
-        this.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.15F, 0.9F);
+        HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.GEO, old, this.position().add(0.0D, 1.1D, 0.0D));
+        this.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.2F, 0.9F);
     }
 
     private void ensureCombatPillarsIfReady() {
@@ -98,7 +99,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
         if (!pillars.isEmpty()) {
             return;
         }
-        this.pillarRespawnCooldown = 500;
+        this.pillarRespawnCooldown = 360;
         BasaltPillarEntity first = null;
         for (int i = 0; i < 4; i++) {
             double ang = (Math.PI * 0.5D * i) + 0.4D;
@@ -107,7 +108,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             double py = findGroundY(px, this.getY(), pz);
             BasaltPillarEntity p = new BasaltPillarEntity(ModRegistry.GEO_BASALT_PILLAR.get(), this.level());
             p.moveTo(px, py, pz, 0.0F, 0.0F);
-            p.bindOwner(this, false, 36.0F);
+            p.bindOwner(this, false, 44.0F);
             this.level().addFreshEntity(p);
             if (first == null) {
                 first = p;
@@ -138,7 +139,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
         super.tick();
     }
 
-    // 玄岩柱坍塌回调：若拆毁的正是无相之岩当前栖息的那根岩柱，Boss 当场坠地并进入长达 135 刻的瘫痪核心暴露！
+    // 玩家拆毁栖息玄岩柱主动破招：当场摔落并奖励长达 115 刻的核心暴露瘫痪！
     public void onBasaltPillarCollapsed(BasaltPillarEntity pillar) {
         if (pillar.isRevivalPillar()) {
             if (isInRevivalPhase() && this.countedRevivalPillars.add(pillar.getUUID())) {
@@ -159,10 +160,10 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             clearPerch();
             double gy = findGroundY(pillar.getX(), pillar.getY(), pillar.getZ());
             this.setPos(pillar.getX(), gy, pillar.getZ());
-            this.playSound(SoundEvents.ANVIL_LAND, 1.15F, 0.72F);
+            this.playSound(SoundEvents.ANVIL_LAND, 1.25F, 0.72F);
             broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.geo_pillar_knockdown")
                     .withStyle(HypostasisElement.GEO.chatColor));
-            enterCoreExposureWindow(135);
+            enterCoreExposureWindow(115);
         }
     }
 
@@ -176,7 +177,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
 
         int pick;
         if (!activePillars.isEmpty()) {
-            int[] pool = {STATE_PILLAR_GATLING, STATE_LEYLINE_QUAKE, STATE_HIGH_RESONANCE, STATE_ROCK_HAMMER};
+            int[] pool = {STATE_PILLAR_GATLING, STATE_LEYLINE_QUAKE, STATE_ROCK_HAMMER, STATE_HIGH_RESONANCE};
             pick = pool[this.skillCursor % pool.length];
         } else {
             int[] pool = {STATE_ROCK_HAMMER, STATE_PILLAR_GATLING, STATE_LEYLINE_QUAKE};
@@ -185,13 +186,13 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
         this.skillCursor++;
 
         switch (pick) {
-            case STATE_PILLAR_GATLING -> switchState(STATE_PILLAR_GATLING, 72, "pillar_gatling", false, false);
-            case STATE_ROCK_HAMMER -> switchState(STATE_ROCK_HAMMER, 56, "rock_hammer", false, false);
+            case STATE_PILLAR_GATLING -> switchState(STATE_PILLAR_GATLING, 56, "pillar_gatling", false, false);
+            case STATE_ROCK_HAMMER -> switchState(STATE_ROCK_HAMMER, 44, "rock_hammer", false, false);
             case STATE_LEYLINE_QUAKE -> {
                 for (BasaltPillarEntity p : activePillars) {
                     p.setResonating(true);
                 }
-                switchState(STATE_LEYLINE_QUAKE, 72, "leyline_quake", false, false);
+                switchState(STATE_LEYLINE_QUAKE, 58, "leyline_quake", false, false);
             }
             default -> {
                 if (!activePillars.isEmpty() && resolvePerchedPillar() == null) {
@@ -200,7 +201,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
                 for (BasaltPillarEntity p : activePillars) {
                     p.setResonating(true);
                 }
-                switchState(STATE_HIGH_RESONANCE, 110, "high_resonance", false, false);
+                switchState(STATE_HIGH_RESONANCE, 98, "high_resonance", false, false);
             }
         }
     }
@@ -211,66 +212,91 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             case STATE_PILLAR_GATLING -> tickPillarGatling(st, target);
             case STATE_ROCK_HAMMER -> tickRockHammer(st, target);
             case STATE_LEYLINE_QUAKE -> tickLeylineQuake(st, target);
-            case STATE_HIGH_RESONANCE -> tickHighResonance(st);
+            case STATE_HIGH_RESONANCE -> tickHighResonance(st, target);
             default -> enterCoreExposureWindow();
         }
     }
 
-    // 柱顶晶石机枪：高速连射岩晶弹，其他存活玄岩柱可作为掩体挡住弹道
+    // 双联装爆裂岩晶机枪：每 3 刻双发高速重岩爆裂弹（落地溅射 AOE），迫使玩家善用玄岩柱掩体！
     private void tickPillarGatling(int st, @Nullable LivingEntity target) {
         if (target != null) {
-            faceEntitySmooth(target, 25.0F);
+            faceEntitySmooth(target, 32.0F);
         }
-        if (st >= 14 && st <= 58 && st % 4 == 0 && target != null) {
-            Vec3 muzzle = this.position().add(0.0D, 1.35D, 0.0D);
-            Vec3 aim = target.getEyePosition().subtract(muzzle).normalize().scale(0.92D);
-            this.playSound(SoundEvents.STONE_BREAK, 0.9F, 1.35F);
-            HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.GEO,
-                    muzzle, aim, null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
-        } else if (st >= 72) {
-            enterCoreExposureWindow(resolvePerchedPillar() != null ? 65 : GenshinHypostasesConfig.CORE_EXPOSE_TICKS.get());
-        }
-    }
-
-    // 巨岩重锤：瞬移至目标身前地面蓄力化作巨锤猛砸，掀起裂地冲击波
-    private void tickRockHammer(int st, @Nullable LivingEntity target) {
-        if (st == 6 && target != null) {
-            clearPerch();
-            Vec3 offset = horizontalDirTo(target).scale(-2.6D);
-            double tx = target.getX() + offset.x;
-            double tz = target.getZ() + offset.z;
-            double ty = findGroundY(tx, target.getY(), tz);
-            this.moveTo(tx, ty, tz, this.getYRot(), 0.0F);
-            faceEntitySmooth(target, 90.0F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, this.position().add(0.0D, 1.2D, 0.0D), 1.3F);
-        } else if (st == 32) {
-            Vec3 slamPos = this.position().add(getForwardFlat().scale(2.3D));
-            double gy = findGroundY(slamPos.x, slamPos.y, slamPos.z);
-            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.1F, 0.85F);
-            this.playSound(SoundEvents.ANVIL_LAND, 0.95F, 0.78F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, new Vec3(slamPos.x, gy + 0.6D, slamPos.z), 2.0F);
-            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
-                    new Vec3(slamPos.x, gy, slamPos.z), 9.5F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            dealAreaSkillDamage(slamPos, 4.3D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.50D);
+        if (st >= 10 && st <= 48 && st % 3 == 0 && target != null) {
+            this.playSound(SoundEvents.STONE_BREAK, 1.0F, 1.35F);
+            Vec3 side = getForwardFlat().cross(new Vec3(0.0D, 1.0D, 0.0D)).normalize();
+            for (int s : new int[]{-1, 1}) {
+                Vec3 muzzle = this.position().add(side.scale(s * 0.85D)).add(0.0D, 1.45D, 0.0D);
+                Vec3 lead = target.getEyePosition().add(target.getDeltaMovement().scale(4.0D));
+                Vec3 aim = lead.subtract(muzzle).normalize().scale(1.24D);
+                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.GEO,
+                        muzzle, aim, null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get(), 1.22F);
+            }
         } else if (st >= 56) {
             enterCoreExposureWindow();
         }
     }
 
-    // 地脉共振：所有玄岩柱同步脉动释放环形地震波，并在目标脚下触发预警岩崩
+    // 折跃巨岩重锤 + 三叉连环推进地裂岩刺
+    private void tickRockHammer(int st, @Nullable LivingEntity target) {
+        if (st == 5 && target != null) {
+            Vec3 old = this.position().add(0.0D, 1.1D, 0.0D);
+            clearPerch();
+            Vec3 offset = horizontalDirTo(target).scale(-2.5D);
+            double tx = target.getX() + offset.x;
+            double tz = target.getZ() + offset.z;
+            double ty = findGroundY(tx, target.getY(), tz);
+            this.moveTo(tx, ty, tz, this.getYRot(), 0.0F);
+            faceEntitySmooth(target, 180.0F);
+            HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.GEO, old, this.position().add(0.0D, 1.1D, 0.0D));
+        } else if (st >= 6 && st < 20 && target != null) {
+            faceEntitySmooth(target, 18.0F);
+        } else if (st == 22) {
+            Vec3 slamPos = this.position().add(getForwardFlat().scale(2.4D));
+            double gy = findGroundY(slamPos.x, slamPos.y, slamPos.z);
+            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2F, 0.85F);
+            this.playSound(SoundEvents.ANVIL_LAND, 1.1F, 0.78F);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.GEO, this.position().add(0.0D, 1.5D, 0.0D), 4.0F, this.getYRot(), 78.0F, 130.0F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, new Vec3(slamPos.x, gy + 0.6D, slamPos.z), 2.3F);
+            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
+                    new Vec3(slamPos.x, gy, slamPos.z), 11.0F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+            dealAreaSkillDamage(slamPos, 4.6D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.52D);
+
+            // 向前方扇形三叉线激起连环地裂岩刺
+            float baseYaw = this.getYRot();
+            for (int lane = -1; lane <= 1; lane++) {
+                float rad = (baseYaw + lane * 20.0F) * Mth.DEG_TO_RAD;
+                Vec3 dir = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad));
+                for (int step = 5; step <= 9; step += 4) {
+                    Vec3 ep = this.position().add(dir.scale(step));
+                    double egy = findGroundY(ep.x, gy, ep.z);
+                    HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.GEO,
+                            new Vec3(ep.x, egy, ep.z), 1.95F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+                }
+            }
+        } else if (st >= 44) {
+            enterCoreExposureWindow();
+        }
+    }
+
+    // 地脉共振：所有玄岩柱同步扩散震波，并在玩家脚下与预判路径连续触发双点岩崩！
     private void tickLeylineQuake(int st, @Nullable LivingEntity target) {
-        if (st == 18 || st == 34 || st == 50) {
-            this.playSound(SoundEvents.DEEPSLATE_BREAK, 1.25F, 0.75F);
+        if (st == 12 || st == 25 || st == 38 || (isEnragedPhase() && st == 48)) {
+            this.playSound(SoundEvents.DEEPSLATE_BREAK, 1.35F, 0.75F);
             for (BasaltPillarEntity p : findArenaPillars(false)) {
-                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, p.position().add(0.0D, 0.5D, 0.0D), 1.45F);
-                dealAreaSkillDamage(p.position(), 3.8D, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.36D);
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, p.position().add(0.0D, 0.5D, 0.0D), 1.6F);
+                dealAreaSkillDamage(p.position(), 4.2D, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.38D);
             }
             if (target != null) {
                 double gy = findGroundY(target.getX(), target.getY(), target.getZ());
                 HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.GEO,
-                        new Vec3(target.getX(), gy, target.getZ()), 2.2F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+                        new Vec3(target.getX(), gy, target.getZ()), 2.3F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+                Vec3 lead = target.position().add(target.getDeltaMovement().scale(8.0D));
+                double lgy = findGroundY(lead.x, target.getY(), lead.z);
+                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.GEO,
+                        new Vec3(lead.x, lgy, lead.z), 2.0F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
             }
-        } else if (st >= 72) {
+        } else if (st >= 58) {
             for (BasaltPillarEntity p : findArenaPillars(false)) {
                 p.setResonating(false);
             }
@@ -278,9 +304,9 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
         }
     }
 
-    // 高频地脉共振大招：在岩柱旁生成「共振护盾晶石」，随后爆发三次全场地脉冲，躲入金色岩护盾罩内即可免疫！
-    private void tickHighResonance(int st) {
-        if (st == 10) {
+    // 高频地脉共振大招：生成护盾晶石 + 三连全屏高危共振脉冲 + 追踪落石压迫！
+    private void tickHighResonance(int st, @Nullable LivingEntity target) {
+        if (st == 8) {
             List<BasaltPillarEntity> pillars = findArenaPillars(false);
             Vec3 crystalPos;
             if (!pillars.isEmpty()) {
@@ -289,30 +315,35 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             } else {
                 crystalPos = this.position().add(3.5D, 1.0D, 0.0D);
             }
-            ElementalConstructEntity.spawnGeoShieldCrystal(this.level(), this, crystalPos, 105);
-            this.playSound(SoundEvents.BEACON_ACTIVATE, 1.35F, 0.8F);
+            ElementalConstructEntity.spawnGeoShieldCrystal(this.level(), this, crystalPos, 95);
+            this.playSound(SoundEvents.BEACON_ACTIVATE, 1.4F, 0.8F);
             broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.geo_high_resonance_warn")
                     .withStyle(HypostasisElement.GEO.chatColor));
-        } else if (st == 52 || st == 72 || st == 92) {
-            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.25F, 0.78F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, this.position().add(0.0D, 1.2D, 0.0D), 2.5F);
+        } else if (st == 26 && target != null) {
+            double gy = findGroundY(target.getX(), target.getY(), target.getZ());
+            HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.GEO,
+                    new Vec3(target.getX(), gy, target.getZ()), 2.2F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+        } else if (st == 44 || st == 64 || st == 84) {
+            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.35F, 0.75F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, this.position().add(0.0D, 1.2D, 0.0D), 3.0F);
+            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
+                    new Vec3(this.getX(), gy, this.getZ()), 17.5F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
             float dmg = computeSkillDamage(GenshinHypostasesConfig.ULTIMATE_SKILL_MULTIPLIER.get());
             AABB arena = this.getBoundingBox().inflate(18.0D, 6.0D, 18.0D);
             for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, arena, this::isValidCombatTarget)) {
                 if (HypostasisFxEntity.isProtectedByGeoShieldDome(this.level(), v)) {
                     this.level().playSound(null, v.getX(), v.getY(), v.getZ(),
-                            SoundEvents.SHIELD_BLOCK, this.getSoundSource(), 1.0F, 1.25F);
+                            SoundEvents.SHIELD_BLOCK, this.getSoundSource(), 1.1F, 1.25F);
                     continue;
                 }
-                if (v.hurt(this.damageSources().indirectMagic(this, this), dmg)) {
-                    applyControlledKnockback(v, 0.45D, this.getX() - v.getX(), this.getZ() - v.getZ());
-                }
+                inflictHypostasisDamage(v, this, dmg, 0.48D, this.getX() - v.getX(), this.getZ() - v.getZ());
             }
-        } else if (st >= 110) {
+        } else if (st >= 98) {
             for (BasaltPillarEntity p : findArenaPillars(false)) {
                 p.setResonating(false);
             }
-            enterCoreExposureWindow(90);
+            enterCoreExposureWindow();
         }
     }
 
@@ -342,12 +373,12 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
 
         for (int i = 0; i < remaining; i++) {
             double ang = (Math.PI * 2.0D * i) / remaining;
-            double px = this.getX() + Math.cos(ang) * 4.5D;
-            double pz = this.getZ() + Math.sin(ang) * 4.5D;
+            double px = this.getX() + Math.cos(ang) * 5.0D;
+            double pz = this.getZ() + Math.sin(ang) * 5.0D;
             double py = findGroundY(px, gy, pz);
             BasaltPillarEntity rp = new BasaltPillarEntity(ModRegistry.GEO_BASALT_PILLAR.get(), this.level());
             rp.moveTo(px, py, pz, 0.0F, 0.0F);
-            rp.bindOwner(this, true, 24.0F);
+            rp.bindOwner(this, true, 28.0F);
             this.level().addFreshEntity(rp);
         }
     }
@@ -355,6 +386,11 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     protected void tickRevivalPhase(int stateTick) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.5D, 0.0D);
+        if (stateTick % 38 == 0) {
+            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
+                    new Vec3(this.getX(), gy, this.getZ()), 8.5F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get() * 0.6D);
+        }
         if (stateTick >= this.stateMaxTicks) {
             List<BasaltPillarEntity> surviving = findArenaPillars(true);
             int count = surviving.size();
@@ -364,11 +400,11 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             if (count <= 0 || this.destroyedRevivalPillarsTotal >= 3) {
                 finishPermanentDefeat();
             } else {
-                this.setHealth(Math.max(15.0F, this.getMaxHealth() * (0.167F * count)));
+                this.setHealth(Math.max(20.0F, this.getMaxHealth() * (0.20F * count)));
                 this.entityData.set(MECHANISM_BAR_RATIO, -1.0F);
-                this.pillarRespawnCooldown = 40;
+                this.pillarRespawnCooldown = 25;
                 this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.3F, 1.0F);
-                enterGuardCruise(25);
+                enterGuardCruise(8);
             }
         }
     }

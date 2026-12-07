@@ -22,9 +22,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.hp.genshinhypostases.GenshinHypostases;
 import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.AnemoHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.CryoHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.DendroHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.ElectroHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.GeoHypostasisEntity;
@@ -38,28 +40,46 @@ import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
 import org.hp.hpslib.camera.HpsCameraShake;
 import org.joml.Matrix4f;
 
-// 七大无相世界 3D 特效渲染器（Iris / Oculus 光影完全兼容）：
-// 严格在 AFTER_PARTICLES 阶段使用原版 getParticleShader + PARTICLES_TARGET + white.png 绘制三层渐变能量体，
-// 避免 entityTranslucentEmissive 在第三方光影下被洗白过曝，并联动 HpsCameraShake 提供距离衰减震屏反馈。
+// 七大无相世界 3D 华丽元素特效渲染器（Iris / Oculus 光影 100% 兼容 5-Pass 架构）：
+// 在 AFTER_PARTICLES 阶段统一采用原版 getParticleShader + PARTICLES_TARGET + COLOR_WRITE，
+// 结合 4 张程序化高清柔光无黑边纹理（八角星轨元素法阵、刀锋羽化冲击波环、无缝等离子流光带、六角蜂巢晶格）
+// 与 3D 新月剑气刀光弧、分叉锯齿闪电链、立体双螺旋流光风带，实现高辨识度、高层次感的提瓦特首领战斗视觉。
 public final class HypostasisWorldVfxRenderer {
-    private static final ResourceLocation WHITE_TEX = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static final ResourceLocation WHITE_TEX =
+            ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static final ResourceLocation TEX_MAGIC_CIRCLE =
+            ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_magic_circle.png");
+    private static final ResourceLocation TEX_SHOCKWAVE =
+            ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_shockwave_ring.png");
+    private static final ResourceLocation TEX_ENERGY_STREAM =
+            ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_energy_stream.png");
+    private static final ResourceLocation TEX_HEX_SHIELD =
+            ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_hex_shield.png");
 
-    private static final RenderType PARTICLE_VFX_TYPE = RenderType.create(
-            "genshin_hypostases_particle_vfx",
-            DefaultVertexFormat.PARTICLE,
-            VertexFormat.Mode.QUADS,
-            8192,
-            false,
-            true,
-            RenderType.CompositeState.builder()
-                    .setShaderState(new RenderStateShard.ShaderStateShard(GameRenderer::getParticleShader))
-                    .setTextureState(new RenderStateShard.TextureStateShard(WHITE_TEX, false, false))
-                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
-                    .setLightmapState(RenderStateShard.LIGHTMAP)
-                    .setCullState(RenderStateShard.NO_CULL)
-                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
-                    .setOutputState(RenderStateShard.PARTICLES_TARGET)
-                    .createCompositeState(false));
+    private static final RenderType RT_MAGIC_CIRCLE = createParticleVfxType("gh_vfx_circle", TEX_MAGIC_CIRCLE, true);
+    private static final RenderType RT_SHOCKWAVE = createParticleVfxType("gh_vfx_shockwave", TEX_SHOCKWAVE, true);
+    private static final RenderType RT_ENERGY_STREAM = createParticleVfxType("gh_vfx_stream", TEX_ENERGY_STREAM, true);
+    private static final RenderType RT_HEX_SHIELD = createParticleVfxType("gh_vfx_hex", TEX_HEX_SHIELD, true);
+    private static final RenderType RT_WHITE_CORE = createParticleVfxType("gh_vfx_core", WHITE_TEX, false);
+
+    private static RenderType createParticleVfxType(String name, ResourceLocation tex, boolean blur) {
+        return RenderType.create(
+                name,
+                DefaultVertexFormat.PARTICLE,
+                VertexFormat.Mode.QUADS,
+                8192,
+                false,
+                true,
+                RenderType.CompositeState.builder()
+                        .setShaderState(new RenderStateShard.ShaderStateShard(GameRenderer::getParticleShader))
+                        .setTextureState(new RenderStateShard.TextureStateShard(tex, blur, false))
+                        .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                        .setLightmapState(RenderStateShard.LIGHTMAP)
+                        .setCullState(RenderStateShard.NO_CULL)
+                        .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                        .setOutputState(RenderStateShard.PARTICLES_TARGET)
+                        .createCompositeState(false));
+    }
 
     private static final IntOpenHashSet SHAKEN_FX_IDS = new IntOpenHashSet();
     private static ClientLevel lastShakenLevel;
@@ -77,255 +97,588 @@ public final class HypostasisWorldVfxRenderer {
 
         float pt = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 cam = event.getCamera().getPosition();
+
+        List<AbstractHypostasisEntity> bosses = new ArrayList<>();
+        List<HypostasisFxEntity> fxList = new ArrayList<>();
+        List<RevivalPrismEntity> prisms = new ArrayList<>();
+        List<ElementalConstructEntity> constructs = new ArrayList<>();
+        List<DendroPithEntity> piths = new ArrayList<>();
+        Map<Integer, List<ElectroPrisonPillarEntity>> electroPillarsByOwner = new HashMap<>();
+
+        for (Entity entity : level.entitiesForRendering()) {
+            if (entity.distanceToSqr(cam) > 76.0D * 76.0D) {
+                continue;
+            }
+            if (entity instanceof AbstractHypostasisEntity boss && boss.isAlive()) {
+                bosses.add(boss);
+            } else if (entity instanceof HypostasisFxEntity fx) {
+                fxList.add(fx);
+            } else if (entity instanceof RevivalPrismEntity prism && prism.isAlive()) {
+                prisms.add(prism);
+            } else if (entity instanceof ElectroPrisonPillarEntity ep && ep.isAlive()) {
+                electroPillarsByOwner.computeIfAbsent(ep.getOwnerId(), k -> new ArrayList<>()).add(ep);
+            } else if (entity instanceof ElementalConstructEntity c && c.isAlive()) {
+                constructs.add(c);
+            } else if (entity instanceof DendroPithEntity pith && pith.isAlive()) {
+                piths.add(pith);
+            }
+        }
+
+        if (bosses.isEmpty() && fxList.isEmpty() && prisms.isEmpty()
+                && electroPillarsByOwner.isEmpty() && constructs.isEmpty() && piths.isEmpty()) {
+            return;
+        }
+
+        for (List<ElectroPrisonPillarEntity> group : electroPillarsByOwner.values()) {
+            group.sort(Comparator.comparingInt(ElectroPrisonPillarEntity::getPillarIndex));
+        }
+
+        // 先统一触发一次性距离衰减震屏反馈
+        for (HypostasisFxEntity fx : fxList) {
+            if (fx.getKind() == HypostasisFxEntity.KIND_BURST && fx.getParam() >= 1.15F) {
+                if (SHAKEN_FX_IDS.add(fx.getId())) {
+                    HpsCameraShake.shakeAt(fx.position(), 24.0D, Math.min(0.68F, fx.getParam() * 0.24F));
+                }
+            } else if (fx.getKind() == HypostasisFxEntity.KIND_DELAYED_STRIKE
+                    && fx.getAge(pt) >= HypostasisFxEntity.STRIKE_WARN_TICKS) {
+                if (SHAKEN_FX_IDS.add(fx.getId())) {
+                    HpsCameraShake.shakeAt(fx.position(), 20.0D, 0.32F);
+                }
+            }
+        }
+
         PoseStack poseStack = event.getPoseStack();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        VertexConsumer vc = buffers.getBuffer(PARTICLE_VFX_TYPE);
 
         poseStack.pushPose();
         poseStack.translate(-cam.x, -cam.y, -cam.z);
         Matrix4f mat = poseStack.last().pose();
 
-        Map<Integer, List<ElectroPrisonPillarEntity>> electroPillarsByOwner = new HashMap<>();
+        // Pass 1: 提瓦特八角星轨元素法阵（施法蓄力脚底法阵、预警瞄准阵、持续危险领域、风场/护盾底座、八方雷阵）
+        VertexConsumer vcCircle = buffers.getBuffer(RT_MAGIC_CIRCLE);
+        renderMagicCirclesPass(mat, vcCircle, bosses, fxList, electroPillarsByOwner, pt);
+        buffers.endBatch(RT_MAGIC_CIRCLE);
 
-        for (Entity entity : level.entitiesForRendering()) {
-            if (entity.distanceToSqr(cam) > 72.0D * 72.0D) {
-                continue;
-            }
-            if (entity instanceof ElectroHypostasisEntity electro) {
-                renderElectroBossVfx(mat, vc, electro, pt);
-            } else if (entity instanceof AnemoHypostasisEntity anemo) {
-                renderAnemoBossVfx(mat, vc, anemo, pt);
-            } else if (entity instanceof GeoHypostasisEntity geo) {
-                renderGeoBossVfx(mat, vc, level, geo, pt);
-            } else if (entity instanceof PyroHypostasisEntity pyro) {
-                renderPyroBossVfx(mat, vc, pyro, pt);
-            } else if (entity instanceof DendroHypostasisEntity dendro) {
-                renderDendroBossVfx(mat, vc, dendro, pt);
-            } else if (entity instanceof RevivalPrismEntity prism) {
-                renderRevivalPrismLink(mat, vc, prism, pt);
-            } else if (entity instanceof ElectroPrisonPillarEntity ep) {
-                electroPillarsByOwner.computeIfAbsent(ep.getOwnerId(), k -> new ArrayList<>()).add(ep);
-            } else if (entity instanceof ElementalConstructEntity construct) {
-                renderConstructLink(mat, vc, level, construct, pt);
-            } else if (entity instanceof DendroPithEntity pith) {
-                renderDendroPithBeam(mat, vc, pith, pt);
-            } else if (entity instanceof HypostasisFxEntity fx) {
-                renderFxEntity(mat, vc, level, fx, pt);
-            }
-        }
+        // Pass 2: 刀锋羽化冲击波气浪环（扩散波、爆炸激波环、天罚炸裂气浪）
+        VertexConsumer vcWave = buffers.getBuffer(RT_SHOCKWAVE);
+        renderShockwavesPass(mat, vcWave, bosses, fxList, pt);
+        buffers.endBatch(RT_SHOCKWAVE);
 
-        // 绘制划地为牢八边形雷电光墙帷幕
-        for (List<ElectroPrisonPillarEntity> group : electroPillarsByOwner.values()) {
-            if (group.size() >= 2) {
-                group.sort(Comparator.comparingInt(ElectroPrisonPillarEntity::getPillarIndex));
-                for (int i = 0; i < group.size(); i++) {
-                    ElectroPrisonPillarEntity a = group.get(i);
-                    ElectroPrisonPillarEntity b = group.get((i + 1) % group.size());
-                    Vec3 pa = lerpPos(a, pt);
-                    Vec3 pb = lerpPos(b, pt);
-                    drawVerticalCurtain(mat, vc, pa, pb, 0.15F, 2.15F, HypostasisElement.ELECTRO.haloRgb, 0.26F);
-                    drawBeam(mat, vc, pa.add(0.0D, 1.85D, 0.0D), pb.add(0.0D, 1.85D, 0.0D), 0.08F, HypostasisElement.ELECTRO);
-                }
-            }
-        }
+        // Pass 3: 等离子无缝流光带（旋转激光、3D新月剑气刀光、双螺旋龙卷风带、狂暴护体流光带、弹体长拖尾、电网帷幕、充能光束）
+        VertexConsumer vcStream = buffers.getBuffer(RT_ENERGY_STREAM);
+        renderEnergyStreamsPass(mat, vcStream, level, bosses, fxList, prisms, constructs, piths, electroPillarsByOwner, pt);
+        buffers.endBatch(RT_ENERGY_STREAM);
+
+        // Pass 4: 六角蜂巢能量晶格（岩护盾穹顶罩、禁锢水泡、火盾流焰壳、冰盾复苏晶壳、膨胀晶格爆破球）
+        VertexConsumer vcHex = buffers.getBuffer(RT_HEX_SHIELD);
+        renderHexShieldsPass(mat, vcHex, bosses, fxList, pt);
+        buffers.endBatch(RT_HEX_SHIELD);
+
+        // Pass 5: 高亮白芯几何与 3D 分叉锯齿闪电链（雷电分叉电弧、弹体八面体晶核、爆破星芒射线）
+        VertexConsumer vcCore = buffers.getBuffer(RT_WHITE_CORE);
+        renderCoresAndLightningPass(mat, vcCore, bosses, fxList, prisms, piths, electroPillarsByOwner, pt);
+        buffers.endBatch(RT_WHITE_CORE);
 
         poseStack.popPose();
-        buffers.endBatch(PARTICLE_VFX_TYPE);
     }
 
-    // ==================== 各无相专属世界光效 ====================
+    // ==================== Pass 1: 提瓦特星轨元素法阵 ====================
 
-    private static void renderElectroBossVfx(Matrix4f mat, VertexConsumer vc, ElectroHypostasisEntity boss, float pt) {
-        if (!boss.isFiringRotatingLasers()) {
-            return;
-        }
-        Vec3 center = lerpPos(boss, pt).add(0.0D, 1.15D, 0.0D);
-        float baseDeg = boss.getCurrentLaserAngleDegrees(pt);
-        drawHorizontalRing(mat, vc, center, 2.50F, 0.14F, HypostasisElement.ELECTRO.midRgb, 0.55F, 28);
-        for (int arm = 0; arm < 4; arm++) {
-            float rad = (baseDeg + arm * 90.0F) * Mth.DEG_TO_RAD;
-            Vec3 dir = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad));
-            Vec3 start = center.add(dir.scale(1.85D));
-            Vec3 end = center.add(dir.scale(16.0D));
-            drawBeam(mat, vc, start, end, 0.26F, HypostasisElement.ELECTRO);
-        }
-    }
+    private static void renderMagicCirclesPass(Matrix4f mat, VertexConsumer vc,
+                                               List<AbstractHypostasisEntity> bosses,
+                                               List<HypostasisFxEntity> fxList,
+                                               Map<Integer, List<ElectroPrisonPillarEntity>> pillarGroups,
+                                               float pt) {
+        for (AbstractHypostasisEntity boss : bosses) {
+            HypostasisElement el = boss.getElement();
+            Vec3 base = lerpPos(boss, pt).add(0.0D, 0.06D, 0.0D);
+            float t = (boss.tickCount + pt) * 0.045F;
+            int sid = boss.getStateId();
 
-    private static void renderAnemoBossVfx(Matrix4f mat, VertexConsumer vc, AnemoHypostasisEntity boss, float pt) {
-        if (boss.getStateId() == AnemoHypostasisEntity.STATE_VACUUM_STORM && boss.getStateTick() >= 12 && boss.getStateTick() <= 68) {
-            Vec3 base = lerpPos(boss, pt);
-            float spin = (boss.tickCount + pt) * 0.22F;
-            for (int ring = 0; ring < 3; ring++) {
-                float phase = ((boss.tickCount + pt) * 0.05F + ring * 0.33F) % 1.0F;
-                float r = Mth.lerp(1.0F - phase, 1.4F, 11.5F);
-                drawHorizontalRing(mat, vc, base.add(0.0D, 0.25D + phase * 1.4D, 0.0D),
-                        r, 0.18F, HypostasisElement.ANEMO.midRgb, 0.38F * (1.0F - phase * 0.5F), 28);
+            // 施展大招、复苏阶段或进入狂暴/超载态时，脚底展开双层反向旋转提瓦特星轨大法阵
+            if (boss.isInRevivalPhase()) {
+                drawDualMagicCircle(mat, vc, base, 5.6F, t * 0.8F, el, 0.78F);
+            } else if (sid != AbstractHypostasisEntity.STATE_IDLE && sid != AbstractHypostasisEntity.STATE_GUARD_MOVE) {
+                float r = boss.isOverdrivePhase() ? 3.9F : (boss.isEnragedPhase() ? 3.3F : 2.7F);
+                float a = boss.isCoreExposed() ? 0.50F : 0.72F;
+                drawDualMagicCircle(mat, vc, base, r, t * 1.35F, el, a);
+            } else if (boss.isEnragedPhase()) {
+                drawMagicCircleQuad(mat, vc, base, 2.4F, t, el.midRgb, 0.45F);
             }
-            drawHorizontalRing(mat, vc, base.add(0.0D, 1.35D + Mth.sin(spin) * 0.15D, 0.0D),
-                    2.1F, 0.15F, HypostasisElement.ANEMO.coreRgb, 0.55F, 24);
-        }
-    }
 
-    private static void renderGeoBossVfx(Matrix4f mat, VertexConsumer vc, ClientLevel level, GeoHypostasisEntity boss, float pt) {
-        if (boss.getStateId() == GeoHypostasisEntity.STATE_HIGH_RESONANCE) {
-            Vec3 bossCenter = lerpPos(boss, pt).add(0.0D, 1.2D, 0.0D);
-            float pulse = 0.5F + 0.5F * Mth.sin((boss.tickCount + pt) * 0.35F);
-            drawHorizontalRing(mat, vc, bossCenter, 1.8F + pulse * 0.6F, 0.16F, HypostasisElement.GEO.coreRgb, 0.62F, 24);
-            for (BasaltPillarEntity p : level.getEntitiesOfClass(BasaltPillarEntity.class, boss.getBoundingBox().inflate(24.0D))) {
-                if (p.isAlive()) {
-                    drawBeam(mat, vc, bossCenter, lerpPos(p, pt).add(0.0D, 2.2D, 0.0D), 0.12F, HypostasisElement.GEO);
+            if (boss instanceof ElectroHypostasisEntity electro && electro.isFiringRotatingLasers()) {
+                Vec3 corePos = lerpPos(boss, pt).add(0.0D, 1.15D, 0.0D);
+                float laserRad = electro.getCurrentLaserAngleDegrees(pt) * Mth.DEG_TO_RAD;
+                drawMagicCircleQuad(mat, vc, corePos, 2.75F, -laserRad, el.coreRgb, 0.82F);
+            } else if (boss instanceof GeoHypostasisEntity geo && geo.getStateId() == GeoHypostasisEntity.STATE_HIGH_RESONANCE) {
+                float pulse = 0.5F + 0.5F * Mth.sin((boss.tickCount + pt) * 0.35F);
+                drawDualMagicCircle(mat, vc, base, 7.5F + pulse * 1.5F, t * 1.6F, el, 0.75F);
+            }
+        }
+
+        // 划地为牢中心八角星轨大雷阵
+        for (List<ElectroPrisonPillarEntity> group : pillarGroups.values()) {
+            if (group.size() >= 4) {
+                Vec3 sum = Vec3.ZERO;
+                for (ElectroPrisonPillarEntity p : group) {
+                    sum = sum.add(lerpPos(p, pt));
                 }
+                Vec3 center = sum.scale(1.0D / group.size()).add(0.0D, 0.07D, 0.0D);
+                float spin = (group.getFirst().tickCount + pt) * 0.03F;
+                drawDualMagicCircle(mat, vc, center, 8.2F, spin, HypostasisElement.ELECTRO, 0.62F);
             }
         }
-    }
 
-    private static void renderPyroBossVfx(Matrix4f mat, VertexConsumer vc, PyroHypostasisEntity boss, float pt) {
-        if (boss.isIgnited() && !boss.isInRevivalPhase()) {
-            Vec3 c = lerpPos(boss, pt).add(0.0D, 1.25D, 0.0D);
-            float t = (boss.tickCount + pt) * 0.12F;
-            drawTiltedOrbitRing(mat, vc, c, 1.75F, 0.13F, t, 0.45F, HypostasisElement.PYRO.midRgb, 0.48F);
-            drawTiltedOrbitRing(mat, vc, c, 1.65F, 0.10F, -t * 1.2F, -0.52F, HypostasisElement.PYRO.coreRgb, 0.40F);
-        }
-    }
+        for (HypostasisFxEntity fx : fxList) {
+            HypostasisElement el = fx.getElement();
+            Vec3 pos = lerpPos(fx, pt);
+            float age = fx.getAge(pt);
+            float maxLife = Math.max(1, fx.getMaxLife());
+            float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
 
-    private static void renderDendroBossVfx(Matrix4f mat, VertexConsumer vc, DendroHypostasisEntity boss, float pt) {
-        float ringR = boss.getContractingRingRadius();
-        if (ringR > 0.5F) {
-            Vec3 base = lerpPos(boss, pt).add(0.0D, 0.12D, 0.0D);
-            drawHorizontalRing(mat, vc, base, ringR, 0.25F, HypostasisElement.DENDRO.midRgb, 0.55F, 36);
-            drawHorizontalRing(mat, vc, base.add(0.0D, 1.1D, 0.0D), ringR, 0.14F, HypostasisElement.DENDRO.coreRgb, 0.48F, 36);
-            int spikes = 16;
-            for (int i = 0; i < spikes; i++) {
-                double ang = (Math.PI * 2.0D * i) / spikes + (boss.tickCount + pt) * 0.03D;
-                Vec3 p = base.add(Math.cos(ang) * ringR, 0.0D, Math.sin(ang) * ringR);
-                drawBeam(mat, vc, p, p.add(0.0D, 1.75D, 0.0D), 0.10F, HypostasisElement.DENDRO);
-            }
-        }
-    }
-
-    private static void renderRevivalPrismLink(Matrix4f mat, VertexConsumer vc, RevivalPrismEntity prism, float pt) {
-        ElectroHypostasisEntity owner = prism.resolveOwner();
-        if (owner != null && owner.isAlive()) {
-            drawBeam(mat, vc, lerpPos(prism, pt).add(0.0D, 0.95D, 0.0D),
-                    lerpPos(owner, pt).add(0.0D, 1.15D, 0.0D), 0.11F, HypostasisElement.ELECTRO);
-        }
-    }
-
-    private static void renderConstructLink(Matrix4f mat, VertexConsumer vc, ClientLevel level, ElementalConstructEntity c, float pt) {
-        if (c.getConstructType() == ElementalConstructEntity.TYPE_PYRO_TINDER) {
-            Entity owner = level.getEntity(c.getOwnerId());
-            if (owner != null && owner.isAlive()) {
-                drawBeam(mat, vc, lerpPos(c, pt).add(0.0D, 0.5D, 0.0D),
-                        lerpPos(owner, pt).add(0.0D, 1.15D, 0.0D), 0.09F, HypostasisElement.PYRO);
-            }
-        }
-    }
-
-    private static void renderDendroPithBeam(Matrix4f mat, VertexConsumer vc, DendroPithEntity pith, float pt) {
-        int st = pith.getPithState();
-        if (st <= DendroPithEntity.STATE_WITHERED) {
-            return;
-        }
-        DendroHypostasisEntity owner = pith.resolveOwner();
-        if (owner != null && owner.isAlive()) {
-            Vec3 from = lerpPos(pith, pt).add(0.0D, 0.95D, 0.0D);
-            Vec3 to = lerpPos(owner, pt).add(0.0D, 1.2D, 0.0D);
-            drawBeam(mat, vc, from, to, st == DendroPithEntity.STATE_ACTIVATED ? 0.17F : 0.10F, HypostasisElement.DENDRO);
-            if (st == DendroPithEntity.STATE_ACTIVATED) {
-                drawBeam(mat, vc, from, to, 0.07F, HypostasisElement.ELECTRO);
-            }
-        }
-    }
-
-    // ==================== 10 类通用与专属 HypostasisFxEntity 特效绘制 ====================
-
-    private static void renderFxEntity(Matrix4f mat, VertexConsumer vc, ClientLevel level, HypostasisFxEntity fx, float pt) {
-        HypostasisElement el = fx.getElement();
-        Vec3 pos = lerpPos(fx, pt);
-        float age = fx.getAge(pt);
-        float maxLife = Math.max(1, fx.getMaxLife());
-        float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
-
-        switch (fx.getKind()) {
-            case HypostasisFxEntity.KIND_BURST -> {
-                if (SHAKEN_FX_IDS.add(fx.getId()) && fx.getParam() >= 1.1F) {
-                    HpsCameraShake.shakeAt(pos, 22.0D, Math.min(0.60F, fx.getParam() * 0.22F));
-                }
-                float r = fx.getParam() * (0.35F + progress * 1.45F);
-                float alpha = (1.0F - progress) * 0.72F;
-                drawSphereShell(mat, vc, pos, r, el.haloRgb, alpha * 0.45F, 8, 14);
-                drawSphereShell(mat, vc, pos, r * 0.65F, el.coreRgb, alpha * 0.85F, 6, 12);
-                drawHorizontalRing(mat, vc, pos, r * 1.2F, 0.18F, el.midRgb, alpha, 22);
-            }
-            case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
-                Vec3 vel = fx.getDeltaMovement();
-                Vec3 tail = vel.lengthSqr() > 1.0E-4D ? pos.subtract(vel.normalize().scale(0.95D)) : pos.add(0.0D, -0.4D, 0.0D);
-                drawBeam(mat, vc, tail, pos.add(vel.scale(0.25D)), 0.16F, el);
-                drawSphereShell(mat, vc, pos, 0.24F, el.coreRgb, 0.88F, 5, 8);
-            }
-            case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
-                float radius = fx.getParam();
-                if (age < HypostasisFxEntity.STRIKE_WARN_TICKS) {
-                    float warnP = age / HypostasisFxEntity.STRIKE_WARN_TICKS;
-                    drawHorizontalRing(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius, 0.16F, el.midRgb, 0.65F, 24);
-                    drawHorizontalRing(mat, vc, pos.add(0.0D, 0.07D, 0.0D), radius * warnP, 0.12F, el.coreRgb, 0.75F, 20);
-                } else {
-                    if (SHAKEN_FX_IDS.add(fx.getId())) {
-                        HpsCameraShake.shakeAt(pos, 18.0D, 0.28F);
+            switch (fx.getKind()) {
+                case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
+                    float radius = fx.getParam() * 1.12F;
+                    if (age < HypostasisFxEntity.STRIKE_WARN_TICKS) {
+                        float warnP = age / HypostasisFxEntity.STRIKE_WARN_TICKS;
+                        // 外圈锁定旋转法阵 + 内圈极速向心收缩瞄准法阵！
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius, age * 0.14F, el.midRgb, 0.88F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.08D, 0.0D),
+                                radius * (1.18F - warnP * 0.85F), -age * 0.22F, el.coreRgb, 0.95F);
+                    } else {
+                        float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.07D, 0.0D), radius * 1.35F, age * 0.10F, el.coreRgb, fade * 0.90F);
                     }
-                    float strikeFade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 10.0F, 0.0F, 1.0F);
-                    drawBeam(mat, vc, pos, pos.add(0.0D, 9.5D, 0.0D), radius * 0.52F * strikeFade, el);
-                    drawHorizontalRing(mat, vc, pos.add(0.0D, 0.10D, 0.0D), radius * 1.1F, 0.24F, el.coreRgb, strikeFade * 0.8F, 24);
                 }
-            }
-            case HypostasisFxEntity.KIND_EXPANDING_WAVE -> {
-                float waveP = Mth.clamp(age / HypostasisFxEntity.WAVE_TOTAL_TICKS, 0.0F, 1.0F);
-                float curR = Mth.lerp(waveP, 1.2F, fx.getParam());
-                float fade = 1.0F - waveP * 0.75F;
-                drawCylinderBand(mat, vc, pos.add(0.0D, 0.05D, 0.0D), curR, 0.42F, el.haloRgb, fade * 0.42F, 36);
-                drawHorizontalRing(mat, vc, pos.add(0.0D, 0.12D, 0.0D), curR, 0.28F, el.midRgb, fade * 0.78F, 36);
-                drawHorizontalRing(mat, vc, pos.add(0.0D, 0.18D, 0.0D), curR, 0.10F, el.coreRgb, fade * 0.92F, 36);
-            }
-            case HypostasisFxEntity.KIND_UPWARD_WIND_FIELD -> {
-                float fade = progress > 0.88F ? (1.0F - progress) / 0.12F : 1.0F;
-                float r = fx.getParam();
-                drawHorizontalRing(mat, vc, pos.add(0.0D, 0.08D, 0.0D), r, 0.18F, el.midRgb, 0.52F * fade, 24);
-                for (int h = 0; h < 5; h++) {
-                    float lift = ((age * 0.12F + h * 1.15F) % 5.8F);
-                    drawHorizontalRing(mat, vc, pos.add(0.0D, lift, 0.0D),
-                            r * (0.72F + 0.15F * Mth.sin(lift)), 0.10F, el.coreRgb, 0.42F * fade * (1.0F - lift / 6.2F), 20);
+                case HypostasisFxEntity.KIND_HAZARD_ZONE -> {
+                    float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 6.0F);
+                    float pulse = 0.88F + 0.12F * Mth.sin(age * 0.35F);
+                    drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.06D, 0.0D), fx.getParam() * 1.06F, age * 0.06F, el, 0.76F * fade * pulse);
                 }
-            }
-            case HypostasisFxEntity.KIND_MOVING_TORNADO -> {
-                float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : 1.0F;
-                for (int layer = 0; layer < 8; layer++) {
-                    float y = layer * 0.56F + 0.1F;
-                    float r = 0.55F + layer * 0.22F + 0.08F * Mth.sin(age * 0.4F + layer);
-                    float[] col = (layer % 2 == 0) ? el.midRgb : el.coreRgb;
-                    drawCylinderBand(mat, vc, pos.add(0.0D, y, 0.0D), r, 0.42F, col, 0.36F * fade, 20);
+                case HypostasisFxEntity.KIND_UPWARD_WIND_FIELD -> {
+                    float fade = progress > 0.88F ? (1.0F - progress) / 0.12F : 1.0F;
+                    drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.07D, 0.0D), fx.getParam() * 1.15F, age * 0.12F, el, 0.72F * fade);
                 }
-            }
-            case HypostasisFxEntity.KIND_GEO_SHIELD_DOME -> {
-                float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : 1.0F;
-                float r = fx.getParam();
-                drawHemisphereDome(mat, vc, pos, r, HypostasisElement.GEO.midRgb, 0.28F * fade, 6, 18);
-                drawHorizontalRing(mat, vc, pos.add(0.0D, 0.08D, 0.0D), r, 0.22F, HypostasisElement.GEO.coreRgb, 0.78F * fade, 28);
-            }
-            case HypostasisFxEntity.KIND_HYDRO_HEAL_ORB -> {
-                drawSphereShell(mat, vc, pos, 0.42F, HypostasisElement.HYDRO.coreRgb, 0.85F, 6, 12);
-                drawSphereShell(mat, vc, pos, 0.62F, HypostasisElement.HYDRO.midRgb, 0.40F, 6, 12);
-            }
-            case HypostasisFxEntity.KIND_HYDRO_TRAP_BUBBLE -> {
-                float wobble = 0.06F * Mth.sin(age * 0.25F);
-                drawSphereShell(mat, vc, pos.add(0.0D, 0.85D + wobble, 0.0D), 0.82F, HypostasisElement.HYDRO.midRgb, 0.34F, 7, 14);
-                drawHorizontalRing(mat, vc, pos.add(0.0D, 0.08D, 0.0D), 0.9F, 0.10F, HypostasisElement.HYDRO.coreRgb, 0.55F, 18);
-            }
-            default -> {
+                case HypostasisFxEntity.KIND_GEO_SHIELD_DOME -> {
+                    float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : 1.0F;
+                    drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.07D, 0.0D), fx.getParam() * 1.05F, age * 0.05F, HypostasisElement.GEO, 0.85F * fade);
+                }
+                case HypostasisFxEntity.KIND_MOVING_TORNADO -> {
+                    float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : 1.0F;
+                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.08D, 0.0D), 2.1F, age * 0.32F, el.coreRgb, 0.75F * fade);
+                }
+                default -> {
+                }
             }
         }
     }
 
-    // ==================== 底层纯顶点几何绘制原语 ====================
+    // ==================== Pass 2: 刀锋羽化冲击波气浪环 ====================
+
+    private static void renderShockwavesPass(Matrix4f mat, VertexConsumer vc,
+                                             List<AbstractHypostasisEntity> bosses,
+                                             List<HypostasisFxEntity> fxList,
+                                             float pt) {
+        for (AbstractHypostasisEntity boss : bosses) {
+            if (boss instanceof AnemoHypostasisEntity anemo
+                    && anemo.getStateId() == AnemoHypostasisEntity.STATE_VACUUM_STORM
+                    && anemo.getStateTick() >= 8 && anemo.getStateTick() <= 58) {
+                Vec3 base = lerpPos(anemo, pt);
+                for (int ring = 0; ring < 3; ring++) {
+                    float phase = ((anemo.tickCount + pt) * 0.065F + ring * 0.33F) % 1.0F;
+                    float r = Mth.lerp(1.0F - phase, 1.3F, 13.0F);
+                    drawShockwaveQuad(mat, vc, base.add(0.0D, 0.18D + phase * 1.3D, 0.0D),
+                            r, phase * 4.0F, HypostasisElement.ANEMO.midRgb, 0.58F * (1.0F - phase * 0.45F));
+                }
+            } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
+                float r = dendro.getContractingRingRadius();
+                Vec3 base = lerpPos(dendro, pt).add(0.0D, 0.14D, 0.0D);
+                drawShockwaveQuad(mat, vc, base, r * 1.08F, -(dendro.tickCount + pt) * 0.08F, HypostasisElement.DENDRO.midRgb, 0.82F);
+            }
+        }
+
+        for (HypostasisFxEntity fx : fxList) {
+            HypostasisElement el = fx.getElement();
+            Vec3 pos = lerpPos(fx, pt);
+            float age = fx.getAge(pt);
+            float maxLife = Math.max(1, fx.getMaxLife());
+            float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
+
+            switch (fx.getKind()) {
+                case HypostasisFxEntity.KIND_EXPANDING_WAVE -> {
+                    float waveP = Mth.clamp(age / HypostasisFxEntity.WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+                    float curR = Mth.lerp(waveP, 1.3F, fx.getParam() * 1.06F);
+                    float fade = (1.0F - waveP * 0.72F);
+                    drawShockwaveQuad(mat, vc, pos.add(0.0D, 0.10D, 0.0D), curR, age * 0.06F, el.midRgb, fade * 0.92F);
+                    drawShockwaveQuad(mat, vc, pos.add(0.0D, 0.20D, 0.0D), curR * 0.96F, -age * 0.09F, el.coreRgb, fade * 0.85F);
+                }
+                case HypostasisFxEntity.KIND_BURST -> {
+                    float ease = 1.0F - (1.0F - progress) * (1.0F - progress);
+                    float r = fx.getParam() * (0.55F + ease * 1.95F);
+                    float alpha = (1.0F - progress) * 0.92F;
+                    drawShockwaveQuad(mat, vc, pos, r, age * 0.15F, el.midRgb, alpha);
+                    drawTiltedShockwaveQuad(mat, vc, pos, r * 0.92F, age * 0.2F, 0.72F, el.coreRgb, alpha * 0.85F);
+                    drawTiltedShockwaveQuad(mat, vc, pos, r * 0.88F, -age * 0.22F, -0.68F, el.haloRgb, alpha * 0.75F);
+                }
+                case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
+                    if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS) {
+                        float p = Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
+                        float fade = 1.0F - p;
+                        drawShockwaveQuad(mat, vc, pos.add(0.0D, 0.12D, 0.0D),
+                                fx.getParam() * (0.75F + p * 1.05F), age * 0.12F, el.coreRgb, fade * 0.95F);
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    // ==================== Pass 3: 等离子流动光束、3D 新月剑气刀光与双螺旋流光带 ====================
+
+    private static void renderEnergyStreamsPass(Matrix4f mat, VertexConsumer vc, ClientLevel level,
+                                                List<AbstractHypostasisEntity> bosses,
+                                                List<HypostasisFxEntity> fxList,
+                                                List<RevivalPrismEntity> prisms,
+                                                List<ElementalConstructEntity> constructs,
+                                                List<DendroPithEntity> piths,
+                                                Map<Integer, List<ElectroPrisonPillarEntity>> pillarGroups,
+                                                float pt) {
+        for (AbstractHypostasisEntity boss : bosses) {
+            HypostasisElement el = boss.getElement();
+            Vec3 c = lerpPos(boss, pt).add(0.0D, 1.22D, 0.0D);
+            float t = boss.tickCount + pt;
+
+            // 半血狂暴与 25% 深渊超载态：周身环绕高速飞旋的立体螺旋元素流光丝带！
+            if (boss.isEnragedPhase() && !boss.isInRevivalPhase()) {
+                int strands = boss.isOverdrivePhase() ? 3 : 2;
+                for (int s = 0; s < strands; s++) {
+                    float phase = t * 0.16F + (float) (Math.PI * 2.0D * s / strands);
+                    drawHelicalStreamRibbon(mat, vc, lerpPos(boss, pt).add(0.0D, 0.15D, 0.0D),
+                            1.85F, 1.35F, 2.35F, 1.15F, phase, 0.28F, -t * 0.08F,
+                            s % 2 == 0 ? el.midRgb : el.coreRgb, boss.isOverdrivePhase() ? 0.78F : 0.58F, 20);
+                }
+            }
+
+            // 核心暴露窗口：晶核周围浮现双交叉呼吸星环流光带
+            if (boss.isCoreExposed()) {
+                drawTiltedStreamOrbit(mat, vc, c, 1.35F, 0.22F, t * 0.14F, 0.55F, -t * 0.06F, el.coreRgb, 0.75F);
+                drawTiltedStreamOrbit(mat, vc, c, 1.25F, 0.18F, -t * 0.16F, -0.55F, -t * 0.06F, el.midRgb, 0.65F);
+            }
+
+            if (boss instanceof ElectroHypostasisEntity electro && electro.isFiringRotatingLasers()) {
+                Vec3 origin = lerpPos(electro, pt).add(0.0D, 1.15D, 0.0D);
+                float baseDeg = electro.getCurrentLaserAngleDegrees(pt);
+                float uScroll = -t * 0.16F;
+                for (int arm = 0; arm < 4; arm++) {
+                    float rad = (baseDeg + arm * 90.0F) * Mth.DEG_TO_RAD;
+                    Vec3 dir = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad));
+                    Vec3 start = origin.add(dir.scale(1.75D));
+                    Vec3 end = origin.add(dir.scale(16.0D));
+                    drawFlowingBeam(mat, vc, start, end, 0.44F, uScroll, HypostasisElement.ELECTRO);
+                }
+            } else if (boss instanceof GeoHypostasisEntity geo && geo.getStateId() == GeoHypostasisEntity.STATE_HIGH_RESONANCE) {
+                for (BasaltPillarEntity p : level.getEntitiesOfClass(BasaltPillarEntity.class, geo.getBoundingBox().inflate(24.0D))) {
+                    if (p.isAlive()) {
+                        drawFlowingBeam(mat, vc, c, lerpPos(p, pt).add(0.0D, 2.25D, 0.0D), 0.24F, -t * 0.12F, HypostasisElement.GEO);
+                    }
+                }
+            } else if (boss instanceof PyroHypostasisEntity pyro && pyro.isIgnited() && !pyro.isInRevivalPhase()) {
+                drawTiltedStreamOrbit(mat, vc, c, 1.85F, 0.32F, t * 0.15F, 0.48F, -t * 0.09F, HypostasisElement.PYRO.midRgb, 0.82F);
+                drawTiltedStreamOrbit(mat, vc, c, 1.72F, 0.24F, -t * 0.18F, -0.54F, -t * 0.11F, HypostasisElement.PYRO.coreRgb, 0.76F);
+            } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
+                float ringR = dendro.getContractingRingRadius();
+                Vec3 base = lerpPos(dendro, pt).add(0.0D, 0.12D, 0.0D);
+                drawHelicalStreamRibbon(mat, vc, base, ringR, ringR * 0.96F, 1.85F, 2.0F, t * 0.08F, 0.36F, -t * 0.07F,
+                        HypostasisElement.DENDRO.midRgb, 0.85F, 36);
+                drawHelicalStreamRibbon(mat, vc, base, ringR, ringR * 0.96F, 1.85F, -2.0F, -t * 0.08F, 0.24F, -t * 0.09F,
+                        HypostasisElement.DENDRO.coreRgb, 0.78F, 36);
+            }
+        }
+
+        // 划地为牢八边形流动雷电光幕与顶梁等离子束
+        for (List<ElectroPrisonPillarEntity> group : pillarGroups.values()) {
+            if (group.size() >= 2) {
+                float uScroll = -(group.getFirst().tickCount + pt) * 0.09F;
+                for (int i = 0; i < group.size(); i++) {
+                    Vec3 pa = lerpPos(group.get(i), pt);
+                    Vec3 pb = lerpPos(group.get((i + 1) % group.size()), pt);
+                    drawFlowingCurtain(mat, vc, pa, pb, 0.20F, 2.20F, uScroll, HypostasisElement.ELECTRO.midRgb, 0.48F);
+                    drawFlowingBeam(mat, vc, pa.add(0.0D, 1.95D, 0.0D), pb.add(0.0D, 1.95D, 0.0D), 0.18F, uScroll * 1.5F, HypostasisElement.ELECTRO);
+                }
+            }
+        }
+
+        for (RevivalPrismEntity prism : prisms) {
+            ElectroHypostasisEntity owner = prism.resolveOwner();
+            if (owner != null && owner.isAlive()) {
+                drawFlowingBeam(mat, vc, lerpPos(prism, pt).add(0.0D, 0.95D, 0.0D),
+                        lerpPos(owner, pt).add(0.0D, 1.15D, 0.0D), 0.24F, -(prism.tickCount + pt) * 0.14F, HypostasisElement.ELECTRO);
+            }
+        }
+
+        for (ElementalConstructEntity con : constructs) {
+            if (con.getConstructType() == ElementalConstructEntity.TYPE_PYRO_TINDER) {
+                Entity owner = level.getEntity(con.getOwnerId());
+                if (owner != null && owner.isAlive()) {
+                    drawFlowingBeam(mat, vc, lerpPos(con, pt).add(0.0D, 0.5D, 0.0D),
+                            lerpPos(owner, pt).add(0.0D, 1.15D, 0.0D), 0.22F, -(con.tickCount + pt) * 0.12F, HypostasisElement.PYRO);
+                }
+            }
+        }
+
+        for (DendroPithEntity pith : piths) {
+            if (pith.getPithState() > DendroPithEntity.STATE_WITHERED) {
+                DendroHypostasisEntity owner = pith.resolveOwner();
+                if (owner != null && owner.isAlive()) {
+                    float w = pith.getPithState() == DendroPithEntity.STATE_ACTIVATED ? 0.34F : 0.20F;
+                    drawFlowingBeam(mat, vc, lerpPos(pith, pt).add(0.0D, 0.95D, 0.0D),
+                            lerpPos(owner, pt).add(0.0D, 1.2D, 0.0D), w, -(pith.tickCount + pt) * 0.15F, HypostasisElement.DENDRO);
+                }
+            }
+        }
+
+        // 绘制全部特效实体的流光层（3D 新月剑气弧、双螺旋龙卷风、通天天罚光柱、折跃闪现光束、弹体长拖尾）
+        for (HypostasisFxEntity fx : fxList) {
+            HypostasisElement el = fx.getElement();
+            Vec3 pos = lerpPos(fx, pt);
+            float age = fx.getAge(pt);
+            float maxLife = Math.max(1, fx.getMaxLife());
+            float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
+
+            switch (fx.getKind()) {
+                case HypostasisFxEntity.KIND_SLASH_ARC -> {
+                    drawCrescentSlashArc(mat, vc, pos, fx.getParam(), fx.getAuxA(), fx.getAuxB(), fx.getAuxC(), progress, age, el);
+                }
+                case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
+                    Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
+                    float fade = 1.0F - progress;
+                    drawFlowingBeamWithAlpha(mat, vc, pos, end, 0.52F * fade, -age * 0.22F, el, fade);
+                }
+                case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
+                    Vec3 vel = fx.getDeltaMovement();
+                    float sc = Math.max(0.85F, fx.getParam());
+                    Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
+                    Vec3 tail = pos.subtract(dir.scale(2.15D * sc));
+                    Vec3 head = pos.add(dir.scale(0.35D * sc));
+                    drawTaperedStreamTrail(mat, vc, tail, head, 0.34F * sc, -age * 0.20F, el);
+                }
+                case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
+                    if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS) {
+                        float strikeFade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
+                        drawFlowingBeamWithAlpha(mat, vc, pos, pos.add(0.0D, 11.5D, 0.0D),
+                                fx.getParam() * 0.68F * strikeFade, -age * 0.25F, el, strikeFade);
+                    }
+                }
+                case HypostasisFxEntity.KIND_MOVING_TORNADO -> {
+                    float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 5.0F);
+                    for (int s = 0; s < 3; s++) {
+                        float phase = age * 0.36F + (float) (Math.PI * 2.0D * s / 3.0D);
+                        float[] col = (s == 0) ? el.coreRgb : el.midRgb;
+                        drawHelicalStreamRibbon(mat, vc, pos.add(0.0D, 0.1D, 0.0D),
+                                0.65F, 2.45F, 5.2F, 2.2F, phase, 0.48F, -age * 0.14F, col, 0.80F * fade, 26);
+                    }
+                }
+                case HypostasisFxEntity.KIND_UPWARD_WIND_FIELD -> {
+                    float fade = progress > 0.88F ? (1.0F - progress) / 0.12F : 1.0F;
+                    float r = fx.getParam();
+                    for (int s = 0; s < 2; s++) {
+                        float phase = age * 0.18F + (float) (Math.PI * s);
+                        drawHelicalStreamRibbon(mat, vc, pos.add(0.0D, 0.1D, 0.0D),
+                                r * 0.92F, r * 0.75F, 5.8F, 1.5F, phase, 0.32F, -age * 0.10F,
+                                s == 0 ? el.coreRgb : el.midRgb, 0.56F * fade, 22);
+                    }
+                }
+                case HypostasisFxEntity.KIND_EXPANDING_WAVE -> {
+                    float waveP = Mth.clamp(age / HypostasisFxEntity.WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+                    float curR = Mth.lerp(waveP, 1.2F, fx.getParam());
+                    float fade = 1.0F - waveP * 0.75F;
+                    drawHelicalStreamRibbon(mat, vc, pos.add(0.0D, 0.06D, 0.0D),
+                            curR, curR * 0.96F, 0.62F, 1.0F, age * 0.05F, 0.32F, -age * 0.12F, el.midRgb, fade * 0.72F, 36);
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    // ==================== Pass 4: 六角蜂巢能量晶格力场 ====================
+
+    private static void renderHexShieldsPass(Matrix4f mat, VertexConsumer vc,
+                                             List<AbstractHypostasisEntity> bosses,
+                                             List<HypostasisFxEntity> fxList,
+                                             float pt) {
+        for (AbstractHypostasisEntity boss : bosses) {
+            if (boss instanceof CryoHypostasisEntity cryo && cryo.isInRevivalPhase()) {
+                Vec3 c = lerpPos(cryo, pt).add(0.0D, 1.25D, 0.0D);
+                drawTexturedSphereShell(mat, vc, c, 2.05F, (cryo.tickCount + pt) * 0.02F,
+                        HypostasisElement.CRYO.coreRgb, 0.52F, 10, 18, 2.0F);
+            } else if (boss instanceof PyroHypostasisEntity pyro && pyro.isIgnited() && !pyro.isInRevivalPhase()) {
+                Vec3 c = lerpPos(pyro, pt).add(0.0D, 1.25D, 0.0D);
+                drawTexturedSphereShell(mat, vc, c, 1.72F, (pyro.tickCount + pt) * 0.03F,
+                        HypostasisElement.PYRO.midRgb, 0.32F, 8, 16, 2.0F);
+            }
+        }
+
+        for (HypostasisFxEntity fx : fxList) {
+            HypostasisElement el = fx.getElement();
+            Vec3 pos = lerpPos(fx, pt);
+            float age = fx.getAge(pt);
+            float maxLife = Math.max(1, fx.getMaxLife());
+            float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
+
+            switch (fx.getKind()) {
+                case HypostasisFxEntity.KIND_GEO_SHIELD_DOME -> {
+                    float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 5.0F);
+                    drawTexturedHemisphereDome(mat, vc, pos, fx.getParam(), age * 0.015F,
+                            HypostasisElement.GEO.coreRgb, 0.62F * fade, 8, 20, 3.0F);
+                }
+                case HypostasisFxEntity.KIND_HYDRO_TRAP_BUBBLE -> {
+                    float wobble = 0.07F * Mth.sin(age * 0.25F);
+                    drawTexturedSphereShell(mat, vc, pos.add(0.0D, 0.92D + wobble, 0.0D), 0.92F, age * 0.02F,
+                            HypostasisElement.HYDRO.coreRgb, 0.56F, 8, 16, 2.0F);
+                }
+                case HypostasisFxEntity.KIND_HYDRO_HEAL_ORB -> {
+                    drawTexturedSphereShell(mat, vc, pos, 0.55F, age * 0.04F,
+                            HypostasisElement.HYDRO.coreRgb, 0.78F, 7, 14, 1.5F);
+                }
+                case HypostasisFxEntity.KIND_BURST -> {
+                    float ease = 1.0F - (1.0F - progress) * (1.0F - progress);
+                    float r = fx.getParam() * (0.35F + ease * 1.35F);
+                    float alpha = (1.0F - progress) * 0.76F;
+                    drawTexturedSphereShell(mat, vc, pos, r, age * 0.05F, el.coreRgb, alpha, 8, 16, 2.0F);
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    // ==================== Pass 5: 3D 分叉锯齿闪电链、立体晶核与爆破星芒射线 ====================
+
+    private static void renderCoresAndLightningPass(Matrix4f mat, VertexConsumer vc,
+                                                    List<AbstractHypostasisEntity> bosses,
+                                                    List<HypostasisFxEntity> fxList,
+                                                    List<RevivalPrismEntity> prisms,
+                                                    List<DendroPithEntity> piths,
+                                                    Map<Integer, List<ElectroPrisonPillarEntity>> pillarGroups,
+                                                    float pt) {
+        for (AbstractHypostasisEntity boss : bosses) {
+            HypostasisElement el = boss.getElement();
+            Vec3 c = lerpPos(boss, pt).add(0.0D, 1.25D, 0.0D);
+            int boltStep = boss.tickCount / 2;
+
+            // 无相之雷：常态狂暴与旋转激光阵缠绕实时跳动的 3D 分叉锯齿紫白闪电！
+            if (boss instanceof ElectroHypostasisEntity electro) {
+                if (electro.isFiringRotatingLasers()) {
+                    Vec3 origin = lerpPos(electro, pt).add(0.0D, 1.15D, 0.0D);
+                    float baseDeg = electro.getCurrentLaserAngleDegrees(pt);
+                    for (int arm = 0; arm < 4; arm++) {
+                        float rad = (baseDeg + arm * 90.0F) * Mth.DEG_TO_RAD;
+                        Vec3 dir = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad));
+                        drawJaggedLightning(mat, vc, origin.add(dir.scale(1.8D)), origin.add(dir.scale(16.0D)),
+                                0.45F, boltStep * 31 + arm * 17 + boss.getId(), 10, 0.065F, HypostasisElement.ELECTRO, 0.95F);
+                    }
+                }
+                if (electro.isEnragedPhase() && !electro.isInRevivalPhase()) {
+                    int arcs = electro.isOverdrivePhase() ? 5 : 3;
+                    for (int k = 0; k < arcs; k++) {
+                        double a1 = ((boltStep * 1.7D) + k * 2.1D);
+                        double a2 = a1 + 1.6D;
+                        Vec3 p1 = c.add(Math.cos(a1) * 1.1D, (k % 2 == 0 ? 0.7D : -0.6D), Math.sin(a1) * 1.1D);
+                        Vec3 p2 = c.add(Math.cos(a2) * 1.6D, (k % 2 == 0 ? -0.7D : 0.8D), Math.sin(a2) * 1.6D);
+                        drawJaggedLightning(mat, vc, p1, p2, 0.35F, boltStep * 19 + k * 7, 6, 0.045F, el, 0.90F);
+                    }
+                }
+            }
+        }
+
+        // 划地为牢相邻雷柱顶端跳动高压闪电弧
+        for (List<ElectroPrisonPillarEntity> group : pillarGroups.values()) {
+            if (group.size() >= 2) {
+                int boltStep = group.getFirst().tickCount / 2;
+                for (int i = 0; i < group.size(); i++) {
+                    Vec3 pa = lerpPos(group.get(i), pt).add(0.0D, 2.05D, 0.0D);
+                    Vec3 pb = lerpPos(group.get((i + 1) % group.size()), pt).add(0.0D, 2.05D, 0.0D);
+                    drawJaggedLightning(mat, vc, pa, pb, 0.32F, boltStep * 23 + i * 13, 7, 0.05F, HypostasisElement.ELECTRO, 0.92F);
+                }
+            }
+        }
+
+        for (RevivalPrismEntity prism : prisms) {
+            ElectroHypostasisEntity owner = prism.resolveOwner();
+            if (owner != null && owner.isAlive()) {
+                drawJaggedLightning(mat, vc, lerpPos(prism, pt).add(0.0D, 0.95D, 0.0D),
+                        lerpPos(owner, pt).add(0.0D, 1.15D, 0.0D),
+                        0.38F, (prism.tickCount / 2) * 29 + prism.getId(), 8, 0.055F, HypostasisElement.ELECTRO, 0.92F);
+            }
+        }
+
+        for (DendroPithEntity pith : piths) {
+            if (pith.getPithState() == DendroPithEntity.STATE_ACTIVATED) {
+                DendroHypostasisEntity owner = pith.resolveOwner();
+                if (owner != null && owner.isAlive()) {
+                    drawJaggedLightning(mat, vc, lerpPos(pith, pt).add(0.0D, 0.95D, 0.0D),
+                            lerpPos(owner, pt).add(0.0D, 1.2D, 0.0D),
+                            0.30F, (pith.tickCount / 2) * 17 + pith.getId(), 7, 0.045F, HypostasisElement.ELECTRO, 0.88F);
+                }
+            }
+        }
+
+        for (HypostasisFxEntity fx : fxList) {
+            HypostasisElement el = fx.getElement();
+            Vec3 pos = lerpPos(fx, pt);
+            float age = fx.getAge(pt);
+            float maxLife = Math.max(1, fx.getMaxLife());
+            float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
+            int boltStep = fx.tickCount / 2;
+
+            switch (fx.getKind()) {
+                case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
+                    float sc = Math.max(0.85F, fx.getParam());
+                    drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
+                    drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
+                }
+                case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
+                    Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
+                    float fade = 1.0F - progress;
+                    drawJaggedLightning(mat, vc, pos, end, 0.55F, boltStep * 37 + fx.getId(), 9, 0.07F * fade, el, fade);
+                }
+                case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
+                    if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS) {
+                        float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
+                        if (el == HypostasisElement.ELECTRO) {
+                            // 天雷劈落：双股通天分叉锯齿雷霆 + 地面迸射电蛇！
+                            drawJaggedLightning(mat, vc, pos.add(0.0D, 12.5D, 0.0D), pos,
+                                    0.75F, boltStep * 41 + fx.getId(), 12, 0.11F * fade, el, fade);
+                            drawJaggedLightning(mat, vc, pos.add(0.4D, 11.0D, -0.3D), pos,
+                                    0.60F, boltStep * 53 + fx.getId(), 10, 0.06F * fade, el, fade * 0.85F);
+                        } else {
+                            // 岩崩/冰刺/激流：地面冲天爆发立体八面体晶簇刺！
+                            drawOctahedronCrystal(mat, vc, pos.add(0.0D, 1.25D * fade, 0.0D),
+                                    fx.getParam() * 0.38F * fade, 2.4F * fade, age * 0.15F, el.coreRgb, fade * 0.92F);
+                        }
+                    }
+                }
+                case HypostasisFxEntity.KIND_BURST -> {
+                    // 爆破飞散 10 道锐利星芒光刺
+                    float fade = (1.0F - progress);
+                    float r = fx.getParam() * (0.4F + progress * 1.7F);
+                    for (int i = 0; i < 10; i++) {
+                        double theta = i * 2.39996D + fx.getId();
+                        double pitch = ((i % 5) - 2) * 0.42D;
+                        Vec3 dir = new Vec3(Math.cos(theta) * Math.cos(pitch), Math.sin(pitch), Math.sin(theta) * Math.cos(pitch));
+                        drawSolidCrossRay(mat, vc, pos.add(dir.scale(r * 0.25D)), pos.add(dir.scale(r * 1.18D)),
+                                0.06F * fx.getParam() * fade, el.coreRgb, fade * 0.92F);
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    // ==================== 底层纹理与立体几何绘制原语 ====================
 
     private static Vec3 lerpPos(Entity e, float pt) {
         return new Vec3(
@@ -334,157 +687,284 @@ public final class HypostasisWorldVfxRenderer {
                 Mth.lerp(pt, e.zo, e.getZ()));
     }
 
-    private static void putVertex(Matrix4f mat, VertexConsumer vc, float x, float y, float z,
-                                  float r, float g, float b, float a) {
-        vc.addVertex(mat, x, y, z)
-                .setUv(0.5F, 0.5F)
-                .setColor(r, g, b, Mth.clamp(a, 0.0F, 1.0F))
+    private static void putUvVertex(Matrix4f mat, VertexConsumer vc, Vec3 p, float u, float v,
+                                    float[] rgb, float alpha) {
+        vc.addVertex(mat, (float) p.x, (float) p.y, (float) p.z)
+                .setUv(u, v)
+                .setColor(rgb[0], rgb[1], rgb[2], Mth.clamp(alpha, 0.0F, 1.0F))
                 .setLight(LightTexture.FULL_BRIGHT);
     }
 
-    private static void drawQuad(Matrix4f mat, VertexConsumer vc, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3,
-                                 float[] rgb, float alpha) {
+    private static void drawUvQuad(Matrix4f mat, VertexConsumer vc, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3,
+                                   float u0, float v0, float u1, float v1, float[] rgb, float alpha) {
         if (alpha <= 0.004F) {
             return;
         }
-        putVertex(mat, vc, (float) p0.x, (float) p0.y, (float) p0.z, rgb[0], rgb[1], rgb[2], alpha);
-        putVertex(mat, vc, (float) p1.x, (float) p1.y, (float) p1.z, rgb[0], rgb[1], rgb[2], alpha);
-        putVertex(mat, vc, (float) p2.x, (float) p2.y, (float) p2.z, rgb[0], rgb[1], rgb[2], alpha);
-        putVertex(mat, vc, (float) p3.x, (float) p3.y, (float) p3.z, rgb[0], rgb[1], rgb[2], alpha);
+        putUvVertex(mat, vc, p0, u0, v0, rgb, alpha);
+        putUvVertex(mat, vc, p1, u1, v0, rgb, alpha);
+        putUvVertex(mat, vc, p2, u1, v1, rgb, alpha);
+        putUvVertex(mat, vc, p3, u0, v1, rgb, alpha);
     }
 
-    // 三层渐变交叉光束（外晕 halo -> 中层主体 mid -> 高亮白芯 core）
-    private static void drawBeam(Matrix4f mat, VertexConsumer vc, Vec3 start, Vec3 end, float halfWidth, HypostasisElement el) {
-        if (halfWidth <= 0.005F) {
-            return;
-        }
-        Vec3 axis = end.subtract(start);
-        if (axis.lengthSqr() < 1.0E-5D) {
-            return;
-        }
-        Vec3 dir = axis.normalize();
-        Vec3 refUp = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
-        Vec3 side1 = dir.cross(refUp).normalize();
-        Vec3 side2 = dir.cross(side1).normalize();
-
-        drawCrossRibbon(mat, vc, start, end, side1, side2, halfWidth * 1.65F, el.haloRgb, 0.26F);
-        drawCrossRibbon(mat, vc, start, end, side1, side2, halfWidth, el.midRgb, 0.58F);
-        drawCrossRibbon(mat, vc, start, end, side1, side2, halfWidth * 0.42F, el.coreRgb, 0.90F);
+    private static void drawDualMagicCircle(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                            float yawRad, HypostasisElement el, float alpha) {
+        drawMagicCircleQuad(mat, vc, center, radius, yawRad, el.midRgb, alpha);
+        drawMagicCircleQuad(mat, vc, center.add(0.0D, 0.015D, 0.0D), radius * 0.68F, -yawRad * 1.35F, el.coreRgb, alpha * 0.88F);
     }
 
-    private static void drawCrossRibbon(Matrix4f mat, VertexConsumer vc, Vec3 start, Vec3 end,
-                                        Vec3 side1, Vec3 side2, float hw, float[] rgb, float alpha) {
-        Vec3 o1 = side1.scale(hw);
-        drawQuad(mat, vc, start.subtract(o1), start.add(o1), end.add(o1), end.subtract(o1), rgb, alpha);
-        Vec3 o2 = side2.scale(hw);
-        drawQuad(mat, vc, start.subtract(o2), start.add(o2), end.add(o2), end.subtract(o2), rgb, alpha);
+    private static void drawMagicCircleQuad(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                            float yawRad, float[] rgb, float alpha) {
+        double c = Math.cos(yawRad) * radius;
+        double s = Math.sin(yawRad) * radius;
+        Vec3 p0 = center.add(-c + s, 0.0D, -s - c);
+        Vec3 p1 = center.add(c + s, 0.0D, s - c);
+        Vec3 p2 = center.add(c - s, 0.0D, s + c);
+        Vec3 p3 = center.add(-c - s, 0.0D, -s + c);
+        drawUvQuad(mat, vc, p0, p1, p2, p3, 0.0F, 0.0F, 1.0F, 1.0F, rgb, alpha);
     }
 
-    private static void drawVerticalCurtain(Matrix4f mat, VertexConsumer vc, Vec3 a, Vec3 b,
-                                            float yMin, float yMax, float[] rgb, float alpha) {
-        drawQuad(mat, vc,
-                a.add(0.0D, yMin, 0.0D),
-                b.add(0.0D, yMin, 0.0D),
-                b.add(0.0D, yMax, 0.0D),
-                a.add(0.0D, yMax, 0.0D),
-                rgb, alpha);
+    private static void drawShockwaveQuad(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                          float yawRad, float[] rgb, float alpha) {
+        drawMagicCircleQuad(mat, vc, center, radius, yawRad, rgb, alpha);
     }
 
-    private static void drawHorizontalRing(Matrix4f mat, VertexConsumer vc, Vec3 center,
-                                           float radius, float halfThickness, float[] rgb, float alpha, int segments) {
-        float rIn = Math.max(0.02F, radius - halfThickness);
-        float rOut = radius + halfThickness;
-        for (int i = 0; i < segments; i++) {
-            double a0 = (Math.PI * 2.0D * i) / segments;
-            double a1 = (Math.PI * 2.0D * (i + 1)) / segments;
-            double c0 = Math.cos(a0);
-            double s0 = Math.sin(a0);
-            double c1 = Math.cos(a1);
-            double s1 = Math.sin(a1);
-            drawQuad(mat, vc,
-                    center.add(c0 * rIn, 0.0D, s0 * rIn),
-                    center.add(c0 * rOut, 0.0D, s0 * rOut),
-                    center.add(c1 * rOut, 0.0D, s1 * rOut),
-                    center.add(c1 * rIn, 0.0D, s1 * rIn),
-                    rgb, alpha);
-        }
-    }
-
-    private static void drawCylinderBand(Matrix4f mat, VertexConsumer vc, Vec3 baseCenter,
-                                         float radius, float height, float[] rgb, float alpha, int segments) {
-        for (int i = 0; i < segments; i++) {
-            double a0 = (Math.PI * 2.0D * i) / segments;
-            double a1 = (Math.PI * 2.0D * (i + 1)) / segments;
-            Vec3 p0 = baseCenter.add(Math.cos(a0) * radius, 0.0D, Math.sin(a0) * radius);
-            Vec3 p1 = baseCenter.add(Math.cos(a1) * radius, 0.0D, Math.sin(a1) * radius);
-            drawQuad(mat, vc, p0, p1, p1.add(0.0D, height, 0.0D), p0.add(0.0D, height, 0.0D), rgb, alpha);
-        }
-    }
-
-    private static void drawTiltedOrbitRing(Matrix4f mat, VertexConsumer vc, Vec3 center,
-                                            float radius, float halfWidth, float yawSpin, float tiltRad,
-                                            float[] rgb, float alpha) {
-        int seg = 22;
-        float rIn = Math.max(0.05F, radius - halfWidth);
-        float rOut = radius + halfWidth;
+    private static void drawTiltedShockwaveQuad(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                                float yawRad, float tiltRad, float[] rgb, float alpha) {
         double ct = Math.cos(tiltRad);
         double st = Math.sin(tiltRad);
-        double cy = Math.cos(yawSpin);
-        double sy = Math.sin(yawSpin);
-        for (int i = 0; i < seg; i++) {
-            double a0 = (Math.PI * 2.0D * i) / seg;
-            double a1 = (Math.PI * 2.0D * (i + 1)) / seg;
-            drawQuad(mat, vc,
-                    tiltedPoint(center, a0, rIn, ct, st, cy, sy),
-                    tiltedPoint(center, a0, rOut, ct, st, cy, sy),
-                    tiltedPoint(center, a1, rOut, ct, st, cy, sy),
-                    tiltedPoint(center, a1, rIn, ct, st, cy, sy),
-                    rgb, alpha);
-        }
+        double cy = Math.cos(yawRad);
+        double sy = Math.sin(yawRad);
+        Vec3 p0 = tiltedPt(center, -radius, -radius, ct, st, cy, sy);
+        Vec3 p1 = tiltedPt(center, radius, -radius, ct, st, cy, sy);
+        Vec3 p2 = tiltedPt(center, radius, radius, ct, st, cy, sy);
+        Vec3 p3 = tiltedPt(center, -radius, radius, ct, st, cy, sy);
+        drawUvQuad(mat, vc, p0, p1, p2, p3, 0.0F, 0.0F, 1.0F, 1.0F, rgb, alpha);
     }
 
-    private static Vec3 tiltedPoint(Vec3 center, double a, float r, double ct, double st, double cy, double sy) {
-        double lx = Math.cos(a) * r;
-        double lz = Math.sin(a) * r;
+    private static Vec3 tiltedPt(Vec3 center, double lx, double lz, double ct, double st, double cy, double sy) {
         double ty = lz * st;
         double tz = lz * ct;
-        double wx = lx * cy - tz * sy;
-        double wz = lx * sy + tz * cy;
-        return center.add(wx, ty, wz);
+        return center.add(lx * cy - tz * sy, ty, lx * sy + tz * cy);
     }
 
-    private static void drawSphereShell(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
-                                        float[] rgb, float alpha, int latSeg, int lonSeg) {
-        for (int i = 0; i < latSeg; i++) {
-            double p0 = Math.PI * ((double) i / latSeg - 0.5D);
-            double p1 = Math.PI * ((double) (i + 1) / latSeg - 0.5D);
-            for (int j = 0; j < lonSeg; j++) {
-                double t0 = (Math.PI * 2.0D * j) / lonSeg;
-                double t1 = (Math.PI * 2.0D * (j + 1)) / lonSeg;
-                drawQuad(mat, vc,
-                        spherePt(center, radius, p0, t0),
-                        spherePt(center, radius, p0, t1),
-                        spherePt(center, radius, p1, t1),
-                        spherePt(center, radius, p1, t0),
-                        rgb, alpha);
+    // 3D 宽幅新月挥砍剑气弧（首尾自然收尖成锋利新月，支持水平横扫、X交叉斜斩与重锤竖劈！）
+    private static void drawCrescentSlashArc(Matrix4f mat, VertexConsumer vc, Vec3 center, float baseRadius,
+                                             float yawDeg, float tiltDeg, float spanDeg,
+                                             float progress, float age, HypostasisElement el) {
+        int segs = 22;
+        float radius = baseRadius * (0.76F + 0.32F * progress);
+        float maxHalfBlade = Math.max(0.45F, baseRadius * 0.24F) * (1.05F - progress * 0.45F);
+        float fade = (1.0F - progress * progress) * 0.96F;
+
+        float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
+        float tiltRad = tiltDeg * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
+        Vec3 rightPlain = new Vec3(-fwd.z, 0.0D, fwd.x);
+        Vec3 rightTilted = rightPlain.scale(Math.cos(tiltRad)).add(0.0D, Math.sin(tiltRad), 0.0D);
+        Vec3 planeNormal = fwd.cross(rightTilted).normalize();
+
+        float halfSpan = (spanDeg * 0.5F) * Mth.DEG_TO_RAD;
+        float sweepShift = (progress - 0.35F) * 0.35F;
+        float uBase = -age * 0.18F;
+
+        for (int layer = 0; layer < 2; layer++) {
+            float widthMul = layer == 0 ? 1.0F : 0.46F;
+            float[] col = layer == 0 ? el.midRgb : el.coreRgb;
+            float layerAlpha = layer == 0 ? fade * 0.88F : fade;
+
+            for (int i = 0; i < segs; i++) {
+                float s0 = (float) i / segs * 2.0F - 1.0F;
+                float s1 = (float) (i + 1) / segs * 2.0F - 1.0F;
+                float a0 = s0 * halfSpan + sweepShift;
+                float a1 = s1 * halfSpan + sweepShift;
+
+                float taper0 = (float) Math.pow(Math.max(0.0F, 1.0F - s0 * s0), 0.72D) * maxHalfBlade * widthMul;
+                float taper1 = (float) Math.pow(Math.max(0.0F, 1.0F - s1 * s1), 0.72D) * maxHalfBlade * widthMul;
+
+                Vec3 dir0 = fwd.scale(Math.cos(a0)).add(rightTilted.scale(Math.sin(a0)));
+                Vec3 dir1 = fwd.scale(Math.cos(a1)).add(rightTilted.scale(Math.sin(a1)));
+
+                // 平面新月面
+                Vec3 in0 = center.add(dir0.scale(Math.max(0.1F, radius - taper0 * 1.35F)));
+                Vec3 out0 = center.add(dir0.scale(radius + taper0 * 0.45F));
+                Vec3 out1 = center.add(dir1.scale(radius + taper1 * 0.45F));
+                Vec3 in1 = center.add(dir1.scale(Math.max(0.1F, radius - taper1 * 1.35F)));
+
+                float u0 = uBase + (float) i / segs * 2.0F;
+                float u1 = uBase + (float) (i + 1) / segs * 2.0F;
+                drawUvQuad(mat, vc, in0, in1, out1, out0, u0, 0.0F, u1, 1.0F, col, layerAlpha);
+
+                // 正交厚度立体十字面（让正对刀刃视角也能看到饱满刀光厚度！）
+                Vec3 mid0 = center.add(dir0.scale(radius - taper0 * 0.3F));
+                Vec3 mid1 = center.add(dir1.scale(radius - taper1 * 0.3F));
+                Vec3 up0 = planeNormal.scale(taper0 * 0.42F);
+                Vec3 up1 = planeNormal.scale(taper1 * 0.42F);
+                drawUvQuad(mat, vc, mid0.subtract(up0), mid1.subtract(up1), mid1.add(up1), mid0.add(up0),
+                        u0, 0.0F, u1, 1.0F, col, layerAlpha * 0.78F);
             }
         }
     }
 
-    private static void drawHemisphereDome(Matrix4f mat, VertexConsumer vc, Vec3 baseCenter, float radius,
-                                           float[] rgb, float alpha, int latSeg, int lonSeg) {
+    // 无缝等离子流动光束（双层交叉丝带：外层柔光元素色 + 内层高能白芯）
+    private static void drawFlowingBeam(Matrix4f mat, VertexConsumer vc, Vec3 start, Vec3 end,
+                                        float halfWidth, float uScroll, HypostasisElement el) {
+        drawFlowingBeamWithAlpha(mat, vc, start, end, halfWidth, uScroll, el, 1.0F);
+    }
+
+    private static void drawFlowingBeamWithAlpha(Matrix4f mat, VertexConsumer vc, Vec3 start, Vec3 end,
+                                                 float halfWidth, float uScroll, HypostasisElement el, float alphaMul) {
+        if (halfWidth <= 0.005F || alphaMul <= 0.005F) {
+            return;
+        }
+        Vec3 axis = end.subtract(start);
+        double len = axis.length();
+        if (len < 1.0E-4D) {
+            return;
+        }
+        Vec3 dir = axis.scale(1.0D / len);
+        Vec3 refUp = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 side1 = dir.cross(refUp).normalize();
+        Vec3 side2 = dir.cross(side1).normalize();
+        float uSpan = (float) (len * 0.38D);
+
+        drawStreamCross(mat, vc, start, end, side1, side2, halfWidth * 1.45F, uScroll, uScroll + uSpan, el.midRgb, 0.80F * alphaMul);
+        drawStreamCross(mat, vc, start, end, side1, side2, halfWidth * 0.62F, uScroll * 1.3F, uScroll * 1.3F + uSpan, el.coreRgb, 0.96F * alphaMul);
+    }
+
+    private static void drawStreamCross(Matrix4f mat, VertexConsumer vc, Vec3 start, Vec3 end,
+                                        Vec3 side1, Vec3 side2, float hw, float u0, float u1, float[] rgb, float alpha) {
+        Vec3 o1 = side1.scale(hw);
+        drawUvQuad(mat, vc, start.subtract(o1), end.subtract(o1), end.add(o1), start.add(o1), u0, 0.0F, u1, 1.0F, rgb, alpha);
+        Vec3 o2 = side2.scale(hw);
+        drawUvQuad(mat, vc, start.subtract(o2), end.subtract(o2), end.add(o2), start.add(o2), u0, 0.0F, u1, 1.0F, rgb, alpha);
+    }
+
+    // 弹幕锥形流光长尾迹（头部饱满、尾部平滑收尖至 0）
+    private static void drawTaperedStreamTrail(Matrix4f mat, VertexConsumer vc, Vec3 tail, Vec3 head,
+                                               float headHalfWidth, float uScroll, HypostasisElement el) {
+        Vec3 axis = head.subtract(tail);
+        double len = axis.length();
+        if (len < 1.0E-4D) {
+            return;
+        }
+        Vec3 dir = axis.scale(1.0D / len);
+        Vec3 refUp = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 s1 = dir.cross(refUp).normalize();
+        Vec3 s2 = dir.cross(s1).normalize();
+
+        Vec3 h1 = s1.scale(headHalfWidth);
+        Vec3 h2 = s2.scale(headHalfWidth);
+        drawUvQuad(mat, vc, tail, head.subtract(h1), head.add(h1), tail, uScroll, 0.0F, uScroll + 1.2F, 1.0F, el.midRgb, 0.85F);
+        drawUvQuad(mat, vc, tail, head.subtract(h2), head.add(h2), tail, uScroll, 0.0F, uScroll + 1.2F, 1.0F, el.coreRgb, 0.92F);
+    }
+
+    private static void drawFlowingCurtain(Matrix4f mat, VertexConsumer vc, Vec3 a, Vec3 b,
+                                           float yMin, float yMax, float uScroll, float[] rgb, float alpha) {
+        drawUvQuad(mat, vc,
+                a.add(0.0D, yMin, 0.0D),
+                b.add(0.0D, yMin, 0.0D),
+                b.add(0.0D, yMax, 0.0D),
+                a.add(0.0D, yMax, 0.0D),
+                uScroll, 0.0F, uScroll + 2.0F, 1.0F, rgb, alpha);
+    }
+
+    private static void drawTiltedStreamOrbit(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                              float halfWidth, float yawSpin, float tiltRad, float uScroll,
+                                              float[] rgb, float alpha) {
+        int seg = 24;
+        double ct = Math.cos(tiltRad);
+        double st = Math.sin(tiltRad);
+        double cy = Math.cos(yawSpin);
+        double sy = Math.sin(yawSpin);
+        float rIn = Math.max(0.05F, radius - halfWidth);
+        float rOut = radius + halfWidth;
+        for (int i = 0; i < seg; i++) {
+            double a0 = (Math.PI * 2.0D * i) / seg;
+            double a1 = (Math.PI * 2.0D * (i + 1)) / seg;
+            Vec3 p0In = tiltedPt(center, Math.cos(a0) * rIn, Math.sin(a0) * rIn, ct, st, cy, sy);
+            Vec3 p1In = tiltedPt(center, Math.cos(a1) * rIn, Math.sin(a1) * rIn, ct, st, cy, sy);
+            Vec3 p1Out = tiltedPt(center, Math.cos(a1) * rOut, Math.sin(a1) * rOut, ct, st, cy, sy);
+            Vec3 p0Out = tiltedPt(center, Math.cos(a0) * rOut, Math.sin(a0) * rOut, ct, st, cy, sy);
+            float u0 = uScroll + (float) i / seg * 3.0F;
+            float u1 = uScroll + (float) (i + 1) / seg * 3.0F;
+            drawUvQuad(mat, vc, p0In, p1In, p1Out, p0Out, u0, 0.0F, u1, 1.0F, rgb, alpha);
+        }
+    }
+
+    // 3D 螺旋扭转上升等离子风带/能量丝带
+    private static void drawHelicalStreamRibbon(Matrix4f mat, VertexConsumer vc, Vec3 base,
+                                                float bottomR, float topR, float height, float turns,
+                                                float phaseRad, float halfWidth, float uScroll,
+                                                float[] rgb, float alpha, int segments) {
+        for (int i = 0; i < segments; i++) {
+            float t0 = (float) i / segments;
+            float t1 = (float) (i + 1) / segments;
+            float r0 = Mth.lerp(t0, bottomR, topR);
+            float r1 = Mth.lerp(t1, bottomR, topR);
+            double a0 = phaseRad + t0 * Math.PI * 2.0D * turns;
+            double a1 = phaseRad + t1 * Math.PI * 2.0D * turns;
+
+            float taper0 = Mth.sin(t0 * Mth.PI) * 0.65F + 0.35F;
+            float taper1 = Mth.sin(t1 * Mth.PI) * 0.65F + 0.35F;
+            float hw0 = halfWidth * taper0;
+            float hw1 = halfWidth * taper1;
+
+            Vec3 c0 = base.add(Math.cos(a0) * r0, t0 * height, Math.sin(a0) * r0);
+            Vec3 c1 = base.add(Math.cos(a1) * r1, t1 * height, Math.sin(a1) * r1);
+            Vec3 up0 = new Vec3(Math.cos(a0) * 0.25D, 1.0D, Math.sin(a0) * 0.25D).scale(hw0);
+            Vec3 up1 = new Vec3(Math.cos(a1) * 0.25D, 1.0D, Math.sin(a1) * 0.25D).scale(hw1);
+
+            float u0 = uScroll + t0 * 3.0F;
+            float u1 = uScroll + t1 * 3.0F;
+            drawUvQuad(mat, vc, c0.subtract(up0), c1.subtract(up1), c1.add(up1), c0.add(up0),
+                    u0, 0.0F, u1, 1.0F, rgb, alpha);
+        }
+    }
+
+    private static void drawTexturedSphereShell(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                                float uvShift, float[] rgb, float alpha,
+                                                int latSeg, int lonSeg, float tileScale) {
         for (int i = 0; i < latSeg; i++) {
-            double p0 = (Math.PI * 0.5D * i) / latSeg;
-            double p1 = (Math.PI * 0.5D * (i + 1)) / latSeg;
+            double p0 = Math.PI * ((double) i / latSeg - 0.5D);
+            double p1 = Math.PI * ((double) (i + 1) / latSeg - 0.5D);
+            float v0 = (float) i / latSeg * tileScale + uvShift;
+            float v1 = (float) (i + 1) / latSeg * tileScale + uvShift;
             for (int j = 0; j < lonSeg; j++) {
                 double t0 = (Math.PI * 2.0D * j) / lonSeg;
                 double t1 = (Math.PI * 2.0D * (j + 1)) / lonSeg;
-                drawQuad(mat, vc,
+                float u0 = (float) j / lonSeg * tileScale * 2.0F + uvShift;
+                float u1 = (float) (j + 1) / lonSeg * tileScale * 2.0F + uvShift;
+                drawUvQuad(mat, vc,
+                        spherePt(center, radius, p0, t0),
+                        spherePt(center, radius, p0, t1),
+                        spherePt(center, radius, p1, t1),
+                        spherePt(center, radius, p1, t0),
+                        u0, v0, u1, v1, rgb, alpha);
+            }
+        }
+    }
+
+    private static void drawTexturedHemisphereDome(Matrix4f mat, VertexConsumer vc, Vec3 baseCenter, float radius,
+                                                   float uvShift, float[] rgb, float alpha,
+                                                   int latSeg, int lonSeg, float tileScale) {
+        for (int i = 0; i < latSeg; i++) {
+            double p0 = (Math.PI * 0.5D * i) / latSeg;
+            double p1 = (Math.PI * 0.5D * (i + 1)) / latSeg;
+            float v0 = (float) i / latSeg * tileScale;
+            float v1 = (float) (i + 1) / latSeg * tileScale;
+            for (int j = 0; j < lonSeg; j++) {
+                double t0 = (Math.PI * 2.0D * j) / lonSeg;
+                double t1 = (Math.PI * 2.0D * (j + 1)) / lonSeg;
+                float u0 = (float) j / lonSeg * tileScale * 2.5F + uvShift;
+                float u1 = (float) (j + 1) / lonSeg * tileScale * 2.5F + uvShift;
+                // 越靠近护盾底部边缘菲涅尔亮度越高
+                float rimBoost = 1.0F - (float) i / (latSeg * 1.45F);
+                drawUvQuad(mat, vc,
                         spherePt(baseCenter, radius, p0, t0),
                         spherePt(baseCenter, radius, p0, t1),
                         spherePt(baseCenter, radius, p1, t1),
                         spherePt(baseCenter, radius, p1, t0),
-                        rgb, alpha);
+                        u0, v0, u1, v1, rgb, alpha * rimBoost);
             }
         }
     }
@@ -492,6 +972,87 @@ public final class HypostasisWorldVfxRenderer {
     private static Vec3 spherePt(Vec3 center, float r, double pitch, double theta) {
         double cp = Math.cos(pitch);
         return center.add(Math.cos(theta) * cp * r, Math.sin(pitch) * r, Math.sin(theta) * cp * r);
+    }
+
+    // 3D 高频分叉锯齿闪电链（确定性帧间跳动种子 + 中段支流分叉电弧）
+    private static void drawJaggedLightning(Matrix4f mat, VertexConsumer vc, Vec3 start, Vec3 end,
+                                            float jitterAmp, int seed, int segments, float halfWidth,
+                                            HypostasisElement el, float alpha) {
+        if (halfWidth <= 0.003F || alpha <= 0.01F) {
+            return;
+        }
+        Vec3 axis = end.subtract(start);
+        if (axis.lengthSqr() < 1.0E-4D) {
+            return;
+        }
+        Vec3 dir = axis.normalize();
+        Vec3 refUp = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 n1 = dir.cross(refUp).normalize();
+        Vec3 n2 = dir.cross(n1).normalize();
+
+        Vec3 prev = start;
+        for (int i = 1; i <= segments; i++) {
+            float t = (float) i / segments;
+            Vec3 cur = start.add(axis.scale(t));
+            if (i < segments) {
+                float env = Mth.sin(t * Mth.PI) * jitterAmp;
+                float j1 = hashSigned(seed * 73 + i * 19) * env;
+                float j2 = hashSigned(seed * 97 + i * 37) * env;
+                cur = cur.add(n1.scale(j1)).add(n2.scale(j2));
+            }
+            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 1.9F, el.midRgb, alpha * 0.55F);
+            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 0.75F, el.coreRgb, alpha * 0.98F);
+
+            // 在第 1/3 和 2/3 节点处伸出锐利的分叉小支流电蛇！
+            if (segments >= 7 && (i == segments / 3 || i == (segments * 2) / 3)) {
+                Vec3 forkEnd = cur.add(axis.scale(0.18D))
+                        .add(n1.scale(hashSigned(seed + i * 59) * jitterAmp * 1.35F))
+                        .add(n2.scale(hashSigned(seed + i * 83) * jitterAmp * 1.35F));
+                drawSolidCrossRay(mat, vc, cur, forkEnd, halfWidth * 1.1F, el.midRgb, alpha * 0.45F);
+                drawSolidCrossRay(mat, vc, cur, forkEnd, halfWidth * 0.45F, el.coreRgb, alpha * 0.85F);
+            }
+            prev = cur;
+        }
+    }
+
+    private static float hashSigned(int x) {
+        int h = x * 374761393;
+        h = (h ^ (h >> 13)) * 1274126177;
+        h = h ^ (h >> 16);
+        return ((h & 0xFFFF) / 32767.5F) - 1.0F;
+    }
+
+    private static void drawSolidCrossRay(Matrix4f mat, VertexConsumer vc, Vec3 start, Vec3 end,
+                                          float hw, float[] rgb, float alpha) {
+        Vec3 axis = end.subtract(start);
+        if (axis.lengthSqr() < 1.0E-6D) {
+            return;
+        }
+        Vec3 dir = axis.normalize();
+        Vec3 refUp = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 s1 = dir.cross(refUp).normalize().scale(hw);
+        Vec3 s2 = dir.cross(s1).normalize().scale(hw);
+        drawUvQuad(mat, vc, start.subtract(s1), end.subtract(s1), end.add(s1), start.add(s1), 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha);
+        drawUvQuad(mat, vc, start.subtract(s2), end.subtract(s2), end.add(s2), start.add(s2), 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha);
+    }
+
+    // 立体旋转菱形八面体元素晶核（替代过去粗糙的小圆球）
+    private static void drawOctahedronCrystal(Matrix4f mat, VertexConsumer vc, Vec3 center,
+                                              float radius, float halfHeight, float spinRad,
+                                              float[] rgb, float alpha) {
+        Vec3 top = center.add(0.0D, halfHeight, 0.0D);
+        Vec3 bot = center.add(0.0D, -halfHeight, 0.0D);
+        Vec3[] eq = new Vec3[4];
+        for (int i = 0; i < 4; i++) {
+            double a = spinRad + i * (Math.PI * 0.5D);
+            eq[i] = center.add(Math.cos(a) * radius, 0.0D, Math.sin(a) * radius);
+        }
+        for (int i = 0; i < 4; i++) {
+            Vec3 a = eq[i];
+            Vec3 b = eq[(i + 1) % 4];
+            drawUvQuad(mat, vc, top, a, b, top, 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha);
+            drawUvQuad(mat, vc, bot, b, a, bot, 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha * 0.88F);
+        }
     }
 
     private HypostasisWorldVfxRenderer() {

@@ -52,9 +52,9 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
 
     public static AttributeSupplier.Builder createAttributes() {
         return PathfinderMob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 24.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.22D)
-                .add(Attributes.KNOCKBACK_RESISTANCE, 0.6D);
+                .add(Attributes.MAX_HEALTH, 32.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.28D)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.65D);
     }
 
     @Override
@@ -118,13 +118,13 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
             LivingEntity t = owner.getTarget();
             if (t != null && t.isAlive()) {
                 Vec3 dir = t.position().subtract(this.position());
-                if (dir.lengthSqr() <= 2.4D * 2.4D) {
-                    this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.2F, 1.0F);
-                    HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 0.5D, 0.0D), 1.4F);
-                    owner.dealAreaSkillDamage(this.position(), 2.8D, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.42D);
+                if (dir.lengthSqr() <= 2.6D * 2.6D) {
+                    this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.3F, 1.0F);
+                    HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 0.5D, 0.0D), 1.65F);
+                    owner.dealAreaSkillDamage(this.position(), 3.4D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.45D);
                     this.discard();
                 } else {
-                    Vec3 step = new Vec3(dir.x, 0.0D, dir.z).normalize().scale(0.10D);
+                    Vec3 step = new Vec3(dir.x, 0.0D, dir.z).normalize().scale(0.21D);
                     this.setDeltaMovement(step.x, this.getDeltaMovement().y, step.z);
                 }
             }
@@ -144,7 +144,7 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
                 this.discard();
                 return;
             }
-            Vec3 crawl = new Vec3(toBoss.x, 0.0D, toBoss.z).normalize().scale(0.048D);
+            Vec3 crawl = new Vec3(toBoss.x, 0.0D, toBoss.z).normalize().scale(0.072D);
             this.setDeltaMovement(crawl.x, this.getDeltaMovement().y, crawl.z);
         }
     }

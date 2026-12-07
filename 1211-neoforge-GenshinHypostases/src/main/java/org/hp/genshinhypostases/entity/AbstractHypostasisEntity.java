@@ -3,6 +3,7 @@ package org.hp.genshinhypostases.entity;
 import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -19,6 +20,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -65,7 +68,7 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-// 七大无相系列公共基类：统一实现一次性配置属性写入、超质壳保护/核心暴露、同元素免疫、百分比半血狂暴与复苏拦截。
+// 七大无相系列公共基类：统一实现一次性配置属性写入、多段压制连招链、远距元素闪现突袭、超质壳保护/核心暴露、百分比双阶段狂暴与复苏拦截。
 public abstract class AbstractHypostasisEntity extends Monster implements GeoEntity {
     public static final int STATE_GUARD_MOVE = 0;
     public static final int STATE_IDLE = 1;
@@ -88,9 +91,13 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     protected final ServerBossEvent bossEvent;
 
-    protected int stateMaxTicks = 60;
-    protected int nextSkillCooldown = 30;
+    protected int stateMaxTicks = 50;
+    protected int nextSkillCooldown = 8;
     protected int skillCursor = 0;
+    protected int comboSkillsLeft = 2;
+    protected int blinkCooldown = 0;
+    protected boolean announcedEnrage = false;
+    protected boolean announcedOverdrive = false;
     protected boolean defeatedPermanently = false;
     @Nullable
     protected BlockPos arenaHomePos = null;
@@ -101,7 +108,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
     protected AbstractHypostasisEntity(EntityType<? extends AbstractHypostasisEntity> type, Level level, HypostasisElement element) {
         super(type, level);
-        this.xpReward = 85;
+        this.xpReward = 140;
         this.bossEvent = new ServerBossEvent(
                 this.getDisplayName(),
                 element.barColor,
@@ -111,13 +118,14 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
     public static AttributeSupplier.Builder createBaseHypostasisAttributes() {
         return Monster.createMonsterAttributes()
-                .add(Attributes.MAX_HEALTH, 320.0D)
-                .add(Attributes.ATTACK_DAMAGE, 12.0D)
-                .add(Attributes.ARMOR, 10.0D)
+                .add(Attributes.MAX_HEALTH, 500.0D)
+                .add(Attributes.ATTACK_DAMAGE, 17.5D)
+                .add(Attributes.ARMOR, 14.0D)
+                .add(Attributes.ARMOR_TOUGHNESS, 8.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.30D)
-                .add(Attributes.FOLLOW_RANGE, 48.0D)
-                .add(Attributes.STEP_HEIGHT, 1.35D);
+                .add(Attributes.MOVEMENT_SPEED, 0.36D)
+                .add(Attributes.FOLLOW_RANGE, 52.0D)
+                .add(Attributes.STEP_HEIGHT, 1.5D);
     }
 
     public abstract HypostasisElement getElement();
@@ -151,8 +159,8 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new BaseHypostasisCombatGoal(this));
-        this.goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.72D));
-        this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 16.0F));
+        this.goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.78D));
+        this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 20.0F));
 
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
@@ -163,6 +171,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
         SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
         applyConfigAttributesOnce();
+        this.comboSkillsLeft = computeTargetComboLength();
         return data;
     }
 
@@ -174,12 +183,12 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         }
     }
 
-    // 严格遵守一次性属性初始化规范：通过实体持久化 NBT 标记保证每个实体终生只应用一次配置文件属性。
+    // 严格遵守一次性属性初始化规范：通过实体持久化 NBT 标记保证每个实体终生只应用一次配置文件属性，绝不冲掉指令/KubeJS 修改。
     private void applyConfigAttributesOnce() {
         if (this.level().isClientSide || !GenshinHypostasesConfig.SPEC.isLoaded()) {
             return;
         }
-        String flagKey = "genshin_hypostases_attr_applied_" + getElement().id;
+        String flagKey = "genshin_hypostases_attr_v2_" + getElement().id;
         if (!PlayerPersistentDataUtil.markAppliedOnce(this, flagKey)) {
             return;
         }
@@ -200,20 +209,39 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         }
     }
 
-    // 百分比血量判定半血转阶段，绝不使用固定血量数值。
+    // 百分比血量判定 55% 狂暴二阶段与 25% 深渊超载终段，绝不使用固定血量数值。
     public boolean isEnragedPhase() {
         float max = this.getMaxHealth();
         return max > 0.0F && (this.getHealth() / max) <= GenshinHypostasesConfig.ENRAGE_HEALTH_RATIO.get().floatValue();
     }
 
-    // 技能伤害统一与当前基础攻击力挂钩再乘以对应技能倍率。
+    public boolean isOverdrivePhase() {
+        float max = this.getMaxHealth();
+        return max > 0.0F && (this.getHealth() / max) <= GenshinHypostasesConfig.OVERDRIVE_HEALTH_RATIO.get().floatValue();
+    }
+
+    public int computeTargetComboLength() {
+        int base = GenshinHypostasesConfig.COMBO_SKILLS_BEFORE_EXPOSE.get();
+        if (isOverdrivePhase()) {
+            return base + 2;
+        }
+        if (isEnragedPhase()) {
+            return base + 1;
+        }
+        return base;
+    }
+
+    // 技能伤害统一与当前基础攻击力挂钩再乘以对应技能倍率与当前百分比血量阶段增幅。
     public float computeSkillDamage(double multiplier) {
-        return (float) Math.max(1.0D, this.getAttributeValue(Attributes.ATTACK_DAMAGE) * multiplier);
+        double phaseFactor = isOverdrivePhase()
+                ? GenshinHypostasesConfig.OVERDRIVE_DAMAGE_BONUS.get()
+                : (isEnragedPhase() ? GenshinHypostasesConfig.ENRAGED_DAMAGE_BONUS.get() : 1.0D);
+        return (float) Math.max(1.0D, this.getAttributeValue(Attributes.ATTACK_DAMAGE) * multiplier * phaseFactor);
     }
 
     // 受控温和击退，调用原版 knockback 以确保目标的击退抗性生效。
     public void applyControlledKnockback(LivingEntity target, double strength, double rx, double rz) {
-        double clamped = Mth.clamp(strength, 0.05D, 0.58D);
+        double clamped = Mth.clamp(strength, 0.05D, 0.56D);
         double dx = rx;
         double dz = rz;
         if (Math.abs(dx) < 1.0E-4D && Math.abs(dz) < 1.0E-4D) {
@@ -221,6 +249,51 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
             dz = this.getZ() - target.getZ();
         }
         target.knockback(clamped, dx, dz);
+    }
+
+    // 混合结算物理重击与元素魔法穿透伤害（总和严格等于基础攻击力*倍率），并附加元素压制异常状态。
+    public boolean inflictHypostasisDamage(LivingEntity victim, @Nullable Entity directSource, float totalDamage,
+                                           double knockbackStrength, double rx, double rz) {
+        float pierceRatio = GenshinHypostasesConfig.ELEMENTAL_PIERCE_RATIO.get().floatValue();
+        float physPart = totalDamage * (1.0F - pierceRatio);
+        float elemPart = totalDamage * pierceRatio;
+
+        DamageSource physSrc = directSource != null && directSource != this
+                ? this.damageSources().mobProjectile(directSource, this)
+                : this.damageSources().mobAttack(this);
+        boolean hitPhys = physPart > 0.05F && victim.hurt(physSrc, physPart);
+
+        boolean hitElem = false;
+        if (elemPart > 0.05F && victim.isAlive()) {
+            int prevInvul = victim.invulnerableTime;
+            victim.invulnerableTime = 0;
+            DamageSource magicSrc = this.damageSources().indirectMagic(directSource != null ? directSource : this, this);
+            hitElem = victim.hurt(magicSrc, elemPart);
+            victim.invulnerableTime = Math.max(prevInvul, 10);
+        }
+
+        if (hitPhys || hitElem) {
+            applyControlledKnockback(victim, knockbackStrength, rx, rz);
+            applyElementalAffliction(victim);
+            return true;
+        }
+        return false;
+    }
+
+    protected void applyElementalAffliction(LivingEntity victim) {
+        switch (getElement()) {
+            case ELECTRO -> victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 25, 0, true, true));
+            case ANEMO -> {
+                Vec3 dv = victim.getDeltaMovement();
+                victim.setDeltaMovement(dv.x, Math.min(0.32D, dv.y + 0.12D), dv.z);
+                victim.hurtMarked = true;
+            }
+            case GEO -> victim.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 50, 0, true, true));
+            case CRYO -> victim.setTicksFrozen(Math.min(victim.getTicksRequiredToFreeze() + 45, victim.getTicksFrozen() + 65));
+            case PYRO -> victim.igniteForSeconds(4.0F);
+            case HYDRO -> victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 1, true, true));
+            case DENDRO -> victim.addEffect(new MobEffectInstance(MobEffects.POISON, 70, 1, true, true));
+        }
     }
 
     public boolean isValidCombatTarget(@Nullable LivingEntity entity) {
@@ -267,30 +340,77 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         }
     }
 
+    // 常规技能收招出口：若当前连招链尚未打完则极速衔接下一招（必要时折跃闪现贴近玩家），连招全部打完才暴露核心！
     public void enterCoreExposureWindow() {
-        enterCoreExposureWindow(GenshinHypostasesConfig.CORE_EXPOSE_TICKS.get());
+        if (this.comboSkillsLeft > 1) {
+            this.comboSkillsLeft--;
+            int gap = GenshinHypostasesConfig.COMBO_CHAIN_GAP_TICKS.get();
+            if (isOverdrivePhase()) {
+                gap = Math.max(2, gap - 4);
+            } else if (isEnragedPhase()) {
+                gap = Math.max(3, gap - 2);
+            }
+            switchState(STATE_GUARD_MOVE, 24, "guard_loop", true, false);
+            this.nextSkillCooldown = gap;
+            return;
+        }
+        this.comboSkillsLeft = computeTargetComboLength();
+        enterForcedCoreExposure(GenshinHypostasesConfig.CORE_EXPOSE_TICKS.get());
     }
 
+    // 指定时长的核心暴露（用于连招终结，或玩家拆岩柱/浇灭火盾/火烧藤球主动破招奖励长暴露窗口！）
     public void enterCoreExposureWindow(int ticks) {
-        int actual = isEnragedPhase() ? Math.max(40, (int) (ticks * 0.82F)) : ticks;
+        this.comboSkillsLeft = computeTargetComboLength();
+        enterForcedCoreExposure(ticks);
+    }
+
+    private void enterForcedCoreExposure(int ticks) {
+        float scale = isOverdrivePhase() ? 0.72F : (isEnragedPhase() ? 0.82F : 1.0F);
+        int actual = ticks >= 95 ? ticks : Math.max(28, (int) (ticks * scale));
         this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.15F, 1.15F);
         switchState(STATE_CORE_EXPOSE, actual, "core_expose", true, true);
     }
 
     public void enterGuardCruise(int cooldownTicks) {
-        switchState(STATE_GUARD_MOVE, 40, "guard_loop", true, false);
-        this.nextSkillCooldown = isEnragedPhase() ? Math.max(12, (int) (cooldownTicks * 0.75F)) : cooldownTicks;
+        switchState(STATE_GUARD_MOVE, 30, "guard_loop", true, false);
+        float scale = isOverdrivePhase() ? 0.45F : (isEnragedPhase() ? 0.65F : 1.0F);
+        this.nextSkillCooldown = Math.max(3, (int) (cooldownTicks * scale));
+    }
+
+    // 元素折跃闪现：当目标拉开距离风筝时，无相直接化作一道元素流光瞬移突袭至目标侧前方！
+    public void performElementalBlinkTowards(LivingEntity target, double idealDist) {
+        if (this.level().isClientSide || this.blinkCooldown > 0 || !shouldApproachTargetInCruise()) {
+            return;
+        }
+        Vec3 oldPos = this.position().add(0.0D, 1.15D, 0.0D);
+        double angle = Math.atan2(this.getZ() - target.getZ(), this.getX() - target.getX())
+                + (this.random.nextDouble() - 0.5D) * 1.1D;
+        double tx = target.getX() + Math.cos(angle) * idealDist;
+        double tz = target.getZ() + Math.sin(angle) * idealDist;
+        double ty = findGroundY(tx, target.getY(), tz);
+
+        HypostasisFxEntity.spawnBlinkTrail(this.level(), getElement(), oldPos, new Vec3(tx, ty + 1.15D, tz));
+        this.moveTo(tx, ty, tz, this.getYRot(), 0.0F);
+        faceEntitySmooth(target, 180.0F);
+        this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.15F, 1.25F);
+        this.blinkCooldown = isEnragedPhase() ? 45 : 75;
     }
 
     @Override
     public void tick() {
         super.tick();
         if (!this.level().isClientSide) {
+            if (this.blinkCooldown > 0) {
+                this.blinkCooldown--;
+            }
             int st = getStateTick() + 1;
             this.entityData.set(STATE_TICK, st);
             if (this.nextSkillCooldown > 0) {
                 this.nextSkillCooldown--;
             }
+
+            checkPhaseTransitionBursts();
+            emitServerCombatParticles();
 
             int sid = getStateId();
             if (sid == STATE_REVIVAL) {
@@ -298,7 +418,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
             } else if (sid == STATE_CORE_EXPOSE) {
                 this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.6D, 0.0D);
                 if (st >= this.stateMaxTicks) {
-                    enterGuardCruise(26);
+                    enterGuardCruise(GenshinHypostasesConfig.POST_EXPOSE_CRUISE_TICKS.get());
                 }
             } else if (sid == STATE_GUARD_MOVE || sid == STATE_IDLE) {
                 if (this.getTarget() == null && sid == STATE_GUARD_MOVE && st > 40) {
@@ -307,13 +427,60 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
                 if (this.getTarget() == null && this.arenaHomePos != null && this.tickCount % 20 == 0) {
                     double dHome = this.distanceToSqr(this.arenaHomePos.getX() + 0.5D, this.arenaHomePos.getY(), this.arenaHomePos.getZ() + 0.5D);
                     if (dHome > 16.0D * 16.0D) {
-                        this.getNavigation().moveTo(this.arenaHomePos.getX() + 0.5D, this.arenaHomePos.getY(), this.arenaHomePos.getZ() + 0.5D, 1.1D);
+                        this.getNavigation().moveTo(this.arenaHomePos.getX() + 0.5D, this.arenaHomePos.getY(), this.arenaHomePos.getZ() + 0.5D, 1.2D);
                     }
                 }
             } else {
                 tickActiveSkill(sid, st, this.getTarget());
             }
             updateServerBossBar();
+        }
+    }
+
+    // 半血转狂暴与 25% 转深渊超载时触发震屏元素爆破与气场升级
+    private void checkPhaseTransitionBursts() {
+        if (this.getTarget() == null || isInRevivalPhase()) {
+            return;
+        }
+        if (!this.announcedEnrage && isEnragedPhase()) {
+            this.announcedEnrage = true;
+            this.playSound(SoundEvents.WITHER_SPAWN, 0.75F, 1.35F);
+            HypostasisFxEntity.spawnBurst(this.level(), getElement(), this.position().add(0.0D, 1.25D, 0.0D), 2.3F);
+            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+            HypostasisFxEntity.spawnExpandingWave(this.level(), this, getElement(),
+                    new Vec3(this.getX(), gy, this.getZ()), 11.0F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+        }
+        if (!this.announcedOverdrive && isOverdrivePhase()) {
+            this.announcedOverdrive = true;
+            this.playSound(SoundEvents.TRIDENT_THUNDER.value(), 0.95F, 1.25F);
+            HypostasisFxEntity.spawnBurst(this.level(), getElement(), this.position().add(0.0D, 1.25D, 0.0D), 2.8F);
+        }
+    }
+
+    // 服务端向客户端同步细腻的原版元素火花/冰晶/风旋/烈焰粒子，与 3D 柔光几何特效虚实结合
+    private void emitServerCombatParticles() {
+        if (!(this.level() instanceof ServerLevel sl) || this.getTarget() == null) {
+            return;
+        }
+        int interval = isOverdrivePhase() ? 2 : (isEnragedPhase() ? 3 : 5);
+        if (this.tickCount % interval != 0) {
+            return;
+        }
+        ParticleOptions primary = switch (getElement()) {
+            case ELECTRO -> ParticleTypes.ELECTRIC_SPARK;
+            case ANEMO -> ParticleTypes.CLOUD;
+            case GEO -> ParticleTypes.WAX_ON;
+            case CRYO -> ParticleTypes.SNOWFLAKE;
+            case PYRO -> ParticleTypes.FLAME;
+            case HYDRO -> ParticleTypes.SPLASH;
+            case DENDRO -> ParticleTypes.CHERRY_LEAVES;
+        };
+        int count = isOverdrivePhase() ? 7 : (isEnragedPhase() ? 5 : 3);
+        sl.sendParticles(primary, this.getX(), this.getY() + 1.25D, this.getZ(),
+                count, 0.85D, 0.75D, 0.85D, 0.06D);
+        if (isCoreExposed() || isEnragedPhase()) {
+            sl.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY() + 1.25D, this.getZ(),
+                    2, 0.45D, 0.45D, 0.45D, 0.03D);
         }
     }
 
@@ -407,7 +574,6 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         return null;
     }
 
-    // 子类可覆写以拦截特殊机制受击（例如无相之火燃烧火盾受水削盾、无相之草刺球受火燃烧中断、无相之冰复苏护盾受火削减）
     protected boolean handleSpecialElementalHit(DamageSource source, float amount, @Nullable HypostasisElement incomingElement) {
         return false;
     }
@@ -424,7 +590,6 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
             return false;
         }
 
-        // 同元素完全免疫
         if (isSameElementImmuneDamage(source)) {
             if (source.getEntity() instanceof ServerPlayer sp) {
                 sp.displayClientMessage(Component.translatable("message.genshin_hypostases.element_immune")
@@ -481,7 +646,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         this.entityData.set(MECHANISM_BAR_RATIO, -1.0F);
         this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.3F, 0.9F);
         this.playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 1.5F, 0.8F);
-        HypostasisFxEntity.spawnBurst(this.level(), getElement(), this.position().add(0.0D, 1.25D, 0.0D), 2.5F);
+        HypostasisFxEntity.spawnBurst(this.level(), getElement(), this.position().add(0.0D, 1.25D, 0.0D), 3.0F);
         this.hurt(this.damageSources().genericKill(), Float.MAX_VALUE);
     }
 
@@ -490,7 +655,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         super.dropCustomDeathLoot(level, damageSource, recentlyHit);
         Item trophy = getTrophyDropItem();
         if (trophy != null) {
-            ItemEntity drop = this.spawnAtLocation(new ItemStack(trophy, 2 + this.random.nextInt(2)));
+            ItemEntity drop = this.spawnAtLocation(new ItemStack(trophy, 2 + this.random.nextInt(3)));
             if (drop != null) {
                 drop.setGlowingTag(true);
             }
@@ -527,6 +692,8 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
         compound.putBoolean("DefeatedPermanently", this.defeatedPermanently);
+        compound.putBoolean("AnnouncedEnrage", this.announcedEnrage);
+        compound.putBoolean("AnnouncedOverdrive", this.announcedOverdrive);
         if (this.arenaHomePos != null) {
             compound.putLong("ArenaHomePos", this.arenaHomePos.asLong());
         }
@@ -536,6 +703,8 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     public void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
         this.defeatedPermanently = compound.getBoolean("DefeatedPermanently");
+        this.announcedEnrage = compound.getBoolean("AnnouncedEnrage");
+        this.announcedOverdrive = compound.getBoolean("AnnouncedOverdrive");
         if (compound.contains("ArenaHomePos")) {
             this.arenaHomePos = BlockPos.of(compound.getLong("ArenaHomePos"));
         }
@@ -545,15 +714,13 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
     public void dealAreaSkillDamage(Vec3 center, double radius, double multiplier, double knockbackStrength) {
         float dmg = computeSkillDamage(multiplier);
-        AABB box = new AABB(center.x - radius, center.y - 1.6D, center.z - radius,
-                center.x + radius, center.y + 3.2D, center.z + radius);
+        AABB box = new AABB(center.x - radius, center.y - 1.8D, center.z - radius,
+                center.x + radius, center.y + 3.5D, center.z + radius);
         for (LivingEntity victim : this.level().getEntitiesOfClass(LivingEntity.class, box, this::isValidCombatTarget)) {
             double dx = victim.getX() - center.x;
             double dz = victim.getZ() - center.z;
             if (dx * dx + dz * dz <= radius * radius) {
-                if (victim.hurt(this.damageSources().mobAttack(this), dmg)) {
-                    applyControlledKnockback(victim, knockbackStrength, -dx, -dz);
-                }
+                inflictHypostasisDamage(victim, this, dmg, knockbackStrength, -dx, -dz);
             }
         }
     }
@@ -572,7 +739,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         double dx = target.getX() - this.getX();
         double dz = target.getZ() - this.getZ();
         float desired = (float) (Mth.atan2(dz, dx) * (180.0D / Math.PI)) - 90.0F;
-        float next = Mth.rotLerp(maxTurn / 90.0F, this.getYRot(), desired);
+        float next = Mth.rotLerp(Mth.clamp(maxTurn / 90.0F, 0.05F, 1.0F), this.getYRot(), desired);
         this.setYRot(next);
         this.yBodyRot = next;
         this.yHeadRot = next;
@@ -598,7 +765,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 3, state -> {
+        controllers.add(new AnimationController<>(this, "main", 2, state -> {
             String key = this.entityData.get(ACTIVE_ANIM_KEY);
             boolean loop = this.entityData.get(ACTIVE_ANIM_LOOP);
             if (!key.equals(this.clientLastAnimKey) || loop != this.clientLastLoop) {
@@ -618,7 +785,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         return this.animCache;
     }
 
-    // 防空指针安全战斗 AI Goal
+    // 防空指针高侵略性战斗 AI Goal
     private static final class BaseHypostasisCombatGoal extends Goal {
         private final AbstractHypostasisEntity boss;
 
@@ -642,7 +809,8 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         @Override
         public void start() {
             if (this.boss.getStateId() == STATE_IDLE) {
-                this.boss.enterGuardCruise(20);
+                this.boss.comboSkillsLeft = this.boss.computeTargetComboLength();
+                this.boss.enterGuardCruise(5);
             }
         }
 
@@ -661,19 +829,27 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
             int sid = this.boss.getStateId();
             if (sid != STATE_GUARD_MOVE && sid != STATE_IDLE) {
-                this.boss.getLookControl().setLookAt(target, 20.0F, 20.0F);
+                this.boss.getLookControl().setLookAt(target, 26.0F, 26.0F);
                 return;
             }
 
             if (sid == STATE_IDLE) {
-                this.boss.enterGuardCruise(15);
+                this.boss.comboSkillsLeft = this.boss.computeTargetComboLength();
+                this.boss.enterGuardCruise(4);
             }
 
             double distSqr = this.boss.distanceToSqr(target);
-            this.boss.faceEntitySmooth(target, 14.0F);
+            this.boss.faceEntitySmooth(target, 24.0F);
 
-            if (this.boss.shouldApproachTargetInCruise() && distSqr > 22.0D) {
-                this.boss.getNavigation().moveTo(target, this.boss.isEnragedPhase() ? 1.25D : 1.05D);
+            // 目标拉远超过 9.5 格时直接元素折跃闪现突袭贴脸！
+            if (distSqr > 90.0D && this.boss.blinkCooldown <= 0 && this.boss.shouldApproachTargetInCruise()) {
+                this.boss.performElementalBlinkTowards(target, 4.8D);
+                distSqr = this.boss.distanceToSqr(target);
+            }
+
+            if (this.boss.shouldApproachTargetInCruise() && distSqr > 16.0D) {
+                double spd = this.boss.isOverdrivePhase() ? 1.55D : (this.boss.isEnragedPhase() ? 1.38D : 1.18D);
+                this.boss.getNavigation().moveTo(target, spd);
             } else {
                 this.boss.getNavigation().stop();
             }

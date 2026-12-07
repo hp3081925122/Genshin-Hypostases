@@ -3,10 +3,13 @@ package org.hp.genshinhypostases.entity.sub;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -27,8 +30,8 @@ import org.hp.genshinhypostases.ModRegistry;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
 import org.jetbrains.annotations.Nullable;
 
-// 七元素多用途世界特效、弹体与场地交互实体：
-// 覆盖晶石/风刃/火球/孢子弹体、预警天雷/落石/冰锥/阵雨、同心扩散浪潮、上升风场、移动龙卷、岩护盾罩、可拦截治疗水球、禁锢水泡与玩家共鸣弹。
+// 七元素多用途世界特效、弹体、挥砍弧光与场地危险领域实体：
+// 覆盖流光追踪弹幕、紧凑预警天罚柱、高速冲击气浪环、上升风场、双螺旋龙卷、六角晶格护盾罩、治疗水球、禁锢水泡、3D新月剑气弧、元素折跃残影与地面持续危险领域。
 public final class HypostasisFxEntity extends Entity {
     public static final int KIND_BURST = 0;
     public static final int KIND_HOMING_SHARD = 1;
@@ -40,10 +43,13 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_HYDRO_HEAL_ORB = 7;
     public static final int KIND_HYDRO_TRAP_BUBBLE = 8;
     public static final int KIND_PLAYER_ELEMENT_BOLT = 9;
+    public static final int KIND_SLASH_ARC = 10;
+    public static final int KIND_BLINK_TRAIL = 11;
+    public static final int KIND_HAZARD_ZONE = 12;
 
-    public static final int STRIKE_WARN_TICKS = 18;
-    public static final int STRIKE_TOTAL_TICKS = 28;
-    public static final int WAVE_TOTAL_TICKS = 30;
+    public static final int STRIKE_WARN_TICKS = 14;
+    public static final int STRIKE_TOTAL_TICKS = 25;
+    public static final int WAVE_TOTAL_TICKS = 22;
 
     private static final EntityDataAccessor<Integer> KIND =
             SynchedEntityData.defineId(HypostasisFxEntity.class, EntityDataSerializers.INT);
@@ -54,6 +60,12 @@ public final class HypostasisFxEntity extends Entity {
     private static final EntityDataAccessor<Integer> TARGET_ID =
             SynchedEntityData.defineId(HypostasisFxEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> PARAM =
+            SynchedEntityData.defineId(HypostasisFxEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> AUX_A =
+            SynchedEntityData.defineId(HypostasisFxEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> AUX_B =
+            SynchedEntityData.defineId(HypostasisFxEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> AUX_C =
             SynchedEntityData.defineId(HypostasisFxEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> MAX_LIFE =
             SynchedEntityData.defineId(HypostasisFxEntity.class, EntityDataSerializers.INT);
@@ -73,6 +85,9 @@ public final class HypostasisFxEntity extends Entity {
         builder.define(OWNER_ID, -1);
         builder.define(TARGET_ID, -1);
         builder.define(PARAM, 1.0F);
+        builder.define(AUX_A, 0.0F);
+        builder.define(AUX_B, 0.0F);
+        builder.define(AUX_C, 0.0F);
         builder.define(MAX_LIFE, 20);
     }
 
@@ -88,6 +103,18 @@ public final class HypostasisFxEntity extends Entity {
         return this.entityData.get(PARAM);
     }
 
+    public float getAuxA() {
+        return this.entityData.get(AUX_A);
+    }
+
+    public float getAuxB() {
+        return this.entityData.get(AUX_B);
+    }
+
+    public float getAuxC() {
+        return this.entityData.get(AUX_C);
+    }
+
     public int getMaxLife() {
         return this.entityData.get(MAX_LIFE);
     }
@@ -99,6 +126,18 @@ public final class HypostasisFxEntity extends Entity {
     @Nullable
     public HypostasisElement getPlayerBoltElement() {
         return getKind() == KIND_PLAYER_ELEMENT_BOLT ? getElement() : null;
+    }
+
+    private static ParticleOptions particleFor(HypostasisElement el) {
+        return switch (el) {
+            case ELECTRO -> ParticleTypes.ELECTRIC_SPARK;
+            case ANEMO -> ParticleTypes.CLOUD;
+            case GEO -> ParticleTypes.WAX_ON;
+            case CRYO -> ParticleTypes.SNOWFLAKE;
+            case PYRO -> ParticleTypes.FLAME;
+            case HYDRO -> ParticleTypes.SPLASH;
+            case DENDRO -> ParticleTypes.CHERRY_LEAVES;
+        };
     }
 
     // ==================== 静态快捷生成工厂 ====================
@@ -114,10 +153,79 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(PARAM, scale);
         fx.entityData.set(MAX_LIFE, 16);
         level.addFreshEntity(fx);
+        if (level instanceof ServerLevel sl) {
+            int cnt = Math.min(36, Math.round(10 * scale));
+            sl.sendParticles(particleFor(el), pos.x, pos.y, pos.z, cnt, 0.35D * scale, 0.35D * scale, 0.35D * scale, 0.14D);
+            sl.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, Math.max(4, cnt / 3), 0.25D * scale, 0.25D * scale, 0.25D * scale, 0.08D);
+        }
+    }
+
+    // 生成 3D 宽幅新月剑气刀光弧（yawDeg 朝向角，tiltDeg 倾斜角如 ±35 度交叉双斩，spanDeg 扇面张角）
+    public static void spawnSlashArc(Level level, HypostasisElement el, Vec3 center, float radius,
+                                     float yawDeg, float tiltDeg, float spanDeg) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(center.x, center.y, center.z);
+        fx.entityData.set(KIND, KIND_SLASH_ARC);
+        fx.entityData.set(ELEMENT_ORD, el.ordinal());
+        fx.entityData.set(PARAM, radius);
+        fx.entityData.set(AUX_A, yawDeg);
+        fx.entityData.set(AUX_B, tiltDeg);
+        fx.entityData.set(AUX_C, spanDeg);
+        fx.entityData.set(MAX_LIFE, 13);
+        level.addFreshEntity(fx);
+        if (level instanceof ServerLevel sl) {
+            sl.sendParticles(particleFor(el), center.x, center.y, center.z, 16, radius * 0.45D, 0.3D, radius * 0.45D, 0.12D);
+        }
+    }
+
+    // 生成元素折跃闪现流光残影与锯齿闪电轨
+    public static void spawnBlinkTrail(Level level, HypostasisElement el, Vec3 from, Vec3 to) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(from.x, from.y, from.z);
+        fx.entityData.set(KIND, KIND_BLINK_TRAIL);
+        fx.entityData.set(ELEMENT_ORD, el.ordinal());
+        fx.entityData.set(AUX_A, (float) to.x);
+        fx.entityData.set(AUX_B, (float) to.y);
+        fx.entityData.set(AUX_C, (float) to.z);
+        fx.entityData.set(MAX_LIFE, 14);
+        level.addFreshEntity(fx);
+        if (level instanceof ServerLevel sl) {
+            sl.sendParticles(particleFor(el), from.x, from.y, from.z, 18, 0.5D, 0.6D, 0.5D, 0.12D);
+            sl.sendParticles(particleFor(el), to.x, to.y, to.z, 18, 0.5D, 0.6D, 0.5D, 0.12D);
+        }
+    }
+
+    // 生成地面持续元素危险领域（火海/霜冻阵/毒藤阵/雷磁阵）
+    public static void spawnHazardZone(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
+                                       Vec3 groundPos, float radius, int durationTicks, double tickMultiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(groundPos.x, groundPos.y, groundPos.z);
+        fx.entityData.set(KIND, KIND_HAZARD_ZONE);
+        fx.entityData.set(ELEMENT_ORD, el.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, radius);
+        fx.entityData.set(MAX_LIFE, durationTicks);
+        fx.dmgMultiplier = tickMultiplier;
+        level.addFreshEntity(fx);
     }
 
     public static void spawnProjectile(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
                                        Vec3 start, Vec3 velocity, @Nullable LivingEntity homingTarget, double multiplier) {
+        spawnProjectile(level, owner, el, start, velocity, homingTarget, multiplier, 1.0F);
+    }
+
+    public static void spawnProjectile(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
+                                       Vec3 start, Vec3 velocity, @Nullable LivingEntity homingTarget,
+                                       double multiplier, float scaleAndSplash) {
         if (level.isClientSide) {
             return;
         }
@@ -128,7 +236,8 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(ELEMENT_ORD, el.ordinal());
         fx.entityData.set(OWNER_ID, owner.getId());
         fx.entityData.set(TARGET_ID, homingTarget != null ? homingTarget.getId() : -1);
-        fx.entityData.set(MAX_LIFE, 55);
+        fx.entityData.set(PARAM, scaleAndSplash);
+        fx.entityData.set(MAX_LIFE, 60);
         fx.dmgMultiplier = multiplier;
         level.addFreshEntity(fx);
     }
@@ -173,7 +282,7 @@ public final class HypostasisFxEntity extends Entity {
         fx.setPos(groundPos.x, groundPos.y, groundPos.z);
         fx.entityData.set(KIND, KIND_UPWARD_WIND_FIELD);
         fx.entityData.set(ELEMENT_ORD, HypostasisElement.ANEMO.ordinal());
-        fx.entityData.set(PARAM, 2.2F);
+        fx.entityData.set(PARAM, 2.3F);
         fx.entityData.set(MAX_LIFE, durationTicks);
         level.addFreshEntity(fx);
     }
@@ -188,7 +297,7 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(KIND, KIND_MOVING_TORNADO);
         fx.entityData.set(ELEMENT_ORD, owner.getElement().ordinal());
         fx.entityData.set(OWNER_ID, owner.getId());
-        fx.entityData.set(PARAM, 1.85F);
+        fx.entityData.set(PARAM, 2.05F);
         fx.entityData.set(MAX_LIFE, lifeTicks);
         fx.dmgMultiplier = GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get();
         level.addFreshEntity(fx);
@@ -202,7 +311,7 @@ public final class HypostasisFxEntity extends Entity {
         fx.setPos(groundPos.x, groundPos.y, groundPos.z);
         fx.entityData.set(KIND, KIND_GEO_SHIELD_DOME);
         fx.entityData.set(ELEMENT_ORD, HypostasisElement.GEO.ordinal());
-        fx.entityData.set(PARAM, 2.85F);
+        fx.entityData.set(PARAM, 2.95F);
         fx.entityData.set(MAX_LIFE, durationTicks);
         level.addFreshEntity(fx);
     }
@@ -217,7 +326,7 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(ELEMENT_ORD, HypostasisElement.HYDRO.ordinal());
         fx.entityData.set(OWNER_ID, bossTarget.getId());
         fx.entityData.set(PARAM, 0.55F);
-        fx.entityData.set(MAX_LIFE, 140);
+        fx.entityData.set(MAX_LIFE, 130);
         level.addFreshEntity(fx);
     }
 
@@ -230,7 +339,7 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(KIND, KIND_HYDRO_TRAP_BUBBLE);
         fx.entityData.set(ELEMENT_ORD, HypostasisElement.HYDRO.ordinal());
         fx.entityData.set(OWNER_ID, owner.getId());
-        fx.entityData.set(PARAM, 1.15F);
+        fx.entityData.set(PARAM, 1.25F);
         fx.entityData.set(MAX_LIFE, lifeTicks);
         fx.dmgMultiplier = GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get();
         level.addFreshEntity(fx);
@@ -250,12 +359,11 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
-    // 检查某个实体当前是否正处于无相之岩的「金色共振岩护盾穹顶罩」保护圈内！
     public static boolean isProtectedByGeoShieldDome(Level level, Entity entity) {
         AABB search = entity.getBoundingBox().inflate(4.0D);
         for (HypostasisFxEntity fx : level.getEntitiesOfClass(HypostasisFxEntity.class, search,
                 e -> e.isAlive() && e.getKind() == KIND_GEO_SHIELD_DOME)) {
-            if (entity.position().distanceToSqr(fx.position()) <= (fx.getParam() + 0.35D) * (fx.getParam() + 0.35D)) {
+            if (entity.position().distanceToSqr(fx.position()) <= (fx.getParam() + 0.40D) * (fx.getParam() + 0.40D)) {
                 return true;
             }
         }
@@ -284,11 +392,11 @@ public final class HypostasisFxEntity extends Entity {
             case KIND_HYDRO_HEAL_ORB -> tickHydroHealOrb();
             case KIND_HYDRO_TRAP_BUBBLE -> tickHydroTrapBubble();
             case KIND_PLAYER_ELEMENT_BOLT -> tickPlayerElementBolt();
+            case KIND_HAZARD_ZONE -> tickHazardZone();
             default -> {
             }
         }
         if (!this.level().isClientSide && this.tickCount >= getMaxLife()) {
-            // 无相之风的移动龙卷消散时，在半空留下一枚风晶球（100% 还原 BWIKI！）
             if (getKind() == KIND_MOVING_TORNADO && getElement() == HypostasisElement.ANEMO) {
                 AbstractHypostasisEntity owner = resolveBossOwner();
                 if (owner != null && owner.isAlive() && !owner.isInRevivalPhase()) {
@@ -305,49 +413,53 @@ public final class HypostasisFxEntity extends Entity {
         Vec3 vel = this.getDeltaMovement();
         if (!this.level().isClientSide) {
             int tid = this.entityData.get(TARGET_ID);
-            if (tid >= 0 && this.tickCount < 22) {
+            if (tid >= 0 && this.tickCount < 28) {
                 Entity te = this.level().getEntity(tid);
                 if (te instanceof LivingEntity target && target.isAlive()) {
                     Vec3 aim = target.getEyePosition().subtract(cur).normalize().scale(vel.length());
-                    vel = vel.scale(0.91D).add(aim.scale(0.09D));
+                    vel = vel.scale(0.87D).add(aim.scale(0.13D));
                     this.setDeltaMovement(vel);
                 }
             }
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
+                sl.sendParticles(particleFor(getElement()), cur.x, cur.y, cur.z, 2, 0.08D, 0.08D, 0.08D, 0.01D);
+            }
+
             Vec3 next = cur.add(vel);
-            // 玄岩柱可作为掩体物理阻挡无相之岩发射的晶石机枪弹幕！
             List<BasaltPillarEntity> blockingPillars = this.level().getEntitiesOfClass(BasaltPillarEntity.class,
-                    this.getBoundingBox().expandTowards(vel).inflate(0.25D), Entity::isAlive);
+                    this.getBoundingBox().expandTowards(vel).inflate(0.28D), Entity::isAlive);
             if (!blockingPillars.isEmpty()) {
-                this.playSound(SoundEvents.STONE_HIT, 0.8F, 1.1F);
-                spawnBurst(this.level(), getElement(), cur, 0.55F);
+                this.playSound(SoundEvents.STONE_HIT, 0.85F, 1.1F);
+                spawnBurst(this.level(), getElement(), cur, 0.65F);
                 this.discard();
                 return;
             }
+
+            AbstractHypostasisEntity owner = resolveBossOwner();
             HitResult hit = this.level().clip(new ClipContext(cur, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
             if (hit.getType() != HitResult.Type.MISS) {
-                this.playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.75F, 1.3F);
-                spawnBurst(this.level(), getElement(), hit.getLocation(), 0.65F);
+                Vec3 hp = hit.getLocation();
+                this.playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.85F, 1.25F);
+                float splashScale = Math.max(0.7F, getParam());
+                spawnBurst(this.level(), getElement(), hp, 0.65F * splashScale);
+                if (owner != null && splashScale >= 1.15F) {
+                    owner.dealAreaSkillDamage(hp, 1.9D * splashScale, this.dmgMultiplier * 0.85D, 0.25D);
+                }
                 this.discard();
                 return;
             }
-            AbstractHypostasisEntity owner = resolveBossOwner();
+
             if (owner != null) {
                 List<LivingEntity> victims = this.level().getEntitiesOfClass(LivingEntity.class,
-                        this.getBoundingBox().expandTowards(vel).inflate(0.35D), owner::isValidCombatTarget);
+                        this.getBoundingBox().expandTowards(vel).inflate(0.45D), owner::isValidCombatTarget);
                 if (!victims.isEmpty()) {
                     LivingEntity v = victims.getFirst();
                     float dmg = owner.computeSkillDamage(this.dmgMultiplier);
-                    if (v.hurt(this.damageSources().mobProjectile(this, owner), dmg)) {
-                        owner.applyControlledKnockback(v, 0.24D, -vel.x, -vel.z);
-                        if (getElement() == HypostasisElement.DENDRO) {
-                            v.addEffect(new MobEffectInstance(MobEffects.POISON, 60, 0));
-                        } else if (getElement() == HypostasisElement.CRYO) {
-                            v.setTicksFrozen(Math.min(v.getTicksRequiredToFreeze() + 40, v.getTicksFrozen() + 55));
-                        } else if (getElement() == HypostasisElement.PYRO) {
-                            v.igniteForSeconds(3.0F);
-                        }
+                    owner.inflictHypostasisDamage(v, this, dmg, 0.26D, -vel.x, -vel.z);
+                    if (getParam() >= 1.15F) {
+                        owner.dealAreaSkillDamage(v.position(), 1.8D * getParam(), this.dmgMultiplier * 0.55D, 0.22D);
                     }
-                    spawnBurst(this.level(), getElement(), v.position().add(0.0D, v.getBbHeight() * 0.5D, 0.0D), 0.75F);
+                    spawnBurst(this.level(), getElement(), v.position().add(0.0D, v.getBbHeight() * 0.5D, 0.0D), 0.85F * Math.max(1.0F, getParam()));
                     this.discard();
                     return;
                 }
@@ -361,17 +473,19 @@ public final class HypostasisFxEntity extends Entity {
             AbstractHypostasisEntity owner = resolveBossOwner();
             double r = getParam();
             this.playSound(getElement() == HypostasisElement.HYDRO ? SoundEvents.PLAYER_SPLASH_HIGH_SPEED
-                    : (getElement() == HypostasisElement.CRYO ? SoundEvents.GLASS_BREAK : SoundEvents.LIGHTNING_BOLT_IMPACT), 0.8F, 1.3F);
+                    : (getElement() == HypostasisElement.CRYO ? SoundEvents.GLASS_BREAK : SoundEvents.LIGHTNING_BOLT_IMPACT), 0.95F, 1.25F);
+            if (this.level() instanceof ServerLevel sl) {
+                sl.sendParticles(particleFor(getElement()), getX(), getY() + 0.5D, getZ(), 26, r * 0.45D, 1.4D, r * 0.45D, 0.16D);
+                sl.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.4D, getZ(), 10, r * 0.35D, 1.1D, r * 0.35D, 0.09D);
+            }
             if (owner != null) {
                 float dmg = owner.computeSkillDamage(this.dmgMultiplier);
-                AABB box = new AABB(getX() - r, getY() - 0.8D, getZ() - r, getX() + r, getY() + 3.4D, getZ() + r);
+                AABB box = new AABB(getX() - r, getY() - 1.0D, getZ() - r, getX() + r, getY() + 4.0D, getZ() + r);
                 for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
                     double dx = v.getX() - getX();
                     double dz = v.getZ() - getZ();
                     if (dx * dx + dz * dz <= r * r && !isProtectedByGeoShieldDome(this.level(), v)) {
-                        if (v.hurt(this.damageSources().indirectMagic(this, owner), dmg)) {
-                            owner.applyControlledKnockback(v, 0.28D, -dx, -dz);
-                        }
+                        owner.inflictHypostasisDamage(v, this, dmg, 0.32D, -dx, -dz);
                     }
                 }
             }
@@ -388,9 +502,9 @@ public final class HypostasisFxEntity extends Entity {
         }
         float p = Mth.clamp(this.tickCount / (float) WAVE_TOTAL_TICKS, 0.0F, 1.0F);
         double curR = Mth.lerp(p, 1.2D, getParam());
-        double band = 0.80D;
-        AABB search = new AABB(getX() - curR - band, getY() - 0.8D, getZ() - curR - band,
-                getX() + curR + band, getY() + 1.15D, getZ() + curR + band);
+        double band = 0.95D;
+        AABB search = new AABB(getX() - curR - band, getY() - 0.9D, getZ() - curR - band,
+                getX() + curR + band, getY() + 1.25D, getZ() + curR + band);
         float dmg = owner.computeSkillDamage(this.dmgMultiplier);
         for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, search, owner::isValidCombatTarget)) {
             if (this.hitTargets.contains(v.getId()) || isProtectedByGeoShieldDome(this.level(), v)) {
@@ -399,16 +513,13 @@ public final class HypostasisFxEntity extends Entity {
             double dx = v.getX() - getX();
             double dz = v.getZ() - getZ();
             double dist = Math.sqrt(dx * dx + dz * dz);
-            if (dist >= curR - band && dist <= curR + band && v.getY() <= getY() + 1.12D) {
+            if (dist >= curR - band && dist <= curR + band && v.getY() <= getY() + 1.18D) {
                 this.hitTargets.add(v.getId());
-                if (v.hurt(this.damageSources().indirectMagic(this, owner), dmg)) {
-                    owner.applyControlledKnockback(v, 0.36D, -dx, -dz);
-                }
+                owner.inflictHypostasisDamage(v, this, dmg, 0.38D, -dx, -dz);
             }
         }
     }
 
-    // 无相之风上升气流风场：走进风场的玩家会被柔和托举升空并附带缓降效果，轻松吃掉高空风晶球！
     private void tickUpwardWindField() {
         double r = getParam();
         AABB col = new AABB(getX() - r, getY() - 0.5D, getZ() - r, getX() + r, getY() + 7.5D, getZ() + r);
@@ -418,7 +529,7 @@ public final class HypostasisFxEntity extends Entity {
             }
             Vec3 dv = player.getDeltaMovement();
             if (player.getY() < getY() + 5.8D) {
-                player.setDeltaMovement(dv.x, Math.max(dv.y, 0.42D), dv.z);
+                player.setDeltaMovement(dv.x, Math.max(dv.y, 0.44D), dv.z);
                 player.hurtMarked = true;
             }
             if (!this.level().isClientSide) {
@@ -429,24 +540,58 @@ public final class HypostasisFxEntity extends Entity {
 
     private void tickMovingTornado() {
         Vec3 vel = this.getDeltaMovement();
-        this.setPos(getX() + vel.x, getY(), getZ() + vel.z);
-        if (!this.level().isClientSide && this.tickCount % 8 == 0) {
+        if (!this.level().isClientSide) {
             AbstractHypostasisEntity owner = resolveBossOwner();
-            if (owner != null) {
+            if (owner != null && owner.getTarget() != null && owner.getTarget().isAlive()) {
+                Vec3 toT = new Vec3(owner.getTarget().getX() - getX(), 0.0D, owner.getTarget().getZ() - getZ());
+                if (toT.lengthSqr() > 0.25D) {
+                    double spd = Math.max(0.17D, vel.length());
+                    vel = vel.scale(0.90D).add(toT.normalize().scale(spd * 0.10D));
+                    this.setDeltaMovement(vel);
+                }
+            }
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 3 == 0) {
+                sl.sendParticles(particleFor(getElement()), getX(), getY() + 1.8D, getZ(), 5, 0.8D, 1.5D, 0.8D, 0.08D);
+            }
+            if (this.tickCount % 7 == 0 && owner != null) {
                 double r = getParam();
-                AABB box = new AABB(getX() - r, getY() - 0.5D, getZ() - r, getX() + r, getY() + 4.5D, getZ() + r);
+                AABB box = new AABB(getX() - r, getY() - 0.5D, getZ() - r, getX() + r, getY() + 4.8D, getZ() + r);
                 float dmg = owner.computeSkillDamage(this.dmgMultiplier);
                 for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
-                    if (v.hurt(this.damageSources().indirectMagic(this, owner), dmg)) {
-                        v.setDeltaMovement(v.getDeltaMovement().x, 0.38D, v.getDeltaMovement().z);
+                    if (owner.inflictHypostasisDamage(v, this, dmg, 0.20D, getX() - v.getX(), getZ() - v.getZ())) {
+                        v.setDeltaMovement(v.getDeltaMovement().x, 0.40D, v.getDeltaMovement().z);
                         v.hurtMarked = true;
+                    }
+                }
+            }
+        }
+        this.setPos(getX() + vel.x, getY(), getZ() + vel.z);
+    }
+
+    private void tickHazardZone() {
+        if (this.level().isClientSide) {
+            return;
+        }
+        double r = getParam();
+        if (this.level() instanceof ServerLevel sl && this.tickCount % 4 == 0) {
+            sl.sendParticles(particleFor(getElement()), getX(), getY() + 0.2D, getZ(), 6, r * 0.5D, 0.15D, r * 0.5D, 0.04D);
+        }
+        if (this.tickCount % 10 == 0) {
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            if (owner != null) {
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                AABB box = new AABB(getX() - r, getY() - 0.8D, getZ() - r, getX() + r, getY() + 1.8D, getZ() + r);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
+                    double dx = v.getX() - getX();
+                    double dz = v.getZ() - getZ();
+                    if (dx * dx + dz * dz <= r * r) {
+                        owner.inflictHypostasisDamage(v, this, dmg, 0.10D, -dx, -dz);
                     }
                 }
             }
         }
     }
 
-    // 无相之水「治愈水滴」吐出的治疗球：飞向无相之水为其回血 10%，若玩家主动撞击拦截则为玩家回血 50%！
     private void tickHydroHealOrb() {
         if (this.level().isClientSide) {
             return;
@@ -456,12 +601,11 @@ public final class HypostasisFxEntity extends Entity {
             this.discard();
             return;
         }
-        // 优先检测玩家拦截抢球！
         List<Player> players = this.level().getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(0.75D),
                 p -> p.isAlive() && !p.isSpectator());
         if (!players.isEmpty()) {
             Player interceptor = players.getFirst();
-            interceptor.heal(interceptor.getMaxHealth() * 0.50F);
+            interceptor.heal(interceptor.getMaxHealth() * 0.40F);
             this.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.1F, 1.25F);
             spawnBurst(this.level(), HypostasisElement.HYDRO, this.position(), 0.85F);
             this.discard();
@@ -470,19 +614,18 @@ public final class HypostasisFxEntity extends Entity {
         Vec3 targetPos = boss.position().add(0.0D, 1.35D, 0.0D);
         Vec3 step = targetPos.subtract(this.position());
         if (step.lengthSqr() <= 1.2D) {
-            boss.heal(boss.getMaxHealth() * 0.10F);
+            boss.heal(boss.getMaxHealth() * 0.12F);
             this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2F, 1.1F);
-            spawnBurst(this.level(), HypostasisElement.HYDRO, targetPos, 1.2F);
+            spawnBurst(this.level(), HypostasisElement.HYDRO, targetPos, 1.3F);
             this.discard();
             return;
         }
-        Vec3 move = step.normalize().scale(0.18D);
+        Vec3 move = step.normalize().scale(0.24D);
         this.setPos(getX() + move.x, getY() + move.y, getZ() + move.z);
     }
 
-    // 无相之水禁锢水泡：踩入后被水泡短暂浮空包裹并破裂受创
     private void tickHydroTrapBubble() {
-        if (this.level().isClientSide || this.tickCount < 10) {
+        if (this.level().isClientSide || this.tickCount < 8) {
             return;
         }
         AbstractHypostasisEntity owner = resolveBossOwner();
@@ -490,14 +633,14 @@ public final class HypostasisFxEntity extends Entity {
             return;
         }
         List<LivingEntity> trapped = this.level().getEntitiesOfClass(LivingEntity.class,
-                this.getBoundingBox().inflate(0.85D, 1.2D, 0.85D), owner::isValidCombatTarget);
+                this.getBoundingBox().inflate(0.95D, 1.3D, 0.95D), owner::isValidCombatTarget);
         if (!trapped.isEmpty()) {
             LivingEntity v = trapped.getFirst();
-            v.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 24, 1));
-            v.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 2));
-            v.hurt(this.damageSources().indirectMagic(this, owner), owner.computeSkillDamage(this.dmgMultiplier));
-            this.playSound(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, 1.2F, 0.85F);
-            spawnBurst(this.level(), HypostasisElement.HYDRO, v.position().add(0.0D, 0.8D, 0.0D), 1.05F);
+            v.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 28, 1));
+            v.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 2));
+            owner.inflictHypostasisDamage(v, this, owner.computeSkillDamage(this.dmgMultiplier), 0.15D, 0.0D, 0.0D);
+            this.playSound(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, 1.25F, 0.85F);
+            spawnBurst(this.level(), HypostasisElement.HYDRO, v.position().add(0.0D, 0.8D, 0.0D), 1.15F);
             this.discard();
         }
     }
@@ -514,8 +657,8 @@ public final class HypostasisFxEntity extends Entity {
                 DamageSource src = shooter instanceof Player p
                         ? this.damageSources().indirectMagic(this, p)
                         : this.damageSources().magic();
-                hit.hurt(src, 8.0F);
-                spawnBurst(this.level(), getElement(), hit.position().add(0.0D, hit.getBbHeight() * 0.5D, 0.0D), 0.9F);
+                hit.hurt(src, 10.0F);
+                spawnBurst(this.level(), getElement(), hit.position().add(0.0D, hit.getBbHeight() * 0.5D, 0.0D), 0.95F);
                 this.discard();
                 return;
             }

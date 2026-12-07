@@ -31,10 +31,8 @@ import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.jetbrains.annotations.Nullable;
 
-// 无相之火（代号：阿因 Ayin）：严格还原原神 BWIKI「燃烧火盾态 vs 熄灭暴露态 + 炽焰火种复燃」双态核心机制。
-// 1. 燃烧态（出场默认携带烈焰护盾）：招式结束后核心不暴露，需用水瓶、水桶、雪球、冰块、排异之露、雨水或水/冰/雷共鸣浇灭外焰护盾！
-// 2. 熄灭态：火盾清零瞬间陷入长时间瘫痪暴露核心；随后尝试召唤 3 枚「炽焰火种」复燃，提前扑灭全部火种可再次打断复燃并延长输出窗口！
-// 技能包含：巨拳·潜地·火蝶三形态连招、熔岩蛮牛冲顶、烈焰巨蟒三连吐息、炽热火球翻滚碾压、火种复燃仪式。
+// 无相之火（代号：阿因 Ayin）：高密度狂暴压制版 BWIKI「燃烧火盾无缝猛攻 vs 熄灭暴露 + 火种复燃」机制。
+// 燃烧态下完全不暴露核心并以极短间隔连续猛攻（巨拳潜地熔岩火海+9连火蝶、二段熔岩蛮牛冲顶火墙、5轮15发爆裂火蟒吐息、高速火球抛洒余烬），迫使玩家尽快用水/冰破盾！
 public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     public static final int STATE_FIST_DIVE_BUTTERFLY = 10;
     public static final int STATE_BULL_CHARGE = 11;
@@ -103,7 +101,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
         if (!this.level().isClientSide && this.isAlive()) {
             if (isIgnited() && !isInRevivalPhase()) {
                 this.entityData.set(MECHANISM_BAR_RATIO, this.ignitedShield);
-                // 接触水源或淋雨会持续浇灭无相之火外焰护盾
                 if (this.isInWaterRainOrBubble() && this.tickCount % 5 == 0) {
                     damagePyroShield(0.06F);
                 }
@@ -112,7 +109,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
         super.tick();
     }
 
-    // 支持生存玩家直接手持水桶、水瓶、湿海绵、冰块或排异之露对准无相之火右键泼水削盾！
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (isIgnited() && !isInRevivalPhase()) {
@@ -141,7 +137,7 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             } else if (incomingElement == HypostasisElement.ANEMO || incomingElement == HypostasisElement.GEO) {
                 loss = 0.10F;
             } else {
-                loss = 0.04F;
+                loss = 0.035F;
                 if (source.getEntity() instanceof ServerPlayer sp) {
                     sp.displayClientMessage(Component.translatable("message.genshin_hypostases.pyro_shield_hint")
                             .withStyle(HypostasisElement.HYDRO.chatColor), true);
@@ -158,22 +154,22 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             return;
         }
         float next = Math.max(0.0F, this.ignitedShield - loss);
-        this.playSound(SoundEvents.FIRE_EXTINGUISH, 1.1F, 1.15F);
+        this.playSound(SoundEvents.FIRE_EXTINGUISH, 1.15F, 1.15F);
         this.hurtTime = 8;
         setIgnitedShield(next);
         if (next <= 0.005F) {
-            // 外焰彻底熄灭！当场中断当前招式并进入 115 刻长窗口瘫痪暴露核心！
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 1.25D, 0.0D), 2.1F);
+            // 玩家用水浇灭外焰主动破招：当场打断猛攻并奖励 105 刻长窗口核心暴露！
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 1.25D, 0.0D), 2.3F);
             broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.pyro_extinguished")
                     .withStyle(HypostasisElement.PYRO.chatColor));
-            enterCoreExposureWindow(115);
+            enterCoreExposureWindow(105);
         }
     }
 
     private void finishSkillAccordingToIgnition() {
         if (isIgnited()) {
-            // BWIKI 核心设定：燃烧态下无相之火核心被烈焰包裹，招式结束后绝不暴露核心！
-            enterGuardCruise(22);
+            // 燃烧火盾态绝不暴露核心，仅停顿 7 刻立即衔接下一轮狂暴猛攻！
+            enterGuardCruise(7);
         } else {
             enterCoreExposureWindow();
         }
@@ -182,16 +178,15 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     protected void selectAndStartNextSkill(LivingEntity target, double distSqr) {
         if (!isIgnited()) {
-            // 熄灭态下交替施展烈焰吐息与「火种复燃仪式」
             if (this.skillCursor % 2 == 0) {
                 this.skillCursor++;
                 this.extinguishedTindersThisWave.clear();
                 this.targetTinderCount = 3;
-                switchState(STATE_TINDER_REIGNITE, 96, "tinder_reignite", false, true);
+                switchState(STATE_TINDER_REIGNITE, 88, "tinder_reignite", false, true);
                 return;
             }
             this.skillCursor++;
-            switchState(STATE_FIRE_SERPENT, 72, "fire_serpent", false, false);
+            switchState(STATE_FIRE_SERPENT, 58, "fire_serpent", false, false);
             return;
         }
 
@@ -200,17 +195,22 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
         this.skillCursor++;
 
         switch (pick) {
-            case STATE_FIST_DIVE_BUTTERFLY -> switchState(STATE_FIST_DIVE_BUTTERFLY, 84, "fist_dive_butterfly", false, false);
+            case STATE_FIST_DIVE_BUTTERFLY -> {
+                if (distSqr > 40.0D) {
+                    performElementalBlinkTowards(target, 3.8D);
+                }
+                switchState(STATE_FIST_DIVE_BUTTERFLY, 66, "fist_dive_butterfly", false, false);
+            }
             case STATE_BULL_CHARGE -> {
                 this.chargeDir = horizontalDirTo(target);
                 this.hitThisPass.clear();
-                switchState(STATE_BULL_CHARGE, 52, "bull_charge", false, false);
+                switchState(STATE_BULL_CHARGE, isEnragedPhase() ? 56 : 42, "bull_charge", false, false);
             }
             case STATE_MOLTEN_BALL_ROLL -> {
                 this.hitThisPass.clear();
-                switchState(STATE_MOLTEN_BALL_ROLL, 72, "molten_ball_roll", false, false);
+                switchState(STATE_MOLTEN_BALL_ROLL, 62, "molten_ball_roll", false, false);
             }
-            default -> switchState(STATE_FIRE_SERPENT, 72, "fire_serpent", false, false);
+            default -> switchState(STATE_FIRE_SERPENT, 58, "fire_serpent", false, false);
         }
     }
 
@@ -226,124 +226,161 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
         }
     }
 
-    // 巨拳重砸（19刻） -> 潜地钻出爆破（44刻） -> 烈焰火蝶扇形刃（65刻）
+    // 高速三形态连段：14刻烈焰重拳+三叉火柱 -> 28刻折跃潜地 -> 34刻钻出爆破+持续熔岩火海 -> 50刻火蝶9道爆裂炎刃
     private void tickFistDiveButterfly(int st, @Nullable LivingEntity target) {
-        if (target != null && (st < 15 || (st > 25 && st < 38) || (st > 50 && st < 60))) {
-            faceEntitySmooth(target, 26.0F);
+        if (target != null && (st < 12 || (st > 20 && st < 32) || (st > 40 && st < 48))) {
+            faceEntitySmooth(target, 34.0F);
         }
-        if (st == 19) {
-            Vec3 hit = this.position().add(getForwardFlat().scale(2.2D));
-            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.95F, 1.1F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, hit.add(0.0D, 0.7D, 0.0D), 1.65F);
-            dealAreaSkillDamage(hit, 3.8D, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.42D);
-        } else if (st == 36 && target != null) {
+        if (st == 14) {
+            Vec3 hit = this.position().add(getForwardFlat().scale(2.4D));
+            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.05F, 1.1F);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.35D, 0.0D),
+                    4.0F, this.getYRot(), 68.0F, 140.0F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, hit.add(0.0D, 0.7D, 0.0D), 1.85F);
+            dealAreaSkillDamage(hit, 4.2D, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.44D);
+            for (int lane = -1; lane <= 1; lane++) {
+                float rad = (this.getYRot() + lane * 20.0F) * Mth.DEG_TO_RAD;
+                Vec3 p = this.position().add(-Mth.sin(rad) * 5.2D, 0.0D, Mth.cos(rad) * 5.2D);
+                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.PYRO,
+                        new Vec3(p.x, findGroundY(p.x, this.getY(), p.z), p.z), 1.9F, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+            }
+        } else if (st == 28 && target != null) {
+            Vec3 old = this.position().add(0.0D, 0.9D, 0.0D);
             double gy = findGroundY(target.getX(), target.getY(), target.getZ());
             this.moveTo(target.getX(), gy, target.getZ(), this.getYRot(), 0.0F);
-        } else if (st == 44) {
-            this.playSound(SoundEvents.BLAZE_SHOOT, 1.3F, 0.85F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.0D, 0.0D), 1.9F);
-            dealAreaSkillDamage(this.position(), 4.1D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.48D);
-        } else if (st == 65) {
-            this.playSound(SoundEvents.BLAZE_SHOOT, 1.25F, 1.2F);
+            HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.PYRO, old, this.position().add(0.0D, 0.9D, 0.0D));
+        } else if (st == 34) {
+            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+            this.playSound(SoundEvents.BLAZE_SHOOT, 1.35F, 0.85F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.0D, 0.0D), 2.25F);
+            HypostasisFxEntity.spawnHazardZone(this.level(), this, HypostasisElement.PYRO,
+                    new Vec3(this.getX(), gy, this.getZ()), 3.8F, 100, 0.50D);
+            dealAreaSkillDamage(this.position(), 4.5D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.48D);
+        } else if (st == 50) {
+            this.playSound(SoundEvents.BLAZE_SHOOT, 1.35F, 1.2F);
             float baseYaw = this.getYRot();
             Vec3 muzzle = this.position().add(0.0D, 1.5D, 0.0D);
-            for (int i = -2; i <= 2; i++) {
-                float rad = (baseYaw + i * 13.0F) * Mth.DEG_TO_RAD;
-                Vec3 vel = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad)).normalize().scale(0.86D);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.PYRO, muzzle, 4.6F, baseYaw, 0.0F, 165.0F);
+            int half = isEnragedPhase() ? 4 : 3;
+            for (int i = -half; i <= half; i++) {
+                float rad = (baseYaw + i * 11.5F) * Mth.DEG_TO_RAD;
+                Vec3 vel = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad)).normalize().scale(1.14D);
                 HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.PYRO,
-                        muzzle, vel, null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
+                        muzzle, vel, null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get(), 1.18F);
             }
-        } else if (st >= 84) {
+        } else if (st >= 66) {
             finishSkillAccordingToIgnition();
         }
     }
 
-    // 熔岩蛮牛冲锋与挑顶
+    // 熔岩蛮牛极速冲锋 + 沿途火焰裂隙 + 狂暴二连挑顶
     private void tickBullCharge(int st, @Nullable LivingEntity target) {
-        if (st <= 13) {
+        if (st <= 9) {
             if (target != null) {
-                faceEntitySmooth(target, 28.0F);
+                faceEntitySmooth(target, 36.0F);
                 this.chargeDir = horizontalDirTo(target);
             }
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        } else if (st <= 37) {
-            Vec3 v = this.chargeDir.scale(0.70D);
+        } else if ((st >= 10 && st <= 27) || (isEnragedPhase() && st >= 32 && st <= 46)) {
+            if (st == 32) {
+                this.hitThisPass.clear();
+                if (target != null) {
+                    faceEntitySmooth(target, 140.0F);
+                    this.chargeDir = horizontalDirTo(target);
+                } else {
+                    this.chargeDir = this.chargeDir.scale(-1.0D);
+                }
+                this.playSound(SoundEvents.BLAZE_SHOOT, 1.25F, 1.0F);
+            }
+            Vec3 v = this.chargeDir.scale(0.95D);
             this.setDeltaMovement(v.x, this.getDeltaMovement().y * 0.5D, v.z);
+            if (st % 5 == 0) {
+                double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+                HypostasisFxEntity.spawnHazardZone(this.level(), this, HypostasisElement.PYRO,
+                        new Vec3(this.getX(), gy, this.getZ()), 2.1F, 55, 0.40D);
+            }
             float dmg = computeSkillDamage(GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            for (LivingEntity vic : this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.25D), this::isValidCombatTarget)) {
+            for (LivingEntity vic : this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.35D), this::isValidCombatTarget)) {
                 if (this.hitThisPass.add(vic.getId())) {
-                    if (vic.hurt(this.damageSources().mobAttack(this), dmg)) {
-                        vic.igniteForSeconds(4.0F);
-                        applyControlledKnockback(vic, 0.48D, -this.chargeDir.x, -this.chargeDir.z);
-                    }
+                    inflictHypostasisDamage(vic, this, dmg, 0.48D, -this.chargeDir.x, -this.chargeDir.z);
                 }
             }
-        } else if (st == 38) {
+        } else if (st == 28 || (isEnragedPhase() && st == 47)) {
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-            this.playSound(SoundEvents.BLAZE_SHOOT, 1.2F, 0.9F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(getForwardFlat().scale(1.8D)).add(0.0D, 1.0D, 0.0D), 1.6F);
-            dealAreaSkillDamage(this.position().add(getForwardFlat().scale(1.8D)), 3.5D,
-                    GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.50D);
-        } else if (st >= 52) {
+            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.15F, 0.95F);
+            Vec3 gorePos = this.position().add(getForwardFlat().scale(2.0D));
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.PYRO, gorePos.add(0.0D, 1.1D, 0.0D),
+                    3.6F, this.getYRot(), -65.0F, 140.0F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, gorePos.add(0.0D, 1.0D, 0.0D), 1.85F);
+            dealAreaSkillDamage(gorePos, 3.9D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.52D);
+        } else if (st >= this.stateMaxTicks) {
             finishSkillAccordingToIgnition();
         }
     }
 
-    // 烈焰巨蟒三连火球吐息
+    // 烈焰巨蟒高密吐息：5 波 × 3 发高爆溅射追踪火球！
     private void tickFireSerpent(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
         if (target != null) {
-            faceEntitySmooth(target, 24.0F);
+            faceEntitySmooth(target, 30.0F);
         }
-        if ((st == 18 || st == 34 || st == 50) && target != null) {
-            this.playSound(SoundEvents.BLAZE_SHOOT, 1.2F, 1.05F);
+        if ((st == 10 || st == 18 || st == 26 || st == 34 || st == 42) && target != null) {
+            this.playSound(SoundEvents.BLAZE_SHOOT, 1.3F, 1.05F);
             Vec3 muzzle = this.position().add(0.0D, 2.3D, 0.0D);
-            Vec3 vel = target.getEyePosition().subtract(muzzle).normalize().scale(0.84D);
-            HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.PYRO,
-                    muzzle, vel, target, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-        } else if (st >= 72) {
+            Vec3 baseAim = target.getEyePosition().subtract(muzzle).normalize();
+            Vec3 side = getForwardFlat().cross(new Vec3(0.0D, 1.0D, 0.0D)).normalize();
+            for (int i = -1; i <= 1; i++) {
+                Vec3 vel = baseAim.add(side.scale(i * 0.16D)).normalize().scale(1.06D);
+                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.PYRO,
+                        muzzle, vel, i == 0 ? target : null,
+                        GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 1.28F);
+            }
+        } else if (st >= 58) {
             finishSkillAccordingToIgnition();
         }
     }
 
-    // 炽热火球持续追踪翻滚碾压
+    // 炽热火球高速追猎翻滚 + 抛洒熔岩溅射弹
     private void tickMoltenBallRoll(int st, @Nullable LivingEntity target) {
-        if (st >= 14 && st <= 58) {
+        if (st >= 10 && st <= 52) {
             if (target != null) {
-                faceEntitySmooth(target, 12.0F);
+                faceEntitySmooth(target, 20.0F);
             }
-            Vec3 v = getForwardFlat().scale(0.46D);
+            Vec3 v = getForwardFlat().scale(0.68D);
             this.setDeltaMovement(v.x, this.getDeltaMovement().y * 0.6D, v.z);
-            if (st % 10 == 0) {
+            if (st % 8 == 0) {
                 this.hitThisPass.clear();
-                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 0.6D, 0.0D), 0.95F);
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 0.6D, 0.0D), 1.05F);
+                Vec3 side = getForwardFlat().cross(new Vec3(0.0D, 1.0D, 0.0D)).normalize();
+                for (int s : new int[]{-1, 1}) {
+                    HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.PYRO,
+                            this.position().add(0.0D, 1.2D, 0.0D),
+                            side.scale(s * 0.65D).add(0.0D, 0.12D, 0.0D),
+                            null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get(), 1.15F);
+                }
             }
             float dmg = computeSkillDamage(GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            for (LivingEntity vic : this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.2D), this::isValidCombatTarget)) {
+            for (LivingEntity vic : this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.35D), this::isValidCombatTarget)) {
                 if (this.hitThisPass.add(vic.getId())) {
-                    if (vic.hurt(this.damageSources().mobAttack(this), dmg)) {
-                        vic.igniteForSeconds(3.0F);
-                        applyControlledKnockback(vic, 0.42D, -v.x, -v.z);
-                    }
+                    inflictHypostasisDamage(vic, this, dmg, 0.45D, -v.x, -v.z);
                 }
             }
         } else {
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-            if (st >= 72) {
+            if (st >= 62) {
                 finishSkillAccordingToIgnition();
             }
         }
     }
 
-    // 熄灭态下的「火种复燃仪式」：核心暴露并召唤 3 枚炽焰火种，全数扑灭即打断复燃！
     private void tickTinderReignite(int st) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 10) {
-            spawnTinderRing(3, 82);
+        if (st == 8) {
+            spawnTinderRing(3, 76);
             this.playSound(SoundEvents.FIRECHARGE_USE, 1.3F, 0.9F);
             broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.pyro_reignite_warn")
                     .withStyle(HypostasisElement.PYRO.chatColor));
-        } else if (st == 86) {
+        } else if (st == 78) {
             List<ElementalConstructEntity> surviving = findActiveTinders();
             int count = surviving.size();
             for (ElementalConstructEntity t : surviving) {
@@ -351,11 +388,14 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             }
             if (count > 0) {
                 setIgnitedShield(Math.min(1.0F, 0.34F * count));
-                this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.1F, 1.0F);
-                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.3D, 0.0D), 2.2F);
-                dealAreaSkillDamage(this.position(), 5.0D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.45D);
+                this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2F, 1.0F);
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.3D, 0.0D), 2.5F);
+                double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+                HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.PYRO,
+                        new Vec3(this.getX(), gy, this.getZ()), 12.0F, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get());
+                dealAreaSkillDamage(this.position(), 5.4D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.48D);
             }
-        } else if (st >= 96) {
+        } else if (st >= 88) {
             finishSkillAccordingToIgnition();
         }
     }
@@ -363,8 +403,8 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     private void spawnTinderRing(int count, int lifeTicks) {
         for (int i = 0; i < count; i++) {
             double ang = (Math.PI * 2.0D * i) / count + 0.4D;
-            double tx = this.getX() + Math.cos(ang) * 4.8D;
-            double tz = this.getZ() + Math.sin(ang) * 4.8D;
+            double tx = this.getX() + Math.cos(ang) * 5.2D;
+            double tz = this.getZ() + Math.sin(ang) * 5.2D;
             double ty = findGroundY(tx, this.getY(), tz) + 0.85D;
             ElementalConstructEntity.spawnPyroTinder(this.level(), this, new Vec3(tx, ty, tz), lifeTicks);
         }
@@ -389,7 +429,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
                 finishPermanentDefeat();
             }
         } else if (getStateId() == STATE_TINDER_REIGNITE && done >= this.targetTinderCount) {
-            // 全部火种被提前浇灭，复燃失败，奖励额外 105 刻核心暴露输出时间！
             broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.pyro_reignite_broken")
                     .withStyle(HypostasisElement.HYDRO.chatColor));
             enterCoreExposureWindow(105);
@@ -430,10 +469,10 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             if (count <= 0) {
                 finishPermanentDefeat();
             } else {
-                this.setHealth(Math.max(15.0F, this.getMaxHealth() * (0.16F * count)));
+                this.setHealth(Math.max(20.0F, this.getMaxHealth() * (0.20F * count)));
                 setIgnitedShield(Math.min(1.0F, 0.34F * count));
                 this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.3F, 1.05F);
-                enterGuardCruise(24);
+                enterGuardCruise(8);
             }
         }
     }
