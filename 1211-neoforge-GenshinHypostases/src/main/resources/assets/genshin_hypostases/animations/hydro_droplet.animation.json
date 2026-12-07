@@ -1,0 +1,36 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.hydro_droplet.idle": {
+			"loop": true,
+			"animation_length": 1.2,
+			"bones": {
+				"drop_root": {
+					"position": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"0.6": {
+							"vector": [0, 2.5, 0]
+						},
+						"1.2": {
+							"vector": [0, 0, 0]
+						}
+					},
+					"scale": {
+						"0.0": {
+							"vector": [1.05, 0.92, 1.05]
+						},
+						"0.6": {
+							"vector": [0.94, 1.08, 0.94]
+						},
+						"1.2": {
+							"vector": [1.05, 0.92, 1.05]
+						}
+					}
+				}
+			}
+		}
+	},
+	"geckolib_format_version": 2
+}

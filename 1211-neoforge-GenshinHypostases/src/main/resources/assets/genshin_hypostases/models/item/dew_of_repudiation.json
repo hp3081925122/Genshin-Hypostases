@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "genshin_hypostases:item/dew_of_repudiation"
+  }
+}

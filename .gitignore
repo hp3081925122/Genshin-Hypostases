@@ -1,0 +1,25 @@
+# Gradle 与构建缓存
+**/.gradle/
+**/build/
+**/out/
+**/bin/
+**/run/
+**/runs/
+**/logs/
+**/crash-reports/
+
+# IDE 与系统临时文件
+**/.idea/
+**/.vscode/
+**/*.iml
+**/*.ipr
+**/*.iws
+**/.DS_Store
+**/Thumbs.db
+
+# 其他 Minecraft 版本独立工作树目录（当前分支为 1.21.1-neoforge）
+1201-*/
+1192-*/
+2612-*/
+262-*/
+263-*/

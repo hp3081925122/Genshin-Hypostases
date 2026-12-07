@@ -1,0 +1,80 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.dendro_pith.withered": {
+			"loop": true,
+			"animation_length": 2,
+			"bones": {
+				"pith_petals": {
+					"scale": {
+						"0.0": {
+							"vector": [0.78, 0.85, 0.78]
+						},
+						"2.0": {
+							"vector": [0.78, 0.85, 0.78]
+						}
+					}
+				},
+				"pith_bud": {
+					"scale": {
+						"0.0": {
+							"vector": [0.75, 0.75, 0.75]
+						},
+						"2.0": {
+							"vector": [0.75, 0.75, 0.75]
+						}
+					}
+				}
+			}
+		},
+		"animation.dendro_pith.active": {
+			"loop": true,
+			"animation_length": 2,
+			"bones": {
+				"pith_petals": {
+					"rotation": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"2.0": {
+							"vector": [0, -180, 0]
+						}
+					},
+					"scale": {
+						"0.0": {
+							"vector": [1.12, 1.05, 1.12]
+						},
+						"2.0": {
+							"vector": [1.12, 1.05, 1.12]
+						}
+					}
+				},
+				"pith_bud": {
+					"rotation": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"1.0": {
+							"vector": [0, 180, 0]
+						},
+						"2.0": {
+							"vector": [0, 360, 0]
+						}
+					},
+					"position": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"1.0": {
+							"vector": [0, 2, 0]
+						},
+						"2.0": {
+							"vector": [0, 0, 0]
+						}
+					}
+				}
+			}
+		}
+	},
+	"geckolib_format_version": 2
+}

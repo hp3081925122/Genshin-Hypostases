@@ -1,0 +1,84 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.elemental_orb",
+				"texture_width": 64,
+				"texture_height": 64,
+				"visible_bounds_width": 2,
+				"visible_bounds_height": 2.5,
+				"visible_bounds_offset": [0, 0.75, 0]
+			},
+			"bones": [
+				{
+					"name": "orb_root",
+					"pivot": [0, 10, 0]
+				},
+				{
+					"name": "orb_core",
+					"parent": "orb_root",
+					"pivot": [0, 10, 0],
+					"cubes": [
+						{
+							"origin": [-3, 7, -3],
+							"size": [6, 6, 6],
+							"pivot": [0, 10, 0],
+							"rotation": [-45, 0, 45],
+							"uv": {
+								"north": {"uv": [14, 2], "uv_size": [6, 6]},
+								"east": {"uv": [14, 2], "uv_size": [6, 6]},
+								"south": {"uv": [14, 2], "uv_size": [6, 6]},
+								"west": {"uv": [14, 2], "uv_size": [6, 6]},
+								"up": {"uv": [20, 8], "uv_size": [-6, -6]},
+								"down": {"uv": [20, 8], "uv_size": [-6, -6]}
+							}
+						}
+					]
+				},
+				{
+					"name": "orb_ring_a",
+					"parent": "orb_root",
+					"pivot": [0, 10, 0],
+					"cubes": [
+						{
+							"origin": [-4.5, 5.5, -1.2],
+							"size": [9, 9, 2.4],
+							"pivot": [0, 10, 0],
+							"rotation": [0, 0, 45],
+							"uv": {
+								"north": {"uv": [24, 2], "uv_size": [7, 7]},
+								"east": {"uv": [24, 2], "uv_size": [7, 7]},
+								"south": {"uv": [24, 2], "uv_size": [7, 7]},
+								"west": {"uv": [24, 2], "uv_size": [7, 7]},
+								"up": {"uv": [31, 9], "uv_size": [-7, -7]},
+								"down": {"uv": [31, 9], "uv_size": [-7, -7]}
+							}
+						}
+					]
+				},
+				{
+					"name": "orb_ring_b",
+					"parent": "orb_root",
+					"pivot": [0, 10, 0],
+					"cubes": [
+						{
+							"origin": [-1.2, 5.5, -4.5],
+							"size": [2.4, 9, 9],
+							"pivot": [0, 10, 0],
+							"rotation": [-45, 0, 0],
+							"uv": {
+								"north": {"uv": [24, 2], "uv_size": [7, 7]},
+								"east": {"uv": [24, 2], "uv_size": [7, 7]},
+								"south": {"uv": [24, 2], "uv_size": [7, 7]},
+								"west": {"uv": [24, 2], "uv_size": [7, 7]},
+								"up": {"uv": [31, 9], "uv_size": [-7, -7]},
+								"down": {"uv": [31, 9], "uv_size": [-7, -7]}
+							}
+						}
+					]
+				}
+			]
+		}
+	]
+}

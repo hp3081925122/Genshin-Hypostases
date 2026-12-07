@@ -1,0 +1,249 @@
+package org.hp.genshinhypostases.entity.sub;
+
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.hp.genshinhypostases.HypostasisElement;
+import org.hp.genshinhypostases.ModRegistry;
+import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.AnemoHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.PyroHypostasisEntity;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
+// 双环元素晶核构造体（共用 elemental_orb.geo.json + 三套独立贴图）：
+// 0 = 无相之风「风晶球」（借上升风场触碰收集）；
+// 1 = 无相之火「炽焰火种」（用水瓶/水桶/雪球/冰熄灭）；
+// 2 = 无相之岩「共振护盾晶石」（击碎即在原地展开 7 秒金色岩护盾穹顶罩躲避全屏共振爆破）。
+public final class ElementalConstructEntity extends PathfinderMob implements GeoEntity {
+    public static final int TYPE_ANEMO_WIND_ORB = 0;
+    public static final int TYPE_PYRO_TINDER = 1;
+    public static final int TYPE_GEO_SHIELD_CRYSTAL = 2;
+
+    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("animation.elemental_orb.idle");
+
+    private static final EntityDataAccessor<Integer> CONSTRUCT_TYPE =
+            SynchedEntityData.defineId(ElementalConstructEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> OWNER_ID =
+            SynchedEntityData.defineId(ElementalConstructEntity.class, EntityDataSerializers.INT);
+
+    private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
+    private int maxLife = 300;
+    private float durability = 10.0F;
+
+    public ElementalConstructEntity(EntityType<? extends ElementalConstructEntity> type, Level level) {
+        super(type, level);
+        this.setNoGravity(true);
+        this.xpReward = 0;
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return PathfinderMob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, 20.0D)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D);
+    }
+
+    public static ElementalConstructEntity spawnAnemoWindOrb(Level level, AbstractHypostasisEntity owner, Vec3 pos, int lifeTicks) {
+        ElementalConstructEntity e = new ElementalConstructEntity(ModRegistry.ELEMENTAL_CONSTRUCT.get(), level);
+        e.moveTo(pos.x, pos.y, pos.z, 0.0F, 0.0F);
+        e.entityData.set(CONSTRUCT_TYPE, TYPE_ANEMO_WIND_ORB);
+        e.entityData.set(OWNER_ID, owner.getId());
+        e.maxLife = lifeTicks;
+        level.addFreshEntity(e);
+        return e;
+    }
+
+    public static ElementalConstructEntity spawnPyroTinder(Level level, PyroHypostasisEntity owner, Vec3 pos, int lifeTicks) {
+        ElementalConstructEntity e = new ElementalConstructEntity(ModRegistry.ELEMENTAL_CONSTRUCT.get(), level);
+        e.moveTo(pos.x, pos.y, pos.z, 0.0F, 0.0F);
+        e.entityData.set(CONSTRUCT_TYPE, TYPE_PYRO_TINDER);
+        e.entityData.set(OWNER_ID, owner.getId());
+        e.maxLife = lifeTicks;
+        e.durability = 10.0F;
+        e.setCustomName(Component.translatable("entity.genshin_hypostases.pyro_tinder").withStyle(HypostasisElement.PYRO.chatColor));
+        e.setCustomNameVisible(true);
+        level.addFreshEntity(e);
+        return e;
+    }
+
+    public static ElementalConstructEntity spawnGeoShieldCrystal(Level level, AbstractHypostasisEntity owner, Vec3 pos, int lifeTicks) {
+        ElementalConstructEntity e = new ElementalConstructEntity(ModRegistry.ELEMENTAL_CONSTRUCT.get(), level);
+        e.moveTo(pos.x, pos.y, pos.z, 0.0F, 0.0F);
+        e.entityData.set(CONSTRUCT_TYPE, TYPE_GEO_SHIELD_CRYSTAL);
+        e.entityData.set(OWNER_ID, owner.getId());
+        e.maxLife = lifeTicks;
+        e.durability = 4.0F;
+        e.setCustomName(Component.translatable("entity.genshin_hypostases.geo_shield_crystal").withStyle(HypostasisElement.GEO.chatColor));
+        e.setCustomNameVisible(true);
+        level.addFreshEntity(e);
+        return e;
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(CONSTRUCT_TYPE, TYPE_ANEMO_WIND_ORB);
+        builder.define(OWNER_ID, -1);
+    }
+
+    public int getConstructType() {
+        return this.entityData.get(CONSTRUCT_TYPE);
+    }
+
+    public int getOwnerId() {
+        return this.entityData.get(OWNER_ID);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.setDeltaMovement(Vec3.ZERO);
+        if (this.level().isClientSide) {
+            return;
+        }
+        Entity owner = this.level().getEntity(getOwnerId());
+        if (this.tickCount > this.maxLife || owner == null || !owner.isAlive()) {
+            this.discard();
+            return;
+        }
+
+        // 风晶球：玩家腾空靠近触碰即刻收集！
+        if (getConstructType() == TYPE_ANEMO_WIND_ORB) {
+            List<Player> touching = this.level().getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(0.95D),
+                    p -> p.isAlive() && !p.isSpectator());
+            if (!touching.isEmpty()) {
+                this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2F, 1.5F);
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position(), 0.9F);
+                if (owner instanceof AnemoHypostasisEntity anemo) {
+                    anemo.onWindOrbCollectedByPlayer(this.getUUID());
+                }
+                this.discard();
+            }
+        }
+    }
+
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (getConstructType() == TYPE_PYRO_TINDER) {
+            ItemStack s = player.getItemInHand(hand);
+            if (s.is(Items.WATER_BUCKET) || s.is(Items.POTION) || s.is(Items.WET_SPONGE)
+                    || s.is(Items.SNOWBALL) || s.is(Items.ICE) || s.is(Items.PACKED_ICE) || s.is(Items.BLUE_ICE)
+                    || s.is(ModRegistry.DEW_OF_REPUDIATION.get())) {
+                if (!this.level().isClientSide) {
+                    extinguishTinder();
+                }
+                return InteractionResult.sidedSuccess(this.level().isClientSide);
+            }
+        }
+        return super.mobInteract(player, hand);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (this.level().isClientSide) {
+            return true;
+        }
+        int cType = getConstructType();
+        if (cType == TYPE_ANEMO_WIND_ORB) {
+            // 远程弓箭或共鸣弹射击风晶球也可将其击散收集
+            Entity owner = this.level().getEntity(getOwnerId());
+            if (owner instanceof AnemoHypostasisEntity anemo) {
+                anemo.onWindOrbCollectedByPlayer(this.getUUID());
+            }
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position(), 0.9F);
+            this.discard();
+            return true;
+        }
+
+        if (cType == TYPE_GEO_SHIELD_CRYSTAL) {
+            // 击碎共振护盾晶石，立即在地面展开持续 7 秒的金色岩元素护盾穹顶罩！
+            this.playSound(SoundEvents.BEACON_ACTIVATE, 1.2F, 1.35F);
+            HypostasisFxEntity.spawnGeoShieldDome(this.level(), this.position().subtract(0.0D, 0.4D, 0.0D), 140);
+            this.discard();
+            return true;
+        }
+
+        if (cType == TYPE_PYRO_TINDER) {
+            HypostasisElement el = AbstractHypostasisEntity.detectIncomingElement(this.level(), source);
+            if (el == HypostasisElement.PYRO) {
+                return false;
+            }
+            if (el == HypostasisElement.HYDRO || el == HypostasisElement.CRYO || el == HypostasisElement.ELECTRO) {
+                extinguishTinder();
+            } else {
+                this.durability -= 3.5F;
+                if (source.getEntity() instanceof ServerPlayer sp) {
+                    sp.displayClientMessage(Component.translatable("message.genshin_hypostases.pyro_tinder_hint")
+                            .withStyle(HypostasisElement.HYDRO.chatColor), true);
+                }
+                if (this.durability <= 0.0F) {
+                    extinguishTinder();
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void extinguishTinder() {
+        if (!this.isAlive()) {
+            return;
+        }
+        this.playSound(SoundEvents.FIRE_EXTINGUISH, 1.2F, 1.1F);
+        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position(), 1.1F);
+        Entity owner = this.level().getEntity(getOwnerId());
+        if (owner instanceof PyroHypostasisEntity pyro) {
+            pyro.onTinderExtinguished(this.getUUID());
+        }
+        this.discard();
+    }
+
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag compound) {
+        super.addAdditionalSaveData(compound);
+        compound.putInt("ConstructType", getConstructType());
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag compound) {
+        super.readAdditionalSaveData(compound);
+        this.entityData.set(CONSTRUCT_TYPE, compound.getInt("ConstructType"));
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "main", 0, s -> s.setAndContinue(ANIM_IDLE)));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.animCache;
+    }
+}

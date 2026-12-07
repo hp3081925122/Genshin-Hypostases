@@ -1,0 +1,67 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.electro_pillar.emerge": {
+			"animation_length": 0.6,
+			"bones": {
+				"pillar_root": {
+					"position": {
+						"0.0": {
+							"vector": [0, 38, 0]
+						},
+						"0.35": {
+							"vector": [0, -1.5, 0]
+						},
+						"0.48": {
+							"vector": [0, 0.6, 0]
+						},
+						"0.6": {
+							"vector": [0, 0, 0]
+						}
+					}
+				},
+				"pillar_beacon": {
+					"rotation": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"0.6": {
+							"vector": [0, -180, 0]
+						}
+					}
+				}
+			}
+		},
+		"animation.electro_pillar.idle": {
+			"loop": true,
+			"animation_length": 2,
+			"bones": {
+				"pillar_beacon": {
+					"rotation": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"1.0": {
+							"vector": [0, -180, 0]
+						},
+						"2.0": {
+							"vector": [0, -360, 0]
+						}
+					},
+					"position": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"1.0": {
+							"vector": [0, 1.2, 0]
+						},
+						"2.0": {
+							"vector": [0, 0, 0]
+						}
+					}
+				}
+			}
+		}
+	},
+	"geckolib_format_version": 2
+}

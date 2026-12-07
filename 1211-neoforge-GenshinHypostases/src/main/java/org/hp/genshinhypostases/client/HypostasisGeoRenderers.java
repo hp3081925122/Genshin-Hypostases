@@ -1,0 +1,160 @@
+package org.hp.genshinhypostases.client;
+
+import java.util.function.Function;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import org.hp.genshinhypostases.GenshinHypostases;
+import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
+import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
+import org.hp.genshinhypostases.entity.sub.CryoFrostFruitEntity;
+import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
+import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
+import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
+import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
+import org.jetbrains.annotations.Nullable;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.model.GeoModel;
+import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
+
+// 七大无相与全部机制子实体的 GeckoLib 模型与自发光半透明渲染器集合：
+// 支持半透明外壳/水体渲染、_glowmask 自发光层，以及双环元素晶球/双生水滴/三态愈疗草芯的运行时动态贴图切换。
+public final class HypostasisGeoRenderers {
+
+    private static ResourceLocation rl(String path) {
+        return ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, path);
+    }
+
+    // 通用动态模型：支持固定模型/动画路径与按实体状态动态解析贴图
+    private static final class DynamicGeoModel<T extends Entity & GeoEntity> extends GeoModel<T> {
+        private final ResourceLocation geoLoc;
+        private final ResourceLocation animLoc;
+        private final Function<T, ResourceLocation> texResolver;
+
+        DynamicGeoModel(String geoName, String animName, Function<T, ResourceLocation> texResolver) {
+            this.geoLoc = rl("geo/" + geoName + ".geo.json");
+            this.animLoc = rl("animations/" + animName + ".animation.json");
+            this.texResolver = texResolver;
+        }
+
+        @Override
+        public ResourceLocation getModelResource(T animatable) {
+            return this.geoLoc;
+        }
+
+        @Override
+        public ResourceLocation getTextureResource(T animatable) {
+            return this.texResolver.apply(animatable);
+        }
+
+        @Override
+        public ResourceLocation getAnimationResource(T animatable) {
+            return this.animLoc;
+        }
+    }
+
+    // 七大无相 Boss 通用渲染器（禁用死亡侧翻 90 度、扩大全屏技能视锥剔除包围盒、启用半透明与自发光贴图层）
+    public static final class BossRenderer<T extends AbstractHypostasisEntity> extends GeoEntityRenderer<T> {
+        public BossRenderer(EntityRendererProvider.Context ctx, String modelId) {
+            super(ctx, new DynamicGeoModel<>(modelId, modelId,
+                    e -> rl("textures/entity/" + modelId + ".png")));
+            this.shadowRadius = 0.95F;
+            this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
+        }
+
+        @Override
+        public RenderType getRenderType(T animatable, ResourceLocation texture,
+                                        @Nullable MultiBufferSource bufferSource, float partialTick) {
+            return RenderType.entityTranslucent(texture);
+        }
+
+        @Override
+        protected float getDeathMaxRotation(T animatable) {
+            return 0.0F;
+        }
+
+        @Override
+        public boolean shouldRender(T livingEntity, Frustum camera, double camX, double camY, double camZ) {
+            if (super.shouldRender(livingEntity, camera, camX, camY, camZ)) {
+                return true;
+            }
+            return camera.isVisible(livingEntity.getBoundingBox().inflate(18.0D));
+        }
+    }
+
+    // 通用子实体渲染器
+    public static class SubEntityRenderer<T extends Entity & GeoEntity> extends GeoEntityRenderer<T> {
+        public SubEntityRenderer(EntityRendererProvider.Context ctx, String geoName, String animName,
+                                 Function<T, ResourceLocation> texResolver, float shadow) {
+            super(ctx, new DynamicGeoModel<>(geoName, animName, texResolver));
+            this.shadowRadius = shadow;
+            this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
+        }
+
+        @Override
+        public RenderType getRenderType(T animatable, ResourceLocation texture,
+                                        @Nullable MultiBufferSource bufferSource, float partialTick) {
+            return RenderType.entityTranslucent(texture);
+        }
+    }
+
+    public static SubEntityRenderer<RevivalPrismEntity> createRevivalPrism(EntityRendererProvider.Context ctx) {
+        ResourceLocation tex = rl("textures/entity/revival_prism.png");
+        return new SubEntityRenderer<>(ctx, "revival_prism", "revival_prism", e -> tex, 0.45F);
+    }
+
+    public static SubEntityRenderer<ElectroPrisonPillarEntity> createElectroPillar(EntityRendererProvider.Context ctx) {
+        ResourceLocation tex = rl("textures/entity/electro_pillar.png");
+        return new SubEntityRenderer<>(ctx, "electro_pillar", "electro_pillar", e -> tex, 0.35F);
+    }
+
+    public static SubEntityRenderer<BasaltPillarEntity> createBasaltPillar(EntityRendererProvider.Context ctx) {
+        ResourceLocation tex = rl("textures/entity/geo_basalt_pillar.png");
+        return new SubEntityRenderer<>(ctx, "geo_basalt_pillar", "geo_basalt_pillar", e -> tex, 0.75F);
+    }
+
+    public static SubEntityRenderer<CryoFrostFruitEntity> createCryoFrostFruit(EntityRendererProvider.Context ctx) {
+        ResourceLocation tex = rl("textures/entity/cryo_frost_fruit.png");
+        return new SubEntityRenderer<>(ctx, "cryo_frost_fruit", "cryo_frost_fruit", e -> tex, 0.40F);
+    }
+
+    // 双环元素晶核构造体：根据类型动态切换「风晶球 / 炽焰火种 / 共振护盾晶石」三套贴图及各自对应 _glowmask
+    public static SubEntityRenderer<ElementalConstructEntity> createElementalConstruct(EntityRendererProvider.Context ctx) {
+        ResourceLocation anemoTex = rl("textures/entity/anemo_wind_orb.png");
+        ResourceLocation pyroTex = rl("textures/entity/pyro_tinder.png");
+        ResourceLocation geoTex = rl("textures/entity/geo_resonance_crystal.png");
+        return new SubEntityRenderer<>(ctx, "elemental_orb", "elemental_orb", e -> switch (e.getConstructType()) {
+            case ElementalConstructEntity.TYPE_PYRO_TINDER -> pyroTex;
+            case ElementalConstructEntity.TYPE_GEO_SHIELD_CRYSTAL -> geoTex;
+            default -> anemoTex;
+        }, 0.35F);
+    }
+
+    // 无相之水双生水滴：根据职能动态切换浅天蓝「治愈水滴」与深海蓝「爆裂/复苏水滴」贴图
+    public static SubEntityRenderer<HydroDropletEntity> createHydroDroplet(EntityRendererProvider.Context ctx) {
+        ResourceLocation healTex = rl("textures/entity/hydro_droplet_heal.png");
+        ResourceLocation blastTex = rl("textures/entity/hydro_droplet_blast.png");
+        return new SubEntityRenderer<>(ctx, "hydro_droplet", "hydro_droplet",
+                e -> e.isLightBlueTexture() ? healTex : blastTex, 0.42F);
+    }
+
+    // 无相之草愈疗草芯：根据净化状态动态切换「枯萎焦褐 / 常态翠绿 / 雷激化盛放」三套贴图
+    public static SubEntityRenderer<DendroPithEntity> createDendroPith(EntityRendererProvider.Context ctx) {
+        ResourceLocation witheredTex = rl("textures/entity/dendro_pith_withered.png");
+        ResourceLocation normalTex = rl("textures/entity/dendro_pith_normal.png");
+        ResourceLocation activatedTex = rl("textures/entity/dendro_pith_activated.png");
+        return new SubEntityRenderer<>(ctx, "dendro_pith", "dendro_pith", e -> switch (e.getPithState()) {
+            case DendroPithEntity.STATE_NORMAL -> normalTex;
+            case DendroPithEntity.STATE_ACTIVATED -> activatedTex;
+            default -> witheredTex;
+        }, 0.48F);
+    }
+
+    private HypostasisGeoRenderers() {
+    }
+}

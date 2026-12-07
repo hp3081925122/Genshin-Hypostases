@@ -1,0 +1,77 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.cryo_frost_fruit",
+				"texture_width": 64,
+				"texture_height": 64,
+				"visible_bounds_width": 2,
+				"visible_bounds_height": 2.5,
+				"visible_bounds_offset": [0, 0.75, 0]
+			},
+			"bones": [
+				{
+					"name": "fruit_root",
+					"pivot": [0, 8, 0],
+					"cubes": [
+						{
+							"origin": [-4.5, 3.5, -4.5],
+							"size": [9, 9, 9],
+							"uv": {
+								"north": {"uv": [2, 2], "uv_size": [8, 8]},
+								"east": {"uv": [2, 2], "uv_size": [8, 8]},
+								"south": {"uv": [2, 2], "uv_size": [8, 8]},
+								"west": {"uv": [2, 2], "uv_size": [8, 8]},
+								"up": {"uv": [10, 10], "uv_size": [-8, -8]},
+								"down": {"uv": [10, 10], "uv_size": [-8, -8]}
+							}
+						},
+						{
+							"origin": [-1.8, 0.5, -1.8],
+							"size": [3.6, 15, 3.6],
+							"pivot": [0, 8, 0],
+							"rotation": [0, -45, 0],
+							"uv": {
+								"north": {"uv": [14, 2], "uv_size": [6, 6]},
+								"east": {"uv": [14, 2], "uv_size": [6, 6]},
+								"south": {"uv": [14, 2], "uv_size": [6, 6]},
+								"west": {"uv": [14, 2], "uv_size": [6, 6]},
+								"up": {"uv": [20, 8], "uv_size": [-6, -6]},
+								"down": {"uv": [20, 8], "uv_size": [-6, -6]}
+							}
+						},
+						{
+							"origin": [-7.5, 6.2, -1.8],
+							"size": [15, 3.6, 3.6],
+							"pivot": [0, 8, 0],
+							"rotation": [-45, 0, 0],
+							"uv": {
+								"north": {"uv": [14, 2], "uv_size": [6, 6]},
+								"east": {"uv": [14, 2], "uv_size": [6, 6]},
+								"south": {"uv": [14, 2], "uv_size": [6, 6]},
+								"west": {"uv": [14, 2], "uv_size": [6, 6]},
+								"up": {"uv": [20, 8], "uv_size": [-6, -6]},
+								"down": {"uv": [20, 8], "uv_size": [-6, -6]}
+							}
+						},
+						{
+							"origin": [-1.8, 6.2, -7.5],
+							"size": [3.6, 3.6, 15],
+							"pivot": [0, 8, 0],
+							"rotation": [0, 0, 45],
+							"uv": {
+								"north": {"uv": [14, 2], "uv_size": [6, 6]},
+								"east": {"uv": [14, 2], "uv_size": [6, 6]},
+								"south": {"uv": [14, 2], "uv_size": [6, 6]},
+								"west": {"uv": [14, 2], "uv_size": [6, 6]},
+								"up": {"uv": [20, 8], "uv_size": [-6, -6]},
+								"down": {"uv": [20, 8], "uv_size": [-6, -6]}
+							}
+						}
+					]
+				}
+			]
+		}
+	]
+}

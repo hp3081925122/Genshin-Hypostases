@@ -1,0 +1,59 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.geo_basalt_pillar.emerge": {
+			"animation_length": 0.7,
+			"bones": {
+				"basalt_root": {
+					"position": {
+						"0.0": {
+							"vector": [0, -44, 0]
+						},
+						"0.5": {
+							"vector": [0, 1.5, 0]
+						},
+						"0.7": {
+							"vector": [0, 0, 0]
+						}
+					}
+				}
+			}
+		},
+		"animation.geo_basalt_pillar.idle": {
+			"loop": true,
+			"animation_length": 2,
+			"bones": {
+				"basalt_root": {
+					"position": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"2.0": {
+							"vector": [0, 0, 0]
+						}
+					}
+				}
+			}
+		},
+		"animation.geo_basalt_pillar.resonance": {
+			"loop": true,
+			"animation_length": 0.4,
+			"bones": {
+				"basalt_root": {
+					"position": {
+						"0.0": {
+							"vector": [0.5, 0, 0.4]
+						},
+						"0.2": {
+							"vector": [-0.5, 0, -0.4]
+						},
+						"0.4": {
+							"vector": [0.5, 0, 0.4]
+						}
+					}
+				}
+			}
+		}
+	},
+	"geckolib_format_version": 2
+}
