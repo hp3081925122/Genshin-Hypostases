@@ -41,10 +41,10 @@ import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
 import org.hp.hpslib.camera.HpsCameraShake;
 import org.joml.Matrix4f;
 
-// 七大无相世界 3D 华丽元素特效渲染器（Iris / Oculus 光影 100% 兼容 5-Pass 架构）：
+// 七大无相世界 3D 像素风元素特效渲染器（Iris / Oculus 光影 100% 兼容多 Pass 架构）：
 // 在 AFTER_PARTICLES 阶段统一采用原版 getParticleShader + PARTICLES_TARGET + COLOR_WRITE，
-// 结合 4 张程序化高清柔光无黑边纹理（八角星轨元素法阵、刀锋羽化冲击波环、无缝等离子流光带、六角蜂巢晶格）
-// 与 3D 新月剑气刀光弧、分叉锯齿闪电链、立体双螺旋流光风带，实现高辨识度、高层次感的提瓦特首领战斗视觉。
+// 结合 6 张原生低分辨率 Minecraft 像素风零黑边纹理（全部关闭双线性模糊，强制最近邻锐利像素采样），
+// 配合 3D 剑气弧、分叉锯齿闪电链、立体双螺旋流光风带与专属几何技能体，呈现契合方块世界的首领战斗视觉。
 public final class HypostasisWorldVfxRenderer {
     private static final ResourceLocation WHITE_TEX =
             ResourceLocation.withDefaultNamespace("textures/misc/white.png");
@@ -61,12 +61,13 @@ public final class HypostasisWorldVfxRenderer {
     private static final ResourceLocation TEX_BUBBLE_SHELL =
             ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_bubble_shell.png");
 
-    private static final RenderType RT_MAGIC_CIRCLE = createParticleVfxType("gh_vfx_circle", TEX_MAGIC_CIRCLE, true);
-    private static final RenderType RT_TELEGRAPH_RING = createParticleVfxType("gh_vfx_telegraph", TEX_TELEGRAPH_RING, true);
-    private static final RenderType RT_SHOCKWAVE = createParticleVfxType("gh_vfx_shockwave", TEX_SHOCKWAVE, true);
-    private static final RenderType RT_ENERGY_STREAM = createParticleVfxType("gh_vfx_stream", TEX_ENERGY_STREAM, true);
-    private static final RenderType RT_HEX_SHIELD = createParticleVfxType("gh_vfx_hex", TEX_HEX_SHIELD, true);
-    private static final RenderType RT_BUBBLE_SHELL = createParticleVfxType("gh_vfx_bubble", TEX_BUBBLE_SHELL, true);
+    // 全部关闭双线性模糊（blur=false），强制最近邻采样，保持 Minecraft 原生硬朗像素颗粒质感
+    private static final RenderType RT_MAGIC_CIRCLE = createParticleVfxType("gh_vfx_circle", TEX_MAGIC_CIRCLE, false);
+    private static final RenderType RT_TELEGRAPH_RING = createParticleVfxType("gh_vfx_telegraph", TEX_TELEGRAPH_RING, false);
+    private static final RenderType RT_SHOCKWAVE = createParticleVfxType("gh_vfx_shockwave", TEX_SHOCKWAVE, false);
+    private static final RenderType RT_ENERGY_STREAM = createParticleVfxType("gh_vfx_stream", TEX_ENERGY_STREAM, false);
+    private static final RenderType RT_HEX_SHIELD = createParticleVfxType("gh_vfx_hex", TEX_HEX_SHIELD, false);
+    private static final RenderType RT_BUBBLE_SHELL = createParticleVfxType("gh_vfx_bubble", TEX_BUBBLE_SHELL, false);
     private static final RenderType RT_WHITE_CORE = createParticleVfxType("gh_vfx_core", WHITE_TEX, false);
 
     private static RenderType createParticleVfxType(String name, ResourceLocation tex, boolean blur) {
