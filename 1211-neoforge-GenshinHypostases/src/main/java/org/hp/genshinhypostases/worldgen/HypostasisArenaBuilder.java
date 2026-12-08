@@ -405,8 +405,8 @@ public final class HypostasisArenaBuilder {
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         for (int i = 0; i < 8; i++) {
             double ang = (Math.PI * 2.0D * i) / 8.0D;
-            int px = cx + Mth.floor(Math.cos(ang) * 15.8D);
-            int pz = cz + Mth.floor(Math.sin(ang) * 15.8D);
+            int px = cx + (int) Math.round(Math.cos(ang) * 15.8D);
+            int pz = cz + (int) Math.round(Math.sin(ang) * 15.8D);
             int h = (i % 2 == 0) ? 6 : 4;
             setIfInSlice(level, sliceBox, mp.set(px, cy + 1, pz), Blocks.MOSSY_STONE_BRICKS.defaultBlockState());
             for (int y = 2; y <= h; y++) {
@@ -451,24 +451,24 @@ public final class HypostasisArenaBuilder {
     // 4. 无相之冰 · 龙脊雪山：4 座常燃防雪「遗迹之烛」取暖火盆柱（靠近可消退严寒！）+ 4 段芬德尼尔覆雪断墙
     private static void placeCryoDragonspineBraziers(WorldGenLevel level, BoundingBox sliceBox, int cx, int cy, int cz) {
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-        // 4 座对角线「遗迹之烛」取暖机关柱
-        for (int i = 0; i < 4; i++) {
-            double ang = (Math.PI * 0.5D * i) + Math.PI * 0.25D;
-            int bx = cx + Mth.floor(Math.cos(ang) * 15.2D);
-            int bz = cz + Mth.floor(Math.sin(ang) * 15.2D);
+        // 4 座对角线「遗迹之烛」取暖机关柱（使用精确整数对称偏移，避免浮点向下取整导致左右偏差 1 格）
+        int[][] diagDirs = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
+        for (int[] d : diagDirs) {
+            int bx = cx + d[0] * 11;
+            int bz = cz + d[1] * 11;
             setIfInSlice(level, sliceBox, mp.set(bx, cy + 1, bz), Blocks.CHISELED_DEEPSLATE.defaultBlockState());
             setIfInSlice(level, sliceBox, mp.set(bx, cy + 2, bz),
                     Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, true).setValue(CampfireBlock.SIGNAL_FIRE, false));
             // 顶部镂空石檐遮挡风雪保证篝火永不熄灭
             setIfInSlice(level, sliceBox, mp.set(bx, cy + 4, bz), Blocks.DEEPSLATE_TILE_SLAB.defaultBlockState());
         }
-        // 4 段正方向芬德尼尔古国覆雪深板岩残垣
-        for (int i = 0; i < 4; i++) {
-            double ang = Math.PI * 0.5D * i;
-            int wx = cx + Mth.floor(Math.cos(ang) * 18.2D);
-            int wz = cz + Mth.floor(Math.sin(ang) * 18.2D);
-            int tx = -Mth.floor(Math.sin(ang));
-            int tz = Mth.floor(Math.cos(ang));
+        // 4 段正方向芬德尼尔古国覆雪深板岩残垣（使用精确整数方向向量，彻底避免 cos(3π/2)=-1.8e-16 经 floor 变为 -1 导致墙体歪斜 45°）
+        int[][] cardinalDirs = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+        for (int[] d : cardinalDirs) {
+            int wx = cx + d[0] * 18;
+            int wz = cz + d[1] * 18;
+            int tx = -d[1];
+            int tz = d[0];
             for (int s = -3; s <= 3; s++) {
                 int h = 5 - Math.abs(s);
                 for (int y = 1; y <= h; y++) {
@@ -482,18 +482,18 @@ public final class HypostasisArenaBuilder {
     // 5. 无相之火 · 神无冢孤岛：4 座黑石烈焰火炬碑 + 外圈焦黑火山熔岩礁石
     private static void placePyroVolcanicMonuments(WorldGenLevel level, BoundingBox sliceBox, int cx, int cy, int cz) {
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-        for (int i = 0; i < 4; i++) {
-            double ang = (Math.PI * 0.5D * i) + Math.PI * 0.25D;
-            int px = cx + Mth.floor(Math.cos(ang) * 15.0D);
-            int pz = cz + Mth.floor(Math.sin(ang) * 15.0D);
+        int[][] diagDirs = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
+        for (int[] d : diagDirs) {
+            int px = cx + d[0] * 11;
+            int pz = cz + d[1] * 11;
             setIfInSlice(level, sliceBox, mp.set(px, cy + 1, pz), Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState());
             setIfInSlice(level, sliceBox, mp.set(px, cy + 2, pz), Blocks.CHISELED_POLISHED_BLACKSTONE.defaultBlockState());
             setIfInSlice(level, sliceBox, mp.set(px, cy + 3, pz), Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, true));
         }
         for (int i = 0; i < 6; i++) {
             double ang = (Math.PI * 2.0D * i) / 6.0D;
-            int rx = cx + Mth.floor(Math.cos(ang) * 15.6D);
-            int rz = cz + Mth.floor(Math.sin(ang) * 15.6D);
+            int rx = cx + (int) Math.round(Math.cos(ang) * 15.6D);
+            int rz = cz + (int) Math.round(Math.sin(ang) * 15.6D);
             setIfInSlice(level, sliceBox, mp.set(rx, cy + 1, rz), Blocks.BLACKSTONE.defaultBlockState());
             setIfInSlice(level, sliceBox, mp.set(rx, cy + 2, rz), Blocks.SMOOTH_BASALT.defaultBlockState());
         }
@@ -509,8 +509,8 @@ public final class HypostasisArenaBuilder {
         };
         for (int i = 0; i < 6; i++) {
             double ang = (Math.PI * 2.0D * i) / 6.0D;
-            int px = cx + Mth.floor(Math.cos(ang) * 20.5D);
-            int pz = cz + Mth.floor(Math.sin(ang) * 20.5D);
+            int px = cx + (int) Math.round(Math.cos(ang) * 20.5D);
+            int pz = cz + (int) Math.round(Math.sin(ang) * 20.5D);
             int h = 3 + (i % 2) * 2;
             for (int y = 1; y <= h; y++) {
                 setIfInSlice(level, sliceBox, mp.set(px, cy + y, pz), Blocks.MOSSY_STONE_BRICKS.defaultBlockState());
