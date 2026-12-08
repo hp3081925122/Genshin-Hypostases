@@ -2,6 +2,7 @@ package org.hp.genshinhypostases.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -18,6 +19,7 @@ import org.hp.genshinhypostases.entity.boss.PyroHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
 import org.hp.genshinhypostases.entity.sub.CryoFrostFruitEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.DendroVineSpikeEntity;
 import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
 import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
@@ -206,6 +208,37 @@ public final class HypostasisGeoRenderers {
             case DendroPithEntity.STATE_ACTIVATED -> activatedTex;
             default -> witheredTex;
         }, 0.48F);
+    }
+
+    // 无相之草「荆棘地刺」独立模型渲染器：应用随机朝向与体量缩放，并扩大视锥剔除包围盒以完整显示二段爆刺冠
+    public static final class DendroVineSpikeRenderer extends SubEntityRenderer<DendroVineSpikeEntity> {
+        public DendroVineSpikeRenderer(EntityRendererProvider.Context ctx) {
+            super(ctx, "dendro_vine_spike", "dendro_vine_spike",
+                    e -> rl("textures/entity/dendro_vine_spike.png"), 0.55F);
+        }
+
+        @Override
+        public void render(DendroVineSpikeEntity entity, float entityYaw, float partialTick,
+                           PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotationDegrees(-entity.getVisualYawDeg()));
+            float s = entity.getVisualScale();
+            poseStack.scale(s, s, s);
+            super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
+            poseStack.popPose();
+        }
+
+        @Override
+        public boolean shouldRender(DendroVineSpikeEntity entity, Frustum camera, double camX, double camY, double camZ) {
+            if (super.shouldRender(entity, camera, camX, camY, camZ)) {
+                return true;
+            }
+            return camera.isVisible(entity.getBoundingBox().inflate(3.0D));
+        }
+    }
+
+    public static DendroVineSpikeRenderer createDendroVineSpike(EntityRendererProvider.Context ctx) {
+        return new DendroVineSpikeRenderer(ctx);
     }
 
     private HypostasisGeoRenderers() {

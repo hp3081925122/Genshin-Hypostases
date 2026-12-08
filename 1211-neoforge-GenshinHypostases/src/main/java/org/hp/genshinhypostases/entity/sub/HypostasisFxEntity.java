@@ -581,23 +581,10 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
-    // 无相之草「荆棘地刺」专属：破土藤蔓（第 10 刻初次破土 20% → 第 34 刻次级生刺 50%；期间可被火元素提前烧毁！）
+    // 兼容入口：直接转发至独立 GeckoLib 模型实体 DendroVineSpikeEntity
     public static void spawnDendroVineSpike(Level level, AbstractHypostasisEntity owner, Vec3 groundPos,
                                             float radius, double secondaryMultiplier) {
-        if (level.isClientSide) {
-            return;
-        }
-        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
-        fx.setPos(groundPos.x, groundPos.y, groundPos.z);
-        fx.entityData.set(KIND, KIND_DENDRO_VINE_SPIKE);
-        fx.entityData.set(ELEMENT_ORD, HypostasisElement.DENDRO.ordinal());
-        fx.entityData.set(OWNER_ID, owner.getId());
-        fx.entityData.set(PARAM, radius);
-        fx.entityData.set(AUX_A, 1.15F);
-        fx.entityData.set(AUX_B, level.random.nextFloat() * Mth.TWO_PI);
-        fx.entityData.set(MAX_LIFE, VINE_SPIKE_TOTAL_TICKS);
-        fx.dmgMultiplier = secondaryMultiplier;
-        level.addFreshEntity(fx);
+        DendroVineSpikeEntity.spawn(level, owner, groundPos, radius, secondaryMultiplier);
     }
 
     // 无相之草净化阶段专属：投掷单个外壳立方体（60% 草伤；砸中愈疗草芯会强制将其打回枯焦态！）

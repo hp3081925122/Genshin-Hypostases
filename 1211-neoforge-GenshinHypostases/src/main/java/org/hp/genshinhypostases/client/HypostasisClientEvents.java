@@ -37,6 +37,7 @@ public final class HypostasisClientEvents {
         event.registerEntityRenderer(ModRegistry.CRYO_FROST_FRUIT.get(), HypostasisGeoRenderers::createCryoFrostFruit);
         event.registerEntityRenderer(ModRegistry.HYDRO_DROPLET.get(), HypostasisGeoRenderers::createHydroDroplet);
         event.registerEntityRenderer(ModRegistry.DENDRO_PITH.get(), HypostasisGeoRenderers::createDendroPith);
+        event.registerEntityRenderer(ModRegistry.DENDRO_VINE_SPIKE.get(), HypostasisGeoRenderers::createDendroVineSpike);
         event.registerEntityRenderer(ModRegistry.HYPOSTASIS_FX.get(), NoopRenderer::new);
     }
 

@@ -25,6 +25,7 @@ import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.ModRegistry;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.DendroVineSpikeEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.jetbrains.annotations.Nullable;
 
@@ -347,7 +348,7 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
                 Vec3 pt = clampToArena(new Vec3(anchor.x + Math.cos(ang) * rad, anchor.y, anchor.z + Math.sin(ang) * rad));
                 double gy = findGroundY(pt.x, anchor.y, pt.z);
                 // 次级生刺 50% ATK（初次破土自动按 0.40 倍即 20% ATK 结算）
-                HypostasisFxEntity.spawnDendroVineSpike(this.level(), this, new Vec3(pt.x, gy, pt.z), 2.15F, wikiMul(0.50D));
+                DendroVineSpikeEntity.spawn(this.level(), this, new Vec3(pt.x, gy, pt.z), 2.15F, wikiMul(0.50D));
             }
         } else if (st == 58) {
             this.entityData.set(CORE_EXPOSED, false);

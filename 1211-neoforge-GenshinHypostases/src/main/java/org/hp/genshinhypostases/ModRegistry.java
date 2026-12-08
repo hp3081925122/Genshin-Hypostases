@@ -36,6 +36,7 @@ import org.hp.genshinhypostases.entity.boss.PyroHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
 import org.hp.genshinhypostases.entity.sub.CryoFrostFruitEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.DendroVineSpikeEntity;
 import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
 import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
@@ -119,6 +120,8 @@ public final class ModRegistry {
             registerMisc("hydro_droplet", HydroDropletEntity::new, 0.85F, 0.90F, true);
     public static final DeferredHolder<EntityType<?>, EntityType<DendroPithEntity>> DENDRO_PITH =
             registerMisc("dendro_pith", DendroPithEntity::new, 1.05F, 1.35F, false);
+    public static final DeferredHolder<EntityType<?>, EntityType<DendroVineSpikeEntity>> DENDRO_VINE_SPIKE =
+            registerMisc("dendro_vine_spike", DendroVineSpikeEntity::new, 1.35F, 2.65F, false);
     public static final DeferredHolder<EntityType<?>, EntityType<HypostasisFxEntity>> HYPOSTASIS_FX =
             registerMisc("hypostasis_fx", HypostasisFxEntity::new, 0.60F, 0.60F, true);
 

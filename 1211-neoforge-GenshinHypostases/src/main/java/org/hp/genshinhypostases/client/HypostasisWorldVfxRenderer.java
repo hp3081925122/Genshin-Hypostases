@@ -34,6 +34,7 @@ import org.hp.genshinhypostases.entity.boss.HydroHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.PyroHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.DendroVineSpikeEntity;
 import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
 import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
@@ -170,6 +171,7 @@ public final class HypostasisWorldVfxRenderer {
         List<RevivalPrismEntity> prisms = new ArrayList<>();
         List<ElementalConstructEntity> constructs = new ArrayList<>();
         List<DendroPithEntity> piths = new ArrayList<>();
+        List<DendroVineSpikeEntity> vineSpikes = new ArrayList<>();
         Map<Integer, List<ElectroPrisonPillarEntity>> electroPillarsByOwner = new HashMap<>();
 
         for (Entity entity : level.entitiesForRendering()) {
@@ -188,11 +190,14 @@ public final class HypostasisWorldVfxRenderer {
                 constructs.add(c);
             } else if (entity instanceof DendroPithEntity pith && pith.isAlive()) {
                 piths.add(pith);
+            } else if (entity instanceof DendroVineSpikeEntity spike && spike.isAlive()) {
+                vineSpikes.add(spike);
             }
         }
 
         if (bosses.isEmpty() && fxList.isEmpty() && prisms.isEmpty()
-                && electroPillarsByOwner.isEmpty() && constructs.isEmpty() && piths.isEmpty()) {
+                && electroPillarsByOwner.isEmpty() && constructs.isEmpty()
+                && piths.isEmpty() && vineSpikes.isEmpty()) {
             return;
         }
 
@@ -233,7 +238,7 @@ public final class HypostasisWorldVfxRenderer {
 
         // Pass 1B: 原神风极简柔光圆环（地面预警、安全内圈、持续领域、风场与护盾底座）
         VertexConsumer vcTelegraph = buffers.getBuffer(RT_TELEGRAPH_RING);
-        renderTelegraphRingsPass(mat, vcTelegraph, bosses, fxList, pt);
+        renderTelegraphRingsPass(mat, vcTelegraph, bosses, fxList, vineSpikes, pt);
         buffers.endBatch(RT_TELEGRAPH_RING);
 
         // Pass 2: 刀锋羽化冲击波气浪环（扩散波、爆炸激波环、可烧穿缺口荆棘环底圈）
@@ -311,6 +316,7 @@ public final class HypostasisWorldVfxRenderer {
     private static void renderTelegraphRingsPass(Matrix4f mat, VertexConsumer vc,
                                                  List<AbstractHypostasisEntity> bosses,
                                                  List<HypostasisFxEntity> fxList,
+                                                 List<DendroVineSpikeEntity> vineSpikes,
                                                  float pt) {
         for (AbstractHypostasisEntity boss : bosses) {
             Vec3 base = lerpPos(boss, pt).add(0.0D, 0.06D, 0.0D);
@@ -436,22 +442,28 @@ public final class HypostasisWorldVfxRenderer {
                     drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.09D, 0.0D), fx.getParam() * (0.20F + rip2 * 0.78F), 0.0F,
                             HypostasisElement.HYDRO.coreRgb, 0.55F * (1.0F - rip2) * fade);
                 }
-                case HypostasisFxEntity.KIND_DENDRO_VINE_SPIKE -> {
-                    float r = fx.getParam();
-                    if (age < HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) {
-                        float warnP = age / HypostasisFxEntity.VINE_SPIKE_WARN_TICKS;
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), r * 1.08F, 0.0F, el.midRgb, 0.76F);
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.07D, 0.0D), r * (1.10F - warnP * 0.74F), 0.0F, el.coreRgb, 0.88F);
-                    } else if (age < HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) {
-                        float p2 = (age - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) / (float) (HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS);
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), r + p2 * 0.90F, 0.0F, el.midRgb, 0.62F + 0.24F * p2);
-                    } else {
-                        float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) / 14.0F, 0.0F, 1.0F);
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), (r + 0.90F) * 1.12F, 0.0F, el.midRgb, 0.72F * fade);
-                    }
-                }
                 default -> {
                 }
+            }
+        }
+
+        // 独立 GeckoLib 模型实体「荆棘地刺」脚底两阶段地面预警圈（与实体骨骼动画严格同步）
+        for (DendroVineSpikeEntity spike : vineSpikes) {
+            Vec3 pos = lerpPos(spike, pt);
+            float age = spike.getAge(pt);
+            float r = spike.getSpikeRadius();
+            HypostasisElement el = HypostasisElement.DENDRO;
+            if (age < DendroVineSpikeEntity.WARN_TICKS) {
+                float warnP = age / DendroVineSpikeEntity.WARN_TICKS;
+                drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), r * 1.08F, 0.0F, el.midRgb, 0.76F);
+                drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.07D, 0.0D), r * (1.10F - warnP * 0.74F), 0.0F, el.coreRgb, 0.88F);
+            } else if (age < DendroVineSpikeEntity.SECOND_TICKS) {
+                float p2 = (age - DendroVineSpikeEntity.WARN_TICKS)
+                        / (float) (DendroVineSpikeEntity.SECOND_TICKS - DendroVineSpikeEntity.WARN_TICKS);
+                drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), r + p2 * 0.90F, 0.0F, el.midRgb, 0.62F + 0.24F * p2);
+            } else {
+                float fade = 1.0F - Mth.clamp((age - DendroVineSpikeEntity.SECOND_TICKS) / 14.0F, 0.0F, 1.0F);
+                drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), (r + 0.90F) * 1.12F, 0.0F, el.midRgb, 0.72F * fade);
             }
         }
     }
@@ -1167,10 +1179,6 @@ public final class HypostasisWorldVfxRenderer {
                     float w = Math.max(4.6F, fx.getAuxB());
                     float h = Math.max(2.6F, fx.getAuxC());
                     drawRollingHydroWaveWall(mat, vc, pos, fx.getAuxA(), w, h, age, camPos, fade);
-                }
-                case HypostasisFxEntity.KIND_DENDRO_VINE_SPIKE -> {
-                    // 无相之草「荆棘地刺」：体素深褐古木草脉树墩 + 16x32 二值像素翡翠尖塔 + 第 34 刻 32x16 斜向荆棘利刃冠与荧光孢子方块
-                    drawDendroVineSpike3D(mat, vc, pos, Math.max(0.8F, fx.getAuxA()), fx.getAuxB(), age, camPos);
                 }
                 case HypostasisFxEntity.KIND_DENDRO_THROW_CUBE -> {
                     // 无相之草净化阶段投掷的翻滚 3D 苍翠老藤外壳立方块 + 四角微露荧光棘刺芽
@@ -3102,175 +3110,6 @@ public final class HypostasisWorldVfxRenderer {
                     draw3DCubePrism(mat, vc, sparkPos, 0.085F, tAge * 0.35F + sp, tAge * 0.45F, camPos,
                             HypostasisElement.PYRO.midRgb, HypostasisElement.PYRO.coreRgb, 0.94F);
                 }
-            }
-        }
-    }
-
-    // 无相之草「荆棘地刺」纯正 MC 像素风重构：
-    // 1) 底座：深褐古木树墩（带发光翠绿草脉）+ 四向阶梯体素树根块（按相机远近排序，像素 1:1 零拉伸）；
-    // 2) 一段破土：16x32 阶梯二值像素翡翠缠藤主尖塔 + 3 枚斜立伴生小荆棘；
-    // 3) 二段爆刺（第 34 刻）：6 枚 32x16 锐利像素荆棘刃以 38°~50° 斜向上绽放成刺冠 + 4 枚内层晶芽 + 6 粒翻飞荧光孢子小方块。
-    private static void drawDendroVineSpike3D(Matrix4f mat, VertexConsumer vc, Vec3 groundPos,
-                                              float scale, float yawRad, float age, Vec3 camPos) {
-        // 128x64 图集专属草元素像素槽位 UV
-        final float uBarkSap0 = 0.6265F, uBarkSap1 = 0.7485F, vBarkSap0 = 0.753F, vBarkSap1 = 0.997F;
-        final float uBarkRoot0 = 0.8765F, uBarkRoot1 = 0.9985F, vBarkRoot0 = 0.753F, vBarkRoot1 = 0.997F;
-        final float uSpore0 = 0.7515F, uSpore1 = 0.8735F, vSpore0 = 0.753F, vSpore1 = 0.997F;
-        final float uMain0 = 0.500F, uMain1 = 0.625F, vMain0 = 0.000F, vMain1 = 0.500F;
-        final float uBud0 = 0.625F, uBud1 = 0.750F, vBud0 = 0.000F, vBud1 = 0.250F;
-        final float uBlade0 = 0.750F, uBlade1 = 1.000F, vBlade0 = 0.250F, vBlade1 = 0.500F;
-
-        if (age < HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) {
-            // 预警阶段：破土蓄势的体素深木草脉树桩 + 破壳探头的 16x16 翡翠尖芽
-            float pre = Mth.clamp(age / HypostasisFxEntity.VINE_SPIKE_WARN_TICKS, 0.0F, 1.0F);
-            float ease = pre * pre;
-            Vec3 rootBase = groundPos.add(0.0D, -0.05D, 0.0D);
-            drawFullColorOrientedBox(mat, vc, rootBase, groundPos.add(0.0D, (0.16F + 0.24F * ease) * scale, 0.0D),
-                    0.34F * scale, yawRad, uBarkSap0, vBarkSap0, uBarkSap1, vBarkSap1, camPos, 0.78F + 0.22F * pre);
-            drawCrossedVerticalPixelSprite(mat, vc, groundPos.add(0.0D, 0.08D * scale, 0.0D),
-                    groundPos.add(0.0D, (0.34F + 0.68F * ease) * scale, 0.0D),
-                    0.34F * scale, yawRad + 0.4F, uBud0, vBud0, uBud1, vBud1, 0.68F + 0.32F * pre);
-            return;
-        }
-
-        float postFirst = age - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS;
-        // 破土弹性过冲曲线（2.8 刻冲顶至 1.08x，随后回稳至 1.00x）
-        float popScale;
-        if (postFirst < 2.8F) {
-            float t = postFirst / 2.8F;
-            popScale = (1.0F - (1.0F - t) * (1.0F - t)) * 1.08F;
-        } else if (postFirst < 5.5F) {
-            popScale = Mth.lerp((postFirst - 2.8F) / 2.7F, 1.08F, 1.00F);
-        } else {
-            popScale = 1.00F;
-        }
-        float fade = age > 41.0F ? (1.0F - Mth.clamp((age - 41.0F) / 7.0F, 0.0F, 1.0F)) : 1.0F;
-        if (fade <= 0.01F) {
-            return;
-        }
-
-        // 1) 体素古木底座（1 块中心发光草脉木墩 + 4 组阶梯外扩树根块），按距相机由远及近绘制避免半透明穿插
-        final int stumpParts = 9;
-        Vec3[] bStarts = new Vec3[stumpParts];
-        Vec3[] bEnds = new Vec3[stumpParts];
-        float[] bHalfs = new float[stumpParts];
-        float[] bRolls = new float[stumpParts];
-        boolean[] bSap = new boolean[stumpParts];
-        double[] bDists = new double[stumpParts];
-        int[] bOrder = new int[stumpParts];
-
-        bStarts[0] = groundPos.add(0.0D, -0.05D, 0.0D);
-        bEnds[0] = groundPos.add(0.0D, 0.62D * popScale * scale, 0.0D);
-        bHalfs[0] = 0.38F * scale;
-        bRolls[0] = yawRad;
-        bSap[0] = true;
-
-        for (int rIdx = 0; rIdx < 4; rIdx++) {
-            double ra = yawRad + rIdx * Mth.HALF_PI;
-            double ox = Math.cos(ra);
-            double oz = Math.sin(ra);
-            // 中阶主树根块
-            int mId = 1 + rIdx * 2;
-            bStarts[mId] = groundPos.add(ox * 0.42D * scale, -0.05D, oz * 0.42D * scale);
-            bEnds[mId] = groundPos.add(ox * 0.42D * scale, (0.34D + (rIdx % 2) * 0.08D) * popScale * scale, oz * 0.42D * scale);
-            bHalfs[mId] = 0.21F * scale;
-            bRolls[mId] = (float) ra;
-            bSap[mId] = (rIdx % 2 == 0);
-            // 外阶贴地小根爪
-            int tId = 2 + rIdx * 2;
-            bStarts[tId] = groundPos.add(ox * 0.68D * scale, -0.05D, oz * 0.68D * scale);
-            bEnds[tId] = groundPos.add(ox * 0.68D * scale, 0.17D * popScale * scale, oz * 0.68D * scale);
-            bHalfs[tId] = 0.14F * scale;
-            bRolls[tId] = (float) ra;
-            bSap[tId] = false;
-        }
-
-        for (int i = 0; i < stumpParts; i++) {
-            bOrder[i] = i;
-            bDists[i] = bStarts[i].lerp(bEnds[i], 0.5D).distanceToSqr(camPos);
-        }
-        for (int i = 1; i < stumpParts; i++) {
-            int key = bOrder[i];
-            double kd = bDists[key];
-            int j = i - 1;
-            while (j >= 0 && bDists[bOrder[j]] < kd) {
-                bOrder[j + 1] = bOrder[j];
-                j--;
-            }
-            bOrder[j + 1] = key;
-        }
-        for (int i = 0; i < stumpParts; i++) {
-            int k = bOrder[i];
-            if (bSap[k]) {
-                drawFullColorOrientedBox(mat, vc, bStarts[k], bEnds[k], bHalfs[k], bRolls[k],
-                        uBarkSap0, vBarkSap0, uBarkSap1, vBarkSap1, camPos, fade);
-            } else {
-                drawFullColorOrientedBox(mat, vc, bStarts[k], bEnds[k], bHalfs[k], bRolls[k],
-                        uBarkRoot0, vBarkRoot0, uBarkRoot1, vBarkRoot1, camPos, fade);
-            }
-        }
-
-        // 2) 中央 16x32 二值像素翡翠缠藤主尖塔（精确 2:1 高宽比，还原滴水石锥式阶梯像素质感）
-        Vec3 spireBase = groundPos.add(0.0D, 0.42D * popScale * scale, 0.0D);
-        Vec3 spireTip = groundPos.add(0.0D, 2.92D * popScale * scale, 0.0D);
-        drawCrossedVerticalPixelSprite(mat, vc, spireBase, spireTip, 0.62F * scale, yawRad + 0.35F,
-                uMain0, vMain0, uMain1, vMain1, fade);
-
-        // 3) 一段伴生 3 枚斜立小荆棘尖刺（外倾约 28° 簇拥主塔，自然贴合参考造型）
-        for (int sIdx = 0; sIdx < 3; sIdx++) {
-            double sa = yawRad + sIdx * 2.0944D + 0.45D;
-            Vec3 sRoot = groundPos.add(Math.cos(sa) * 0.24D * scale, 0.40D * popScale * scale, Math.sin(sa) * 0.24D * scale);
-            Vec3 sTip = sRoot.add(Math.cos(sa) * 0.62D * popScale * scale, 1.18D * popScale * scale, Math.sin(sa) * 0.62D * popScale * scale);
-            drawCrossedDirectedPixelSprite(mat, vc, sRoot, sTip, 0.32F * scale, (float) sa,
-                    uBlade0, vBlade0, uBlade1, vBlade1, fade);
-        }
-
-        // 4) 第 34 刻次级爆刺盛放：6 枚 32x16 锐利像素荆棘利刃以 38°~50° 斜向上怒放成荆棘冠 + 内层晶芽 + 飘飞荧光孢子小方块！
-        if (age >= HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) {
-            float postSec = age - HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS;
-            float secPop;
-            if (postSec < 2.6F) {
-                float t = postSec / 2.6F;
-                secPop = (1.0F - (1.0F - t) * (1.0F - t)) * 1.10F;
-            } else if (postSec < 5.0F) {
-                secPop = Mth.lerp((postSec - 2.6F) / 2.4F, 1.10F, 1.00F);
-            } else {
-                secPop = 1.00F;
-            }
-
-            // 外圈 6 枚高低错落、斜向上 38°~50° 刺出的锋利像素荆棘刃
-            for (int k = 0; k < 6; k++) {
-                double a = yawRad + k * 1.0472D + 0.52D;
-                boolean tallBlade = (k % 2 == 0);
-                double reachH = (tallBlade ? 1.56D : 1.82D) * secPop * scale;
-                double reachY = (tallBlade ? 1.88D : 1.42D) * secPop * scale;
-                Vec3 bRoot = groundPos.add(Math.cos(a) * 0.18D * scale, 0.44D * scale, Math.sin(a) * 0.18D * scale);
-                Vec3 bTip = bRoot.add(Math.cos(a) * reachH, reachY, Math.sin(a) * reachH);
-                drawCrossedDirectedPixelSprite(mat, vc, bRoot, bTip, (tallBlade ? 0.46F : 0.42F) * scale,
-                        (float) a + 0.35F, uBlade0, vBlade0, uBlade1, vBlade1, fade);
-            }
-
-            // 内圈 4 枚环绕树墩斜立的 16x16 翡翠晶芽，增强冠部层次感
-            for (int c = 0; c < 4; c++) {
-                double ca = yawRad + c * Mth.HALF_PI + 0.7854D;
-                Vec3 cRoot = groundPos.add(Math.cos(ca) * 0.22D * scale, 0.48D * scale, Math.sin(ca) * 0.22D * scale);
-                Vec3 cTip = cRoot.add(Math.cos(ca) * 0.38D * secPop * scale, 0.88D * secPop * scale, Math.sin(ca) * 0.38D * secPop * scale);
-                drawCrossedVerticalPixelSprite(mat, vc, cRoot, cTip, 0.32F * scale, (float) ca,
-                        uBud0, vBud0, uBud1, vBud1, fade);
-            }
-
-            // 6 粒随爆刺飞溅并缓缓上升的发光翠绿 3D 像素孢子小方块
-            float burstP = Mth.clamp(postSec / 13.0F, 0.0F, 1.0F);
-            float cubeAlpha = fade * (1.0F - burstP * 0.72F);
-            Vec3 upAxis = new Vec3(0.0D, 1.0D, 0.0D);
-            for (int p = 0; p < 6; p++) {
-                double pa = yawRad + p * 1.0472D + 0.22D + burstP * 0.35D;
-                double pr = (0.65D + burstP * 1.25D + (p % 2) * 0.24D) * scale;
-                double py = (0.85D + (p % 3) * 0.48D + burstP * 1.15D) * scale;
-                Vec3 cPos = groundPos.add(Math.cos(pa) * pr, py, Math.sin(pa) * pr);
-                float cHalf = (0.085F + (p % 2) * 0.024F) * scale * (1.0F - burstP * 0.35F);
-                drawFullColorUvCube(mat, vc, cPos, cHalf, age * 0.28F + p, upAxis,
-                        uSpore0, vSpore0, uSpore1, vSpore1, camPos, cubeAlpha);
             }
         }
     }
