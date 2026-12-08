@@ -96,6 +96,13 @@ public final class HypostasisWorldVfxRenderer {
     private static final int T_PIXEL_LIGHTNING = 8;  // (0,2) 像素锯齿高压电弧
     private static final int T_BRIGHT_CORE = 9;      // (1,2) 通用亮白微颗粒核
 
+    // 原版方块方向明暗白色乘算基准（用于自带原生 MC 蓝冰调色板的二值透明像素冰刺与蓝冰方柱）
+    private static final float[] MC_SHADE_TOP = {1.00F, 1.00F, 1.00F};
+    private static final float[] MC_SHADE_NS = {0.93F, 0.95F, 0.98F};
+    private static final float[] MC_SHADE_EW = {0.84F, 0.88F, 0.94F};
+    private static final float[] CRYO_FACET_LIGHT = {0.76F, 0.94F, 1.00F};
+    private static final float[] CRYO_FACET_DEEP = {0.20F, 0.60F, 0.92F};
+
     private static RenderType createParticleVfxType(String name, ResourceLocation tex, boolean blur) {
         return RenderType.create(
                 name,
@@ -244,24 +251,24 @@ public final class HypostasisWorldVfxRenderer {
         renderSmoothBubbleShellsPass(mat, vcBubble, bosses, fxList, pt);
         buffers.endBatch(RT_BUBBLE_SHELL);
 
-        // Pass 5: 像素风 3D 专属实体几何（冰锥/荆棘/石碑/风岩陨块/火蝶/海豚等常规立体体）
-        VertexConsumer vcCore = buffers.getBuffer(RT_PIXEL_SOLIDS);
-        renderCoresAndSolidsPass(mat, vcCore, bosses, fxList, pt);
-        buffers.endBatch(RT_PIXEL_SOLIDS);
-
-        // Pass 6A: 高能雷球实心暗紫电核压底层（保证白天亮草地/沙地体积对比度饱满不发虚）
+        // Pass 5A: 雷球/火球深邃球腔实心压底层（先行压底遮挡尾部拖尾，为内部 3D 立体晶核提供高对比暗底）
         VertexConsumer vcOrbSolid = buffers.getBuffer(RT_ELECTRO_ORB_SOLID);
         renderElectroOrbSolidPass(mat, vcOrbSolid, fxList, camRight, camUp, pt);
         buffers.endBatch(RT_ELECTRO_ORB_SOLID);
 
-        // Pass 6B: 高能雷球加法辉光层（霓虹电磁外晕 + 双向高速自旋 3D 沸腾电浆球壳 + 炽白像素星芒耀斑）
+        // Pass 5B: 像素风 3D 专属实体几何（含雷球内部高速旋转的 3D 紫晶八面体棱核、冰锥/荆棘/石碑/火蝶/海豚）
+        VertexConsumer vcCore = buffers.getBuffer(RT_PIXEL_SOLIDS);
+        renderCoresAndSolidsPass(mat, vcCore, bosses, fxList, cam, camLook, pt);
+        buffers.endBatch(RT_PIXEL_SOLIDS);
+
+        // Pass 6A: 高能雷球加法辉光层（柔和径向紫电光晕 + 仅前半球菲涅尔游走电浆壳 + 纤细晶核针芒）
         VertexConsumer vcOrbAdd = buffers.getBuffer(RT_ELECTRO_ORB_ADDITIVE);
         renderElectroOrbAdditivePass(mat, vcOrbAdd, fxList, camRight, camUp, camLook, pt);
         buffers.endBatch(RT_ELECTRO_ORB_ADDITIVE);
 
-        // Pass 6C: 全套高压像素闪电加法自发光层（雷球表面电蛇 + 雷潮高压铁索 + 激光/囚笼/天雷/闪现全套闪电）
+        // Pass 6B: 全套高压像素闪电加法自发光层（贴合球面弧度的立体游走电蛇 + 雷潮间歇跳弧 + 激光/囚笼/天雷闪电）
         VertexConsumer vcBoltAdd = buffers.getBuffer(RT_LIGHTNING_ADDITIVE);
-        renderAdditiveLightningPass(mat, vcBoltAdd, bosses, fxList, prisms, piths, electroPillarsByOwner, pt);
+        renderAdditiveLightningPass(mat, vcBoltAdd, bosses, fxList, prisms, piths, electroPillarsByOwner, camRight, camUp, camLook, pt);
         buffers.endBatch(RT_LIGHTNING_ADDITIVE);
 
         poseStack.popPose();
@@ -357,12 +364,16 @@ public final class HypostasisWorldVfxRenderer {
                     float radius = fx.getParam() * 1.05F;
                     if (age < HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) {
                         float warnP = age / HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS;
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), radius, 0.0F, el.midRgb, 0.68F);
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.07D, 0.0D),
-                                radius * (1.06F - warnP * 0.72F), 0.0F, el.coreRgb, 0.86F);
+                        // 外圈采用高饱和深冰川蓝稳住草地/雪地对比度，内圈冰青蓝快速收缩锁定
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), radius, 0.0F, CRYO_FACET_DEEP, 0.80F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.065D, 0.0D),
+                                radius * (1.05F - warnP * 0.72F), age * 0.08F, el.midRgb, 0.90F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.08D, 0.0D),
+                                radius * (0.46F - warnP * 0.24F), -age * 0.12F, el.coreRgb, 0.72F * warnP);
                     } else {
                         float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) / 16.0F, 0.0F, 1.0F);
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), radius * 1.10F, 0.0F, el.coreRgb, fade * 0.56F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), radius * 1.08F, 0.0F, el.midRgb, fade * 0.74F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.065D, 0.0D), radius * 0.64F, 0.0F, CRYO_FACET_LIGHT, fade * 0.58F);
                     }
                 }
                 case HypostasisFxEntity.KIND_FALLING_SHELL_METEOR -> {
@@ -499,6 +510,20 @@ public final class HypostasisWorldVfxRenderer {
                                 fx.getParam() * (0.78F + p * 1.08F), age * 0.12F, el.midRgb, fade * 0.92F);
                         drawShockwaveQuad(mat, vc, pos.add(0.0D, 0.16D, 0.0D),
                                 fx.getParam() * (0.58F + p * 0.86F), -age * 0.15F, el.coreRgb, fade * 0.65F);
+                    }
+                }
+                case HypostasisFxEntity.KIND_CRYO_ICE_SPIKE -> {
+                    // 破土瞬间爆发双层冰霜冲击气浪环，强化冰簇炸裂破冰的力量感
+                    if (age >= HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) {
+                        float p = Mth.clamp((age - HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) / 9.5F, 0.0F, 1.0F);
+                        if (p < 1.0F) {
+                            float ease = 1.0F - (1.0F - p) * (1.0F - p);
+                            float fade = 1.0F - p;
+                            drawShockwaveQuad(mat, vc, pos.add(0.0D, 0.10D, 0.0D),
+                                    fx.getParam() * (0.48F + ease * 0.82F), age * 0.10F, el.midRgb, fade * 0.86F);
+                            drawShockwaveQuad(mat, vc, pos.add(0.0D, 0.15D, 0.0D),
+                                    fx.getParam() * (0.34F + ease * 0.62F), -age * 0.14F, CRYO_FACET_LIGHT, fade * 0.64F);
+                        }
                     }
                 }
                 default -> {
@@ -675,17 +700,25 @@ public final class HypostasisWorldVfxRenderer {
                     Vec3 vel = fx.getDeltaMovement();
                     float sc = Math.max(0.85F, fx.getParam());
                     Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
-                    Vec3 tail = pos.subtract(dir.scale(2.15D * sc));
-                    Vec3 head = pos.add(dir.scale(0.35D * sc));
-                    drawTaperedStreamTrail(mat, vc, tail, head, 0.34F * sc, -age * 0.20F, el);
+                    Vec3 tail = pos.subtract(dir.scale(2.05D * sc));
+                    // 像素追踪冰矛改用尾随翻滚的 3D 小蓝冰方块颗粒，仅保留极短促轻薄寒雾尾迹以突出纯正像素轮廓
+                    if (el == HypostasisElement.CRYO) {
+                        drawTaperedStreamTrail(mat, vc, pos.subtract(dir.scale(1.45D * sc)),
+                                pos.subtract(dir.scale(0.65D * sc)), 0.14F * sc, -age * 0.18F, el);
+                    } else {
+                        boolean sphericalOrb = (el == HypostasisElement.ELECTRO || el == HypostasisElement.PYRO);
+                        Vec3 head = sphericalOrb ? pos.subtract(dir.scale(0.16D * sc)) : pos.add(dir.scale(0.35D * sc));
+                        float trailWidth = (el == HypostasisElement.ELECTRO ? 0.26F : 0.34F) * sc;
+                        drawTaperedStreamTrail(mat, vc, tail, head, trailWidth, -age * 0.20F, el);
+                    }
                     if (el == HypostasisElement.ELECTRO) {
-                        // 高能雷球双正交高速旋进像素电磁流光环带
-                        drawTiltedStreamOrbit(mat, vc, pos, 0.50F * sc, 0.095F * sc, age * 0.42F, 0.68F, -age * 0.26F, el.midRgb, 0.78F);
-                        drawTiltedStreamOrbit(mat, vc, pos, 0.44F * sc, 0.075F * sc, -age * 0.50F + 1.57F, -0.78F, age * 0.24F, el.coreRgb, 0.85F);
+                        // 仅保留一道紧贴球体赤道外缘的纤细斜倾紫电环，避免双层宽带糊白球心
+                        drawTiltedStreamOrbit(mat, vc, pos, 0.39F * sc, 0.034F * sc,
+                                age * 0.36F + fx.getId() * 0.5F, 0.64F, -age * 0.22F, el.midRgb, 0.58F);
                     }
                 }
                 case HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE -> {
-                    // 雷潮波纹 12 颗跃动高能雷球：每颗外绕一道倾斜高速旋进的像素紫电流光电磁环
+                    // 雷潮波纹 12 颗向外奔涌的雷球：每颗身后拉出短促径向紫电尾迹，增强向外扩散冲势
                     float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
                     float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
                     float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
@@ -693,9 +726,11 @@ public final class HypostasisWorldVfxRenderer {
                     float rotBase = fx.getAuxB();
                     for (int i = 0; i < count; i++) {
                         Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
-                        float orbR = 0.46F * (0.94F + 0.08F * Mth.sin(age * 0.65F + i));
-                        drawTiltedStreamOrbit(mat, vc, orbPos, orbR * 1.48F, 0.095F,
-                                age * 0.38F + i * 0.8F, (i % 2 == 0 ? 0.62F : -0.62F), -age * 0.24F, el.midRgb, 0.76F * fade);
+                        double ang = rotBase + (Math.PI * 2.0D * i) / count;
+                        Vec3 radialDir = new Vec3(Math.cos(ang), 0.0D, Math.sin(ang));
+                        Vec3 wakeTail = orbPos.subtract(radialDir.scale(0.95D)).add(0.0D, -0.10D, 0.0D);
+                        Vec3 wakeHead = orbPos.subtract(radialDir.scale(0.18D));
+                        drawTaperedStreamTrail(mat, vc, wakeTail, wakeHead, 0.22F * fade, -age * 0.24F - i * 0.2F, el);
                     }
                 }
                 case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
@@ -893,19 +928,27 @@ public final class HypostasisWorldVfxRenderer {
     private static void renderCoresAndSolidsPass(Matrix4f mat, VertexConsumer vc,
                                                  List<AbstractHypostasisEntity> bosses,
                                                  List<HypostasisFxEntity> fxList,
+                                                 Vec3 camPos,
+                                                 Vec3 camLook,
                                                  float pt) {
         for (AbstractHypostasisEntity boss : bosses) {
             if (boss instanceof CryoHypostasisEntity cryo && cryo.getStateId() == CryoHypostasisEntity.STATE_PLUNGING_SHARDS
                     && cryo.getStateTick() >= 8 && cryo.getStateTick() <= 60) {
-                // 冰棱骤雨期间环绕本体的 8 枚 3D 外倾冰锥护障（清晰标示内圈安全区）
+                // 冰棱骤雨期间环绕本体的 8 株纯正 MC 像素风冰障（倾斜 3D 蓝冰方柱底座 + 二值透明阶梯像素冰笋尖冠）
                 Vec3 base = lerpPos(cryo, pt);
+                float stAge = cryo.getStateTick() + pt;
+                float emerge = Mth.clamp((stAge - 8.0F) / 4.5F, 0.0F, 1.0F);
+                float retract = stAge > 55.0F ? Mth.clamp((60.5F - stAge) / 5.5F, 0.0F, 1.0F) : 1.0F;
+                float hPop = (1.0F - (1.0F - emerge) * (1.0F - emerge)) * retract;
                 float spin = (cryo.tickCount + pt) * 0.09F;
                 for (int k = 0; k < 8; k++) {
                     double ang = spin + (Math.PI * 2.0D * k) / 8.0D;
-                    Vec3 sp = base.add(Math.cos(ang) * 3.85D, 0.05D, Math.sin(ang) * 3.85D);
-                    Vec3 tip = sp.add(Math.cos(ang) * 0.75D, 1.85D, Math.sin(ang) * 0.75D);
-                    drawCrystalConeSpike(mat, vc, sp, tip, 0.28F, HypostasisElement.CRYO.midRgb, 0.72F);
-                    drawCrystalConeSpike(mat, vc, sp, tip.lerp(sp, 0.12D), 0.15F, HypostasisElement.CRYO.coreRgb, 0.94F);
+                    double ox = Math.cos(ang);
+                    double oz = Math.sin(ang);
+                    Vec3 sp = base.add(ox * 3.85D, -0.05D, oz * 3.85D);
+                    Vec3 axisEnd = sp.add(ox * 0.84D * hPop, 2.10D * hPop, oz * 0.84D * hPop);
+                    drawOrientedIceCuboid(mat, vc, sp, sp.lerp(axisEnd, 0.48D), 0.22F * hPop, (float) ang, camPos, retract);
+                    drawCrossedPixelSpire(mat, vc, sp.lerp(axisEnd, 0.14D), axisEnd, 0.48F * hPop, (float) ang + 0.35F, false, retract);
                 }
             } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
                 // 荆棘囚环 18 株立式 3D 荆棘藤刺墙（若玩家用火烧出缺口则该扇区自动消失并燃起火星边缘！）
@@ -944,20 +987,22 @@ public final class HypostasisWorldVfxRenderer {
 
             switch (fx.getKind()) {
                 case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
-                    // 雷元素弹体全部交由 Pass 6 炫酷高能雷球专用管线渲染，此处仅绘制其余六元素立体弹体
+                    float sc = Math.max(0.85F, fx.getParam());
                     if (el == HypostasisElement.ELECTRO) {
+                        // 无相之雷追踪雷球/玩家雷弹：在深紫能量球腔正中央悬浮高速自旋的 3D 紫晶八面体棱核
+                        float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
+                        float orbR = 0.34F * sc * pulse;
+                        drawOctahedronCrystal(mat, vc, pos, orbR * 0.48F, orbR * 0.62F, age * 0.34F + fx.getId(), el.midRgb, 0.90F);
+                        drawOctahedronCrystal(mat, vc, pos, orbR * 0.25F, orbR * 0.35F, -age * 0.48F, el.coreRgb, 0.96F);
                         break;
                     }
-                    float sc = Math.max(0.85F, fx.getParam());
                     if (fx.getKind() == HypostasisFxEntity.KIND_HOMING_SHARD) {
                         if (el == HypostasisElement.CRYO) {
-                            // 无相之冰：沿飞行方向拉长的 3D 锐利冰棱尖矛
+                            // 无相之冰「追踪冰刺」：纯正原版箭矢/三叉戟式十字正交 32x16 二值像素画冰棱飞矛 + 3D 蓝冰方条脊核 + 尾随翻滚小冰方块
                             Vec3 vel = fx.getDeltaMovement();
                             Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-                            Vec3 tail = pos.subtract(dir.scale(0.95D * sc));
-                            Vec3 tip = pos.add(dir.scale(0.85D * sc));
-                            drawCrystalConeSpike(mat, vc, tail, tip, 0.24F * sc, el.midRgb, 0.76F);
-                            drawCrystalConeSpike(mat, vc, tail.lerp(tip, 0.15D), tip, 0.12F * sc, el.coreRgb, 0.96F);
+                            float roll = age * 0.16F + fx.getId() * 0.7F;
+                            drawMcPixelFlyingIceLance(mat, vc, pos, dir, sc, roll, age, fx.getId(), camPos, 1.0F);
                         } else if (el == HypostasisElement.GEO) {
                             // 无相之岩：翻滚的重型多面金褐玄岩块
                             draw3DCubePrism(mat, vc, pos, 0.34F * sc, age * 0.26F, age * 0.36F, el.midRgb, el.coreRgb, 0.92F);
@@ -967,10 +1012,13 @@ public final class HypostasisWorldVfxRenderer {
                             drawCrystalConeSpike(mat, vc, pos.add(-0.45D * sc, 0.0D, 0.0D), pos.add(0.45D * sc, 0.0D, 0.0D), 0.14F * sc, T_CRYSTAL_CORE, el.midRgb, 0.78F);
                             drawCrystalConeSpike(mat, vc, pos.add(0.0D, 0.0D, -0.45D * sc), pos.add(0.0D, 0.0D, 0.45D * sc), 0.14F * sc, T_CRYSTAL_CORE, el.midRgb, 0.78F);
                         } else if (el == HypostasisElement.PYRO) {
-                            // 无相之火熔岩火球：核心交由 Pass 6A/6B 炽焰火球加法渲染，此处仅保留逆向炽焰尾锥
+                            // 无相之火熔岩火球：内嵌旋转炽金熔核 + 视角自适应后掠炽焰尾锥
                             Vec3 vel = fx.getDeltaMovement();
                             Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-                            drawCrystalConeSpike(mat, vc, pos, pos.subtract(dir.scale(1.05D * sc)), 0.26F * sc, T_PYRO_WING, el.midRgb, 0.88F);
+                            float sideVis = Mth.clamp(1.15F + (float) dir.dot(camLook), 0.15F, 1.0F);
+                            drawCrystalConeSpike(mat, vc, pos.subtract(dir.scale(0.20D * sc)),
+                                    pos.subtract(dir.scale(1.05D * sc)), 0.25F * sc, T_PYRO_WING, el.midRgb, 0.86F * sideVis);
+                            drawOctahedronCrystal(mat, vc, pos, 0.17F * sc, 0.22F * sc, age * 0.36F, el.coreRgb, 0.94F);
                         } else if (el == HypostasisElement.HYDRO) {
                             // 无相之水：流线型碧海激流水枪弹体
                             Vec3 vel = fx.getDeltaMovement();
@@ -994,6 +1042,23 @@ public final class HypostasisWorldVfxRenderer {
                     } else {
                         drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
                         drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
+                    }
+                }
+                case HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE -> {
+                    // 雷潮波纹 12 颗跃动雷球：每颗深紫球腔内部包裹一枚翻滚的 3D 雷晶棱核，还原无相之雷几何元素质感
+                    float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+                    float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
+                    float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
+                    int count = Math.max(6, Math.round(fx.getAuxA()));
+                    float rotBase = fx.getAuxB();
+                    for (int i = 0; i < count; i++) {
+                        Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
+                        float pulse = 0.94F + 0.08F * Mth.sin(age * 0.65F + i);
+                        float orbR = 0.44F * pulse;
+                        drawOctahedronCrystal(mat, vc, orbPos, orbR * 0.46F, orbR * 0.58F,
+                                age * 0.36F + i * 0.85F, el.midRgb, 0.88F * fade);
+                        drawOctahedronCrystal(mat, vc, orbPos, orbR * 0.24F, orbR * 0.32F,
+                                -age * 0.50F - i * 0.6F, el.coreRgb, 0.95F * fade);
                     }
                 }
                 case HypostasisFxEntity.KIND_FALLING_SHELL_METEOR -> {
@@ -1041,15 +1106,45 @@ public final class HypostasisWorldVfxRenderer {
                     float hScale = Math.max(0.65F, fx.getAuxA());
                     float baseYaw = fx.getAuxB();
                     if (age < HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) {
+                        // 预警期：地面冒出蓄势颤动的 3D 蓝冰小方块与像素冰晶尖芽
                         float pre = Mth.clamp(age / HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS, 0.0F, 1.0F);
-                        Vec3 tip = pos.add(0.0D, (0.20F + pre * 0.45F) * hScale, 0.0D);
-                        drawCrystalConeSpike(mat, vc, pos, tip, 0.22F * hScale, el.coreRgb, 0.78F * pre);
+                        float budEase = pre * pre;
+                        Vec3 root = pos.add(0.0D, -0.06D, 0.0D);
+                        drawOrientedIceCuboid(mat, vc, root, pos.add(0.0D, (0.18F + 0.34F * budEase) * hScale, 0.0D),
+                                0.20F * hScale, baseYaw, camPos, 0.65F + 0.35F * pre);
+                        drawCrossedPixelSpire(mat, vc, root, pos.add(0.0D, (0.32F + 0.68F * budEase) * hScale, 0.0D),
+                                0.34F * hScale, baseYaw + 0.4F, false, 0.55F + 0.45F * pre);
                     } else {
                         float postAge = age - HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS;
-                        float pop = Mth.clamp(postAge / 3.5F, 0.0F, 1.0F);
-                        float popEase = 1.0F - (1.0F - pop) * (1.0F - pop);
-                        float fade = postAge > 10.0F ? (1.0F - Mth.clamp((postAge - 10.0F) / 6.0F, 0.0F, 1.0F)) : 1.0F;
-                        drawCrystalIceSpikeCluster(mat, vc, pos, hScale * popEase, baseYaw, el, fade);
+                        // 凌厉破冰穿刺弹性曲线：前 2.6 刻极速冲顶至 1.08x 过冲，随后顿挫回稳至 1.0x
+                        float popScale;
+                        if (postAge < 2.6F) {
+                            float t = postAge / 2.6F;
+                            popScale = (1.0F - (1.0F - t) * (1.0F - t)) * 1.08F;
+                        } else if (postAge < 5.2F) {
+                            popScale = Mth.lerp((postAge - 2.6F) / 2.6F, 1.08F, 1.00F);
+                        } else {
+                            popScale = 1.00F;
+                        }
+                        float fade = postAge > 11.0F ? (1.0F - Mth.clamp((postAge - 11.0F) / 5.0F, 0.0F, 1.0F)) : 1.0F;
+                        drawMcPixelIceSpikeCluster(mat, vc, pos, hScale * popScale, baseYaw, camPos, fade);
+
+                        // 终结崩碎阶段：按纯正 MC 方块语法炸裂飞溅出 6 块翻滚的 3D 蓝冰小方块！
+                        if (postAge > 10.0F) {
+                            float shP = Mth.clamp((postAge - 10.0F) / 6.0F, 0.0F, 1.0F);
+                            float shFade = 1.0F - shP;
+                            for (int s = 0; s < 6; s++) {
+                                double sa = baseYaw + s * 1.0472D + 0.35D;
+                                double dist = (0.40D + shP * 1.35D) * hScale;
+                                double sy = (0.65D + Math.sin(shP * Math.PI) * 0.95D - shP * 0.35D) * hScale;
+                                Vec3 cubeCenter = pos.add(Math.cos(sa) * dist, sy, Math.sin(sa) * dist);
+                                float cubeHalf = 0.14F * hScale * (0.50F + 0.50F * shFade);
+                                double tilt = 0.35D + shP * 2.2D;
+                                Vec3 halfAxis = new Vec3(Math.cos(sa) * Math.sin(tilt), Math.cos(tilt), Math.sin(sa) * Math.sin(tilt)).scale(cubeHalf);
+                                drawOrientedIceCuboid(mat, vc, cubeCenter.subtract(halfAxis), cubeCenter.add(halfAxis),
+                                        cubeHalf, (float) sa + shP * 3.2F, camPos, shFade);
+                            }
+                        }
                     }
                 }
                 case HypostasisFxEntity.KIND_PYRO_BUTTERFLY -> {
@@ -1109,7 +1204,7 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // ==================== Pass 6A: 高能雷球与炽焰火球实心核压底层（常规 Alpha，昼间对比度护航） ====================
+    // ==================== Pass 5A: 高能雷球与炽焰火球深邃球腔压底层（常规 Alpha，零准星框零偏摆） ====================
 
     private static void renderElectroOrbSolidPass(Matrix4f mat, VertexConsumer vc,
                                                   List<HypostasisFxEntity> fxList,
@@ -1128,22 +1223,19 @@ public final class HypostasisWorldVfxRenderer {
                 for (int i = 0; i < count; i++) {
                     Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
                     float pulse = 0.94F + 0.08F * Mth.sin(age * 0.65F + i);
-                    float orbR = 0.46F * pulse;
-                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.56F, age * 0.22F + i, camRight, camUp,
-                            ORB_TILE_HALO, el.haloRgb, 0.36F * fade);
-                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.06F, -age * 0.14F + i * 0.5F, camRight, camUp,
-                            ORB_TILE_CORE, el.haloRgb, 0.96F * fade);
+                    float orbR = 0.44F * pulse;
+                    // ORB_TILE_CORE 球体像素占 32x32 格半径 77.2%，乘 1.26 使视觉球径与 3D 球壳 1:1 严丝合缝对齐
+                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.26F, 0.0F, camRight, camUp,
+                            ORB_TILE_CORE, el.haloRgb, 0.94F * fade);
                 }
             } else if ((el == HypostasisElement.ELECTRO || el == HypostasisElement.PYRO)
                     && (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT)) {
-                // 无相之雷追踪雷球 & 无相之火炽焰火球共用深邃实心压底球核，与无相本体色阶一致且不泛白
+                // 仅绘制纯粹不旋转的深邃暗紫/暗熔岩球体腔底，彻底去除原先半透明层发灰的准星外圈
                 float sc = Math.max(0.85F, fx.getParam());
                 float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
                 float orbR = (el == HypostasisElement.PYRO ? 0.38F : 0.34F) * sc * pulse;
-                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.54F, age * 0.28F, camRight, camUp,
-                        ORB_TILE_HALO, el.haloRgb, 0.36F);
-                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.05F, -age * 0.18F, camRight, camUp,
-                        ORB_TILE_CORE, el.haloRgb, 0.96F);
+                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.26F, 0.0F, camRight, camUp,
+                        ORB_TILE_CORE, el.haloRgb, 0.94F);
             }
         }
     }
@@ -1168,7 +1260,7 @@ public final class HypostasisWorldVfxRenderer {
                 for (int i = 0; i < count; i++) {
                     Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
                     float pulse = 0.94F + 0.08F * Mth.sin(age * 0.65F + i);
-                    float orbR = 0.46F * pulse;
+                    float orbR = 0.44F * pulse;
                     drawElectroOrbAdditiveLayers(mat, vc, orbPos, orbR, age, i * 1.15F, fade, camRight, camUp, camLook, el);
                 }
             } else if ((el == HypostasisElement.ELECTRO || el == HypostasisElement.PYRO)
@@ -1192,6 +1284,25 @@ public final class HypostasisWorldVfxRenderer {
                 // 治愈水球叠加灵动碧蓝高光星芒
                 drawOrbBillboardQuad(mat, vc, pos.subtract(camLook.scale(0.25D)), 0.72F,
                         age * 0.14F, camRight, camUp, ORB_TILE_STAR, el.coreRgb, 0.76F);
+            } else if (el == HypostasisElement.CRYO && kind == HypostasisFxEntity.KIND_HOMING_SHARD) {
+                // 追踪冰矛肩部清冽寒芒微闪光
+                float sc = Math.max(0.85F, fx.getParam());
+                drawOrbBillboardQuad(mat, vc, pos.subtract(camLook.scale(0.18D)), 0.36F * sc,
+                        age * 0.18F + fx.getId(), camRight, camUp, ORB_TILE_STAR, el.midRgb, 0.36F);
+            } else if (kind == HypostasisFxEntity.KIND_CRYO_ICE_SPIKE) {
+                // 地面破土冰刺爆发初瞬的清脆寒冰折光闪耀
+                float hScale = Math.max(0.65F, fx.getAuxA());
+                if (age >= HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) {
+                    float postAge = age - HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS;
+                    if (postAge < 7.5F) {
+                        float flash = 1.0F - postAge / 7.5F;
+                        Vec3 glintPos = pos.add(0.0D, 1.05D * hScale, 0.0D).subtract(camLook.scale(0.32D));
+                        drawOrbBillboardQuad(mat, vc, glintPos, (0.72F + (1.0F - flash) * 0.45F) * hScale,
+                                postAge * 0.15F + fx.getId(), camRight, camUp, ORB_TILE_STAR, el.coreRgb, 0.56F * flash);
+                        drawOrbBillboardQuad(mat, vc, pos.add(0.0D, 0.55D * hScale, 0.0D).add(camLook.scale(0.15D)),
+                                1.15F * hScale, 0.0F, camRight, camUp, ORB_TILE_HALO, el.midRgb, 0.34F * flash);
+                    }
+                }
             } else if (kind == HypostasisFxEntity.KIND_BURST
                     && (el == HypostasisElement.HYDRO || el == HypostasisElement.ANEMO || el == HypostasisElement.PYRO)) {
                 // 水/风/火元素爆破改为清爽加法瞬闪星芒 + 脉冲扩散光晕（取代生硬八面体）
@@ -1205,7 +1316,7 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // 单颗高能雷球/火球的 4 层克制加法发光组件（深霓虹外晕 + 双向自旋 3D 沸腾电浆壳 + 精巧核心星芒，防止死白过曝）
+    // 单颗雷球/火球的 3 层清爽加法发光组件（柔和径向紫电雾晕 + 仅前半球菲涅尔游走电浆壳 + 晶核针芒微高光）
     private static void drawElectroOrbAdditiveLayers(Matrix4f mat, VertexConsumer vc, Vec3 center,
                                                      float orbR, float age, float phase, float fade,
                                                      Vec3 camRight, Vec3 camUp, Vec3 camLook,
@@ -1213,24 +1324,21 @@ public final class HypostasisWorldVfxRenderer {
         if (fade <= 0.01F) {
             return;
         }
-        // 1) 克制深霓虹电磁外晕与旋转脉冲电环（使用高饱和 haloRgb + 低加法权重避免球心烧白）
-        Vec3 haloPos = center.add(camLook.scale(orbR * 0.25D));
-        drawOrbBillboardQuad(mat, vc, haloPos, orbR * 1.66F, -age * 0.26F - phase, camRight, camUp,
-                ORB_TILE_HALO, el.haloRgb, 0.32F * fade);
-        // 2) 外层顺时针高速自旋 3D 球面沸腾电浆壳（深饱和主纹，保留清晰的像素电弧层次）
-        drawElectroPlasmaSphere(mat, vc, center, orbR * 1.16F, age * 0.28F + phase, 0.55F,
-                el.haloRgb, 0.34F * fade, 6, 12);
-        // 3) 内层逆时针高速自旋 3D 亮电浆壳（中色点缀，不再直接叠纯白 coreRgb）
-        drawElectroPlasmaSphere(mat, vc, center, orbR * 0.88F, -age * 0.38F - phase * 0.7F, -0.82F,
-                el.midRgb, 0.24F * fade, 5, 10);
-        // 4) 球心精致小巧的像素四角电磁星芒（点睛高光而不糊住整颗球面）
-        Vec3 starPos = center.subtract(camLook.scale(orbR * 0.30D));
-        float starScale = orbR * (0.78F + 0.12F * Mth.sin(age * 0.95F + phase));
-        drawOrbBillboardQuad(mat, vc, starPos, starScale, age * 0.16F + phase * 0.3F, camRight, camUp,
-                ORB_TILE_STAR, el.midRgb, 0.46F * fade);
+        // 1) 纯净柔和径向电离空气外晕（固定朝向不乱晃，球心留空不烧白内部棱晶）
+        Vec3 haloPos = center.add(camLook.scale(orbR * 0.20D));
+        drawOrbBillboardQuad(mat, vc, haloPos, orbR * 1.62F, 0.0F, camRight, camUp,
+                ORB_TILE_HALO, el.haloRgb, 0.38F * fade);
+        // 2) 单层仅渲染前半球的 3D 菲涅尔游走电浆弧壳（严格收束于深紫球腔半径 0.97 内，杜绝电弧飘出球外发灰）
+        drawElectroPlasmaSphereFront(mat, vc, center, orbR * 0.97F, age * 0.24F + phase, 0.52F,
+                camLook, el.midRgb, 0.44F * fade, 6, 12);
+        // 3) 晶核中心小巧纤细的四角针芒点睛闪光
+        Vec3 starPos = center.subtract(camLook.scale(orbR * 0.22D));
+        float starScale = orbR * (0.56F + 0.10F * Mth.sin(age * 0.85F + phase));
+        drawOrbBillboardQuad(mat, vc, starPos, starScale, age * 0.12F + phase * 0.25F, camRight, camUp,
+                ORB_TILE_STAR, el.coreRgb, 0.34F * fade);
     }
 
-    // ==================== Pass 6C: 全套高压像素闪电加法自发光层 ====================
+    // ==================== Pass 6B: 全套高压像素闪电加法自发光层 ====================
 
     private static void renderAdditiveLightningPass(Matrix4f mat, VertexConsumer vc,
                                                     List<AbstractHypostasisEntity> bosses,
@@ -1238,6 +1346,7 @@ public final class HypostasisWorldVfxRenderer {
                                                     List<RevivalPrismEntity> prisms,
                                                     List<DendroPithEntity> piths,
                                                     Map<Integer, List<ElectroPrisonPillarEntity>> pillarGroups,
+                                                    Vec3 camRight, Vec3 camUp, Vec3 camLook,
                                                     float pt) {
         HypostasisElement electro = HypostasisElement.ELECTRO;
         for (AbstractHypostasisEntity boss : bosses) {
@@ -1323,7 +1432,7 @@ public final class HypostasisWorldVfxRenderer {
 
             switch (fx.getKind()) {
                 case HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE -> {
-                    // 雷潮波纹 12 颗跃动炫酷雷球：每颗表面跳动 2 道锯齿电蛇 + 相邻雷球拉起完整高压雷电铁索！
+                    // 雷潮波纹 12 颗跃动雷球：每颗贴合球面游走 2 道弧形电蛇；相邻球仅在外缘间歇跳动跨接电火花（告别死板十二边形白线圈）
                     float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
                     float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
                     float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
@@ -1332,19 +1441,32 @@ public final class HypostasisWorldVfxRenderer {
                     Vec3[] centers = new Vec3[count];
                     for (int i = 0; i < count; i++) {
                         centers[i] = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
-                        drawElectroOrbSurfaceArcs(mat, vc, centers[i], 0.50F, boltStep, fx.getId() * 31 + i * 17, 2, fade);
+                        drawElectroOrbSurfaceArcs(mat, vc, centers[i], 0.44F, boltStep,
+                                fx.getId() * 31 + i * 17, 2, fade, camRight, camUp, camLook);
                     }
                     for (int i = 0; i < count; i++) {
-                        boolean surge = ((i + boltStep) & 1) == 0;
-                        float hw = (surge ? 0.072F : 0.052F) * fade;
-                        drawJaggedLightning(mat, vc, centers[i], centers[(i + 1) % count],
-                                surge ? 0.34F : 0.22F, boltStep * 29 + i * 13 + fx.getId(),
-                                surge ? 7 : 5, hw, electro, (surge ? 0.96F : 0.82F) * fade);
+                        // 仅约 1/2 间隙交错间歇放电，且电弧起止于两球外侧边缘而非捅入球心
+                        if (((i * 5 + boltStep) % 2) != 0) {
+                            continue;
+                        }
+                        Vec3 cA = centers[i];
+                        Vec3 cB = centers[(i + 1) % count];
+                        Vec3 span = cB.subtract(cA);
+                        double dist = span.length();
+                        if (dist > 1.05D) {
+                            Vec3 dirAB = span.scale(1.0D / dist);
+                            Vec3 rimA = cA.add(dirAB.scale(0.42D));
+                            Vec3 rimB = cB.subtract(dirAB.scale(0.42D));
+                            drawJaggedLightning(mat, vc, rimA, rimB,
+                                    0.20F, boltStep * 29 + i * 13 + fx.getId(),
+                                    5, 0.036F * fade, electro, 0.68F * fade);
+                        }
                     }
                 }
                 case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
                     float sc = Math.max(0.85F, fx.getParam());
-                    drawElectroOrbSurfaceArcs(mat, vc, pos, 0.40F * sc, boltStep, fx.getId() * 23, 3, 1.0F);
+                    drawElectroOrbSurfaceArcs(mat, vc, pos, 0.34F * sc, boltStep,
+                            fx.getId() * 23, 2, 1.0F, camRight, camUp, camLook);
                 }
                 case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
                     Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
@@ -1409,10 +1531,10 @@ public final class HypostasisWorldVfxRenderer {
         drawUvQuad(mat, vc, p0, p1, p2, p3, u0, v0, u1, v1, rgb, alpha);
     }
 
-    // 绘制 3D 倾斜高速自旋的沸腾电浆球壳（旋转 3D 球面顶点，UV 严格锁在 (0,1) 格内杜绝串格渗边）
-    private static void drawElectroPlasmaSphere(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
-                                                float spinRad, float tiltRad, float[] rgb, float alpha,
-                                                int latSeg, int lonSeg) {
+    // 绘制仅面向摄像机前半球的 3D 菲涅尔游走电浆弧壳（剔除后半球避免双面网纹乱麻交错，球心自动降权保晶核清晰）
+    private static void drawElectroPlasmaSphereFront(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                                     float spinRad, float tiltRad, Vec3 camLook,
+                                                     float[] rgb, float alpha, int latSeg, int lonSeg) {
         if (alpha <= 0.004F || radius <= 0.01F) {
             return;
         }
@@ -1432,7 +1554,23 @@ public final class HypostasisWorldVfxRenderer {
             for (int j = 0; j < lonSeg; j++) {
                 double t0 = spinRad + (Math.PI * 2.0D * j) / lonSeg;
                 double t1 = spinRad + (Math.PI * 2.0D * (j + 1)) / lonSeg;
-                // 绕球一周精确平铺 2 圈电浆网纹（每半圈独立从 0..1 映射，零跨格跳变）
+                Vec3 q0 = tiltedSpherePt(center, radius, p0, t0, ct, st);
+                Vec3 q1 = tiltedSpherePt(center, radius, p0, t1, ct, st);
+                Vec3 q2 = tiltedSpherePt(center, radius, p1, t1, ct, st);
+                Vec3 q3 = tiltedSpherePt(center, radius, p1, t0, ct, st);
+
+                // 计算面片外法向与视线夹角：剔除背向摄像机的后半球面片，并对边缘施加菲涅尔增强
+                Vec3 normal = q0.add(q2).scale(0.5D).subtract(center);
+                double nLen = normal.length();
+                if (nLen < 1.0E-5D) {
+                    continue;
+                }
+                double facing = -normal.dot(camLook) / nLen;
+                if (facing < -0.05D) {
+                    continue;
+                }
+                float rimWeight = 0.30F + 0.70F * (1.0F - (float) Math.min(1.0D, Math.max(0.0D, facing)) * 0.72F);
+
                 float seg0 = (float) ((j * 2) % lonSeg) / lonSeg;
                 float seg1 = seg0 + 2.0F / lonSeg;
                 if (seg1 > 1.001F) {
@@ -1441,12 +1579,7 @@ public final class HypostasisWorldVfxRenderer {
                 }
                 float u0 = Mth.lerp(seg0, tileU0, tileU1);
                 float u1 = Mth.lerp(seg1, tileU0, tileU1);
-                drawUvQuad(mat, vc,
-                        tiltedSpherePt(center, radius, p0, t0, ct, st),
-                        tiltedSpherePt(center, radius, p0, t1, ct, st),
-                        tiltedSpherePt(center, radius, p1, t1, ct, st),
-                        tiltedSpherePt(center, radius, p1, t0, ct, st),
-                        u0, v0, u1, v1, rgb, alpha);
+                drawUvQuad(mat, vc, q0, q1, q2, q3, u0, v0, u1, v1, rgb, alpha * rimWeight);
             }
         }
     }
@@ -1461,22 +1594,48 @@ public final class HypostasisWorldVfxRenderer {
         return center.add(lx, ry, rz);
     }
 
-    // 在单颗高能雷球表面生成实时高频跳动的 3D 锯齿环绕电蛇
+    // 在单颗雷球朝向玩家的前侧弧面上生成紧贴球面曲率蜿蜒跳动的 3D 锯齿电蛇（不刺出硬胡须、不扎堆糊球心）
     private static void drawElectroOrbSurfaceArcs(Matrix4f mat, VertexConsumer vc, Vec3 center,
-                                                  float radius, int boltStep, int seedBase, int arcCount, float fade) {
+                                                  float radius, int boltStep, int seedBase, int arcCount, float fade,
+                                                  Vec3 camRight, Vec3 camUp, Vec3 camLook) {
         if (fade <= 0.02F) {
             return;
         }
         HypostasisElement electro = HypostasisElement.ELECTRO;
+        Vec3 front = camLook.scale(-1.0D);
+        int segs = 5;
         for (int k = 0; k < arcCount; k++) {
             int s = boltStep * 37 + seedBase + k * 29;
-            double a1 = hashSigned(s) * Math.PI;
-            double p1 = hashSigned(s + 11) * 1.15D;
-            double a2 = a1 + 1.55D + hashSigned(s + 23) * 0.75D;
-            double p2 = -p1 * 0.85D + hashSigned(s + 37) * 0.45D;
-            Vec3 start = spherePt(center, radius * 1.12F, p1, a1);
-            Vec3 end = spherePt(center, radius * 1.26F, p2, a2);
-            drawJaggedLightning(mat, vc, start, end, radius * 0.38F, s, 4, 0.024F * fade, electro, 0.68F * fade);
+            // 沿球体外缘弧带（仰角 0.12..0.85 rad）环绕游走，避开正中心晶核轴线
+            double phiStart = hashSigned(s) * Math.PI + k * Math.PI;
+            double phiSpan = (1.18D + Math.abs(hashSigned(s + 11)) * 0.55D) * ((k & 1) == 0 ? 1.0D : -1.0D);
+            double elevStart = 0.14D + Math.abs(hashSigned(s + 23)) * 0.62D;
+            double elevEnd = 0.14D + Math.abs(hashSigned(s + 37)) * 0.62D;
+
+            Vec3 prev = null;
+            for (int i = 0; i <= segs; i++) {
+                float t = (float) i / segs;
+                double phi = phiStart + phiSpan * t;
+                double elev = Mth.lerp(t, elevStart, elevEnd);
+                if (i > 0 && i < segs) {
+                    phi += hashSigned(s * 53 + i * 19) * 0.18D;
+                    elev = Mth.clamp(elev + hashSigned(s * 71 + i * 31) * 0.22D, 0.05D, 0.95D);
+                }
+                double ce = Math.cos(elev);
+                double se = Math.sin(elev);
+                Vec3 unitDir = camRight.scale(Math.cos(phi) * ce)
+                        .add(camUp.scale(Math.sin(phi) * ce))
+                        .add(front.scale(se));
+                // 紧贴深紫压底球腔边缘内侧（0.88..0.98R）蜿蜒游走，借暗紫球底衬出高饱和紫白电蛇，绝不悬空外飘
+                float shellR = radius * (0.88F + (i > 0 && i < segs ? Math.abs(hashSigned(s + i * 43)) * 0.10F : 0.03F));
+                Vec3 cur = center.add(unitDir.scale(shellR));
+                if (prev != null) {
+                    float taper = 0.70F + 0.30F * Mth.sin(t * Mth.PI);
+                    drawSolidCrossRay(mat, vc, prev, cur, 0.042F * fade * taper, electro.midRgb, 0.64F * fade);
+                    drawSolidCrossRay(mat, vc, prev, cur, 0.011F * fade * taper, electro.coreRgb, 0.76F * fade);
+                }
+                prev = cur;
+            }
         }
     }
 
@@ -1923,25 +2082,245 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // 无相之冰专属：破土而出的 3D 立体晶簇冰锥群（中央主冰锥 + 4 根外倾侧翼晶刺 + 内芯霜白高光）
-    private static void drawCrystalIceSpikeCluster(Matrix4f mat, VertexConsumer vc, Vec3 groundPos,
-                                                   float scale, float yawRad, HypostasisElement el, float alpha) {
+    // ==================== 无相之冰纯正《我的世界》方块长方柱 + 二值像素镂空立面原语 ====================
+
+    // Blockbench 风格 3D 定向蓝冰长方体方柱/小冰块（全 6 面正交矩形方块面 + 精确透视正面剔除 + 原版方块三阶方向明暗）
+    private static void drawOrientedIceCuboid(Matrix4f mat, VertexConsumer vc, Vec3 base, Vec3 tip,
+                                              float halfWidth, float rollRad, Vec3 camPos, float alpha) {
+        if (alpha <= 0.01F || halfWidth <= 0.005F) {
+            return;
+        }
+        Vec3 axis = tip.subtract(base);
+        double lenSqr = axis.lengthSqr();
+        if (lenSqr < 1.0E-6D) {
+            return;
+        }
+        Vec3 dir = axis.scale(1.0D / Math.sqrt(lenSqr));
+        Vec3 ref = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 u0 = dir.cross(ref).normalize();
+        Vec3 v0 = dir.cross(u0).normalize();
+        double cr = Math.cos(rollRad);
+        double sr = Math.sin(rollRad);
+        Vec3 u = u0.scale(cr * halfWidth).add(v0.scale(sr * halfWidth));
+        Vec3 v = v0.scale(cr * halfWidth).subtract(u0.scale(sr * halfWidth));
+
+        // 底面 4 顶点 b0..b3 与顶面 4 顶点 t0..t3
+        Vec3 b0 = base.subtract(u).subtract(v);
+        Vec3 b1 = base.add(u).subtract(v);
+        Vec3 b2 = base.add(u).add(v);
+        Vec3 b3 = base.subtract(u).add(v);
+        Vec3 t0 = tip.subtract(u).subtract(v);
+        Vec3 t1 = tip.add(u).subtract(v);
+        Vec3 t2 = tip.add(u).add(v);
+        Vec3 t3 = tip.subtract(u).add(v);
+
+        Vec3 center = base.add(tip).scale(0.5D);
+        // 4 个正交长方侧面 + 顶底端盖面，仅渲染面向相机的正面（零内部穿模，100% 实心原版蓝冰方块感）
+        emitIceBoxFaceIfFront(mat, vc, t0, t1, b1, b0, center, camPos, MC_SHADE_NS, alpha);
+        emitIceBoxFaceIfFront(mat, vc, t1, t2, b2, b1, center, camPos, MC_SHADE_EW, alpha);
+        emitIceBoxFaceIfFront(mat, vc, t2, t3, b3, b2, center, camPos, MC_SHADE_NS, alpha);
+        emitIceBoxFaceIfFront(mat, vc, t3, t0, b0, b3, center, camPos, MC_SHADE_EW, alpha);
+        emitIceBoxFaceIfFront(mat, vc, t3, t2, t1, t0, center, camPos, MC_SHADE_TOP, alpha);
+        emitIceBoxFaceIfFront(mat, vc, b0, b1, b2, b3, center, camPos, MC_SHADE_EW, alpha);
+    }
+
+    private static void emitIceBoxFaceIfFront(Matrix4f mat, VertexConsumer vc,
+                                              Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3,
+                                              Vec3 boxCenter, Vec3 camPos, float[] shadeRgb, float alpha) {
+        Vec3 faceCenter = p0.add(p2).scale(0.5D);
+        Vec3 outHint = faceCenter.subtract(boxCenter);
+        Vec3 outNormal = computeOutwardTriNormal(p0, p1, p2, outHint);
+        if (isPerspectiveFrontFace(p0, p1, p2, outNormal, camPos)) {
+            drawTileQuad(mat, vc, p0, p1, p2, p3, T_ICE_SPIKE, shadeRgb, alpha);
+        }
+    }
+
+    // 原版紫水晶簇 / 滴水石锥式十字正交（X-Cross）16x32 二值透明（0/255）原生像素画冰笋/冰晶簇立面
+    private static void drawCrossedPixelSpire(Matrix4f mat, VertexConsumer vc, Vec3 base, Vec3 tip,
+                                              float halfWidth, float rollRad, boolean sideClusterVariant, float alpha) {
+        if (alpha <= 0.01F || halfWidth <= 0.005F) {
+            return;
+        }
+        Vec3 axis = tip.subtract(base);
+        double lenSqr = axis.lengthSqr();
+        if (lenSqr < 1.0E-6D) {
+            return;
+        }
+        Vec3 dir = axis.scale(1.0D / Math.sqrt(lenSqr));
+        Vec3 ref = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 u0 = dir.cross(ref).normalize();
+        Vec3 v0 = dir.cross(u0).normalize();
+        double cr = Math.cos(rollRad);
+        double sr = Math.sin(rollRad);
+        Vec3 s1 = u0.scale(cr * halfWidth).add(v0.scale(sr * halfWidth));
+        Vec3 s2 = v0.scale(cr * halfWidth).subtract(u0.scale(sr * halfWidth));
+
+        // 采样 vfx_pixel_solids.png 右下 16x32 二值像素冰刺区：主冰笋 (x=32..48, y=32..64) / 双叉锯齿侧簇 (x=48..64, y=32..64)
+        float eps = 0.002F;
+        float uMin = (sideClusterVariant ? 0.75F : 0.50F) + eps;
+        float uMax = (sideClusterVariant ? 1.00F : 0.75F) - eps;
+        float vMin = 0.50F + eps;
+        float vMax = 1.00F - eps;
+
+        drawUvQuad(mat, vc, tip.subtract(s1), tip.add(s1), base.add(s1), base.subtract(s1),
+                uMin, vMin, uMax, vMax, MC_SHADE_TOP, alpha);
+        drawUvQuad(mat, vc, tip.subtract(s2), tip.add(s2), base.add(s2), base.subtract(s2),
+                uMin, vMin, uMax, vMax, MC_SHADE_NS, alpha);
+    }
+
+    // 原版箭矢 / 三叉戟式十字正交 32x16 二值像素画「追踪冰棱飞矛」+ 3D 蓝冰方条脊核 + 尾随翻滚小蓝冰方块颗粒
+    private static void drawMcPixelFlyingIceLance(Matrix4f mat, VertexConsumer vc, Vec3 pos, Vec3 dir,
+                                                  float scale, float rollRad, float age, int entitySeed,
+                                                  Vec3 camPos, float alpha) {
+        Vec3 tail = pos.subtract(dir.scale(1.05D * scale));
+        Vec3 tip = pos.add(dir.scale(1.05D * scale));
+        // 严格保持 32:16 = 2:1 的等大正方形像素比例（总长 2.10 * scale，总高 1.05 * scale -> halfHeight = 0.525 * scale）
+        float halfH = 0.525F * scale;
+
+        Vec3 ref = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 u0 = dir.cross(ref).normalize();
+        Vec3 v0 = dir.cross(u0).normalize();
+        double cr = Math.cos(rollRad);
+        double sr = Math.sin(rollRad);
+        Vec3 s1 = u0.scale(cr * halfH).add(v0.scale(sr * halfH));
+        Vec3 s2 = v0.scale(cr * halfH).subtract(u0.scale(sr * halfH));
+
+        // 1) 尾随翻滚的 3 粒纯正 MC 3D 蓝冰小方块残影颗粒（远 -> 近自然排列在矛尾后方）
+        for (int p = 2; p >= 0; p--) {
+            double backDist = (1.12D + p * 0.42D + ((age * 0.12D + p * 0.33D) % 0.38D)) * scale;
+            double ang = age * 0.28D + p * 2.1D + entitySeed;
+            Vec3 lateral = u0.scale(Math.cos(ang) * 0.14D * scale).add(v0.scale(Math.sin(ang) * 0.14D * scale));
+            Vec3 cubePos = pos.subtract(dir.scale(backDist)).add(lateral);
+            float cubeHalf = (0.092F - p * 0.018F) * scale;
+            Vec3 cubeAxis = new Vec3(Math.sin(ang) * 0.4D, 0.92D, Math.cos(ang) * 0.4D).normalize().scale(cubeHalf);
+            drawOrientedIceCuboid(mat, vc, cubePos.subtract(cubeAxis), cubePos.add(cubeAxis),
+                    cubeHalf, (float) ang, camPos, alpha * (0.92F - p * 0.18F));
+        }
+
+        // 2) 中轴嵌入一根扎实的 3D 蓝冰长方条脊核（保证迎头 0° 直视时也有厚实 MC 方块体积）
+        drawOrientedIceCuboid(mat, vc, pos.subtract(dir.scale(0.62D * scale)), pos.add(dir.scale(0.68D * scale)),
+                0.095F * scale, rollRad + 0.785F, camPos, alpha);
+
+        // 3) 十字正交双平面渲染 32x16 二值透明像素飞矛贴图（u: 0.0..0.5 为尾到尖，v: 0.75..1.0）
+        float eps = 0.002F;
+        float uTail = 0.00F + eps;
+        float uTip = 0.50F - eps;
+        float vTop = 0.75F + eps;
+        float vBot = 1.00F - eps;
+
+        putUvVertex(mat, vc, tail.add(s1), uTail, vTop, MC_SHADE_TOP, alpha);
+        putUvVertex(mat, vc, tip.add(s1), uTip, vTop, MC_SHADE_TOP, alpha);
+        putUvVertex(mat, vc, tip.subtract(s1), uTip, vBot, MC_SHADE_TOP, alpha);
+        putUvVertex(mat, vc, tail.subtract(s1), uTail, vBot, MC_SHADE_TOP, alpha);
+
+        putUvVertex(mat, vc, tail.add(s2), uTail, vTop, MC_SHADE_NS, alpha);
+        putUvVertex(mat, vc, tip.add(s2), uTip, vTop, MC_SHADE_NS, alpha);
+        putUvVertex(mat, vc, tip.subtract(s2), uTip, vBot, MC_SHADE_NS, alpha);
+        putUvVertex(mat, vc, tail.subtract(s2), uTail, vBot, MC_SHADE_NS, alpha);
+    }
+
+    // 无相之冰纯正 MC 方块+像素风「破土寒冰晶簇」：
+    // 由底层破冰翻起的 3D 蓝冰小方块、中下段倾斜阶梯 3D 蓝冰长方柱，以及顶端 1:2 等像素比例的十字二值像素冰笋/锯齿冰簇组成，
+    // 按到相机的真实距离由远及近画家排序，兼具原版方块厚重感与滴水石锥/紫水晶簇的纯正像素阶梯轮廓！
+    private static void drawMcPixelIceSpikeCluster(Matrix4f mat, VertexConsumer vc, Vec3 groundPos,
+                                                   float scale, float yawRad, Vec3 camPos, float alpha) {
         if (scale <= 0.02F || alpha <= 0.01F) {
             return;
         }
-        Vec3 mainTip = groundPos.add(0.0D, 3.15D * scale, 0.0D);
-        drawCrystalConeSpike(mat, vc, groundPos, mainTip, 0.52F * scale, el.midRgb, alpha * 0.72F);
-        drawCrystalConeSpike(mat, vc, groundPos.add(0.0D, 0.05D, 0.0D),
-                groundPos.add(0.0D, 2.85D * scale, 0.0D), 0.26F * scale, el.coreRgb, alpha * 0.96F);
+        // 共 9 个组件：0..3 为底座翻起蓝冰小方块，4..7 为四方错落斜插的「蓝冰方柱+锯齿像素侧簇」，8 为中央「二段阶梯蓝冰方柱+主像素冰笋」
+        int total = 9;
+        Vec3[] bases = new Vec3[total];
+        Vec3[] tips = new Vec3[total];
+        float[] widths = new float[total];
+        float[] rolls = new float[total];
+        int[] kinds = new int[total]; // 0=纯3D蓝冰方块, 1=方柱+侧簇像素片, 2=中央二段方柱+主冰笋像素片
+        double[] depths = new double[total];
+        int idx = 0;
+
+        // 1) 底座四周 4 块破土斜翻的 3D 蓝冰小方块（原版 blue_ice 碎块质感）
+        for (int b = 0; b < 4; b++) {
+            double ba = yawRad + b * (Math.PI * 0.5D) + 0.65D;
+            double bx = Math.cos(ba);
+            double bz = Math.sin(ba);
+            bases[idx] = groundPos.add(bx * 0.52D * scale, -0.06D, bz * 0.52D * scale);
+            tips[idx] = bases[idx].add(bx * 0.42D * scale, 0.52D * scale, bz * 0.42D * scale);
+            widths[idx] = 0.23F * scale;
+            rolls[idx] = (float) ba + 0.35F;
+            kinds[idx] = 0;
+            idx++;
+        }
+
+        // 2) 4 株高低倾角错落斜插的次级「3D 蓝冰方柱 + 16x32 双叉锯齿像素冰簇」
+        float[] subHeights = {2.16F, 1.64F, 1.96F, 1.52F};
+        float[] subSpreads = {0.78F, 0.88F, 0.82F, 0.92F};
+        double[] subAngles = {0.05D, 1.48D, 3.05D, 4.62D};
         for (int i = 0; i < 4; i++) {
-            double ang = yawRad + i * (Math.PI * 0.5D) + 0.35D;
+            double ang = yawRad + subAngles[i];
             double ox = Math.cos(ang);
             double oz = Math.sin(ang);
-            Vec3 subBase = groundPos.add(ox * 0.28D * scale, 0.0D, oz * 0.28D * scale);
-            Vec3 subTip = subBase.add(ox * 0.88D * scale, 1.92D * scale, oz * 0.88D * scale);
-            drawCrystalConeSpike(mat, vc, subBase, subTip, 0.30F * scale, el.midRgb, alpha * 0.68F);
-            drawCrystalConeSpike(mat, vc, subBase, subBase.lerp(subTip, 0.88D), 0.14F * scale, el.coreRgb, alpha * 0.90F);
+            bases[idx] = groundPos.add(ox * 0.26D * scale, -0.06D, oz * 0.26D * scale);
+            tips[idx] = bases[idx].add(ox * subSpreads[i] * scale, subHeights[i] * scale, oz * subSpreads[i] * scale);
+            widths[idx] = (0.42F + (i % 2 == 0 ? 0.06F : 0.0F)) * scale;
+            rolls[idx] = (float) ang + 0.25F;
+            kinds[idx] = 1;
+            idx++;
         }
+
+        // 3) 中央昂扬主冰晶柱（二段阶梯 3D 蓝冰方柱底座 + 顶部高耸 16x32 主像素冰笋冠）
+        bases[idx] = groundPos.add(0.0D, -0.08D, 0.0D);
+        tips[idx] = groundPos.add(Math.cos(yawRad) * 0.14D * scale, 3.32D * scale, Math.sin(yawRad) * 0.14D * scale);
+        widths[idx] = 0.72F * scale;
+        rolls[idx] = yawRad + 0.20F;
+        kinds[idx] = 2;
+
+        int[] order = new int[total];
+        for (int i = 0; i < total; i++) {
+            order[i] = i;
+            depths[i] = bases[i].lerp(tips[i], 0.35D).distanceToSqr(camPos);
+        }
+        for (int i = 1; i < total; i++) {
+            int key = order[i];
+            double kd = depths[key];
+            int j = i - 1;
+            while (j >= 0 && depths[order[j]] < kd) {
+                order[j + 1] = order[j];
+                j--;
+            }
+            order[j + 1] = key;
+        }
+
+        for (int i = 0; i < total; i++) {
+            int k = order[i];
+            if (kinds[k] == 0) {
+                drawOrientedIceCuboid(mat, vc, bases[k], tips[k], widths[k], rolls[k], camPos, alpha);
+            } else if (kinds[k] == 1) {
+                drawOrientedIceCuboid(mat, vc, bases[k], bases[k].lerp(tips[k], 0.46D), widths[k] * 0.44F, rolls[k], camPos, alpha);
+                drawCrossedPixelSpire(mat, vc, bases[k].lerp(tips[k], 0.10D), tips[k], widths[k], rolls[k] + 0.4F, true, alpha);
+            } else {
+                // 中央一阶厚蓝冰方柱 + 二阶收窄蓝冰方芯 + 顶端 16x32 二值像素主冰笋（严格 1:2 正方形像素比例）
+                drawOrientedIceCuboid(mat, vc, bases[k], bases[k].lerp(tips[k], 0.36D), widths[k] * 0.46F, rolls[k], camPos, alpha);
+                drawOrientedIceCuboid(mat, vc, bases[k].lerp(tips[k], 0.32D), bases[k].lerp(tips[k], 0.62D), widths[k] * 0.28F, rolls[k] + 0.35F, camPos, alpha);
+                drawCrossedPixelSpire(mat, vc, bases[k].lerp(tips[k], 0.14D), tips[k], widths[k], rolls[k] + 0.35F, false, alpha);
+            }
+        }
+    }
+
+    private static boolean isPerspectiveFrontFace(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 outNormal, Vec3 camPos) {
+        double cx = (p0.x + p1.x + p2.x) * (1.0D / 3.0D);
+        double cy = (p0.y + p1.y + p2.y) * (1.0D / 3.0D);
+        double cz = (p0.z + p1.z + p2.z) * (1.0D / 3.0D);
+        return outNormal.x * (camPos.x - cx) + outNormal.y * (camPos.y - cy) + outNormal.z * (camPos.z - cz) > 0.0D;
+    }
+
+    private static Vec3 computeOutwardTriNormal(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 outwardHint) {
+        Vec3 n = p1.subtract(p0).cross(p2.subtract(p0));
+        double len = n.length();
+        if (len < 1.0E-6D) {
+            double hLen = outwardHint.length();
+            return hLen < 1.0E-6D ? new Vec3(0.0D, 1.0D, 0.0D) : outwardHint.scale(1.0D / hLen);
+        }
+        n = n.scale(1.0D / len);
+        return n.dot(outwardHint) < 0.0D ? n.scale(-1.0D) : n;
     }
 
     // 旋转 3D 实体感立方棱块（用于无相之雷跳跃雷潮方块、无相之风天降风陨方块、无相之岩陨石岩块与元素弹体）
