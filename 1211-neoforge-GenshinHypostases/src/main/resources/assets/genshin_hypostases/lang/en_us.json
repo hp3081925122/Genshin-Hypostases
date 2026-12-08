@@ -102,6 +102,8 @@
   "message.genshin_hypostases.hydro_revival_start": "Hydro Hypostasis summoned 3 Revival Droplets! Block, knock back, or shatter them with Dendro/Cryo before they reach the core!",
   "message.genshin_hypostases.hydro_blaster_stun": "The Explosive Droplet's blast shook Hydro Hypostasis — its core is forced open!",
   "message.genshin_hypostases.dendro_ball_burned": "Flames burned away the vine sphere! Dendro Hypostasis's core is exposed!",
+  "message.genshin_hypostases.dendro_ring_burned": "Flames burned an escape gap in the Ring of Thorns — retreat before the 250% collapse blast!",
+  "message.genshin_hypostases.dendro_pith_scorched": "A thrown shell cube scorched a Restorative Pith back to withered state! Kite away from Piths!",
   "message.genshin_hypostases.dendro_pith_withered_hint": "Restorative Pith is scorched! Awaken it with Bone Meal, seeds, saplings, moss, or Dendro!",
   "message.genshin_hypostases.dendro_pith_quicken_hint": "Restorative Pith is purifying! Apply Trident, Redstone, or Electro to quicken purification speed by 3x!",
   "message.genshin_hypostases.dendro_revival_start": "Dendro Hypostasis entered purification! Awaken Restorative Piths with Bone Meal/plants and quicken with Electro!",

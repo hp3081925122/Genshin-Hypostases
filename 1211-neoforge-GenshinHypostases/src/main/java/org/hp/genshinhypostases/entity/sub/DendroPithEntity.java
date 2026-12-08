@@ -98,9 +98,24 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
         }
         int st = getPithState();
         if (st > STATE_WITHERED && this.tickCount % 10 == 0) {
-            // 常态每 10 刻推进 2.4%，雷活化态 3 倍效率每 10 刻推进 7.2%！
-            float gain = st == STATE_ACTIVATED ? 0.072F : 0.024F;
+            // 严格按原神精确速率：常态每秒 2.167%（每半秒 0.010835），雷活化态每秒 6.667%（每半秒 0.033335）
+            float gain = st == STATE_ACTIVATED ? 0.033335F : 0.010835F;
             owner.addPurificationProgress(gain);
+        }
+    }
+
+    // 净化阶段无相之草投掷的外壳方块砸中草芯时调用：强制打回枯焦态！
+    public void scorchByBossCube() {
+        if (this.level().isClientSide || getPithState() == STATE_WITHERED) {
+            return;
+        }
+        this.entityData.set(PITH_STATE, STATE_WITHERED);
+        this.playSound(SoundEvents.FIRE_EXTINGUISH, 1.15F, 0.80F);
+        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.DENDRO, this.position().add(0.0D, 0.8D, 0.0D), 1.25F);
+        refreshLabel();
+        DendroHypostasisEntity owner = resolveOwner();
+        if (owner != null) {
+            owner.notifyPithScorched();
         }
     }
 

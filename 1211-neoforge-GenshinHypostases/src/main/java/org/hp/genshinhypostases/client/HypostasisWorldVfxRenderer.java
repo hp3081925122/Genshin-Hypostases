@@ -333,6 +333,20 @@ public final class HypostasisWorldVfxRenderer {
                     drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.07D, 0.0D), fx.getParam() * 1.05F, age * 0.08F,
                             HypostasisElement.HYDRO, 0.74F * fade * pulse);
                 }
+                case HypostasisFxEntity.KIND_DENDRO_VINE_SPIKE -> {
+                    float r = fx.getParam();
+                    if (age < HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) {
+                        float warnP = age / HypostasisFxEntity.VINE_SPIKE_WARN_TICKS;
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), r * 1.1F, age * 0.16F, el.midRgb, 0.86F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.08D, 0.0D), r * (1.15F - warnP * 0.75F), -age * 0.24F, el.coreRgb, 0.94F);
+                    } else if (age < HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) {
+                        float p2 = (age - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) / (float) (HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS);
+                        drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.06D, 0.0D), r + p2 * 0.95F, age * 0.18F, el, 0.65F + 0.28F * p2);
+                    } else {
+                        float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) / 14.0F, 0.0F, 1.0F);
+                        drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.07D, 0.0D), (r + 0.95F) * 1.15F, age * 0.10F, el, 0.85F * fade);
+                    }
+                }
                 default -> {
                 }
             }
@@ -652,6 +666,12 @@ public final class HypostasisWorldVfxRenderer {
                     drawTaperedStreamTrail(mat, vc, pos.subtract(dir.scale(2.4D * sc)), pos.add(dir.scale(0.35D * sc)),
                             0.42F * sc, -age * 0.24F, HypostasisElement.HYDRO);
                 }
+                case HypostasisFxEntity.KIND_DENDRO_THROW_CUBE -> {
+                    Vec3 vel = fx.getDeltaMovement();
+                    Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
+                    drawTaperedStreamTrail(mat, vc, pos.subtract(dir.scale(2.1D)), pos.add(dir.scale(0.25D)),
+                            0.36F, -age * 0.22F, HypostasisElement.DENDRO);
+                }
                 case HypostasisFxEntity.KIND_HYDRO_WAVE_WALL -> {
                     // 翻涌巨浪：弧面卷曲的 3D 海浪墙（深海主浪体 + 前卷雪白浪尖 + 贴地浪花带）
                     float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
@@ -798,6 +818,21 @@ public final class HypostasisWorldVfxRenderer {
                     drawCrystalConeSpike(mat, vc, sp, tip, 0.28F, HypostasisElement.CRYO.midRgb, 0.72F);
                     drawCrystalConeSpike(mat, vc, sp, tip.lerp(sp, 0.12D), 0.15F, HypostasisElement.CRYO.coreRgb, 0.94F);
                 }
+            } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
+                // 荆棘囚环 18 株立式 3D 荆棘藤刺墙（若玩家用火烧出缺口则该扇区自动消失并燃起火星边缘！）
+                Vec3 base = lerpPos(dendro, pt);
+                float r = dendro.getContractingRingRadius();
+                float sway = Mth.sin((dendro.tickCount + pt) * 0.22F) * 0.22F;
+                for (int k = 0; k < 18; k++) {
+                    double ang = (Math.PI * 2.0D * k) / 18.0D;
+                    if (dendro.isAngleInBurnedGap(ang)) {
+                        continue;
+                    }
+                    Vec3 sp = base.add(Math.cos(ang) * r, 0.04D, Math.sin(ang) * r);
+                    Vec3 tip = sp.add(-Math.cos(ang) * (0.45D + sway), 2.35D, -Math.sin(ang) * (0.45D + sway));
+                    drawCrystalConeSpike(mat, vc, sp, tip, 0.30F, HypostasisElement.DENDRO.midRgb, 0.84F);
+                    drawCrystalConeSpike(mat, vc, sp, tip.lerp(sp, 0.16D), 0.15F, HypostasisElement.DENDRO.coreRgb, 0.96F);
+                }
             }
         }
 
@@ -892,6 +927,15 @@ public final class HypostasisWorldVfxRenderer {
                             drawCrystalConeSpike(mat, vc, pos.subtract(dir.scale(0.75D * sc)), pos.add(dir.scale(0.65D * sc)),
                                     0.24F * sc, el.midRgb, 0.82F);
                             drawOctahedronCrystal(mat, vc, pos, 0.18F * sc, 0.18F * sc, age * 0.35F, el.coreRgb, 0.96F);
+                        } else if (el == HypostasisElement.DENDRO) {
+                            // 无相之草「泥淖飞球」：带 6 枚外挑棘刺的腐化孢子球
+                            drawOctahedronCrystal(mat, vc, pos, 0.30F * sc, 0.30F * sc, age * 0.32F, el.midRgb, 0.88F);
+                            drawOctahedronCrystal(mat, vc, pos, 0.18F * sc, 0.18F * sc, -age * 0.40F, el.coreRgb, 0.96F);
+                            for (int spk = 0; spk < 6; spk++) {
+                                double a = age * 0.25D + spk * (Math.PI / 3.0D);
+                                Vec3 tip = pos.add(Math.cos(a) * 0.56D * sc, (spk % 2 == 0 ? 0.26D : -0.26D) * sc, Math.sin(a) * 0.56D * sc);
+                                drawCrystalConeSpike(mat, vc, pos, tip, 0.11F * sc, el.coreRgb, 0.92F);
+                            }
                         } else {
                             drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
                             drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
@@ -995,6 +1039,15 @@ public final class HypostasisWorldVfxRenderer {
                     float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
                     drawHydroWaveFoamTips(mat, vc, pos, fx.getAuxA(), Math.max(3.6F, fx.getAuxB()),
                             Math.max(2.0F, fx.getAuxC()), age, fade);
+                }
+                case HypostasisFxEntity.KIND_DENDRO_VINE_SPIKE -> {
+                    // 无相之草「荆棘地刺」：破土扭曲荆棘藤蔓 + 第 34 刻爆生次级荧光荆棘尖刺！
+                    drawDendroVineSpike3D(mat, vc, pos, Math.max(0.8F, fx.getAuxA()), fx.getAuxB(), age);
+                }
+                case HypostasisFxEntity.KIND_DENDRO_THROW_CUBE -> {
+                    // 无相之草净化阶段投掷的翻滚 3D 翠绿外壳立方块
+                    draw3DCubePrism(mat, vc, pos, Math.max(0.45F, fx.getParam()), fx.getAuxA() + age * 0.28F,
+                            age * 0.36F, el.midRgb, el.coreRgb, 0.95F);
                 }
                 case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
                     Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
@@ -1675,6 +1728,58 @@ public final class HypostasisWorldVfxRenderer {
             float flutter = 0.25F + 0.20F * Mth.sin(age * 0.65F + k * 1.1F);
             drawCrystalConeSpike(mat, vc, crest, crest.add(fwd.scale(0.55D)).add(0.0D, -0.35D + flutter, 0.0D),
                     0.18F, HypostasisElement.HYDRO.coreRgb, alpha * 0.90F);
+        }
+    }
+
+    // 无相之草「荆棘地刺」专属：破土扭曲主藤蔓 + 第 34 刻爆生放射状次级荧光尖刺
+    private static void drawDendroVineSpike3D(Matrix4f mat, VertexConsumer vc, Vec3 groundPos,
+                                              float scale, float yawRad, float age) {
+        HypostasisElement el = HypostasisElement.DENDRO;
+        if (age < HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) {
+            float pre = Mth.clamp(age / HypostasisFxEntity.VINE_SPIKE_WARN_TICKS, 0.0F, 1.0F);
+            drawCrystalConeSpike(mat, vc, groundPos, groundPos.add(0.0D, 0.65D * pre * scale, 0.0D),
+                    0.26F * scale, el.coreRgb, 0.78F * pre);
+            return;
+        }
+        float postFirst = age - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS;
+        float pop = Mth.clamp(postFirst / 3.5F, 0.0F, 1.0F);
+        float popEase = 1.0F - (1.0F - pop) * (1.0F - pop);
+        float fade = age > 40.0F ? (1.0F - Mth.clamp((age - 40.0F) / 8.0F, 0.0F, 1.0F)) : 1.0F;
+        if (fade <= 0.01F) {
+            return;
+        }
+
+        // 三段扭曲攀升的荆棘主藤蔓
+        Vec3 p0 = groundPos;
+        Vec3 p1 = groundPos.add(Math.cos(yawRad) * 0.28D * scale, 1.15D * popEase * scale, Math.sin(yawRad) * 0.28D * scale);
+        Vec3 p2 = groundPos.add(Math.cos(yawRad + 1.4D) * 0.32D * scale, 2.30D * popEase * scale, Math.sin(yawRad + 1.4D) * 0.32D * scale);
+        Vec3 tip = groundPos.add(Math.cos(yawRad + 2.4D) * 0.16D * scale, 3.45D * popEase * scale, Math.sin(yawRad + 2.4D) * 0.16D * scale);
+        drawCrystalConeSpike(mat, vc, p0, p1.add(0.0D, 0.25D, 0.0D), 0.38F * scale, el.midRgb, 0.88F * fade);
+        drawCrystalConeSpike(mat, vc, p1, p2.add(0.0D, 0.25D, 0.0D), 0.30F * scale, el.midRgb, 0.88F * fade);
+        drawCrystalConeSpike(mat, vc, p2, tip, 0.22F * scale, el.coreRgb, 0.96F * fade);
+
+        // 初次破土期藤身自带 6 根小侧刺
+        for (int i = 0; i < 6; i++) {
+            float hRatio = 0.22F + i * 0.12F;
+            Vec3 root = p0.lerp(tip, hRatio);
+            double a = yawRad + i * 1.15D;
+            Vec3 spTip = root.add(Math.cos(a) * 0.72D * popEase * scale, 0.22D * scale, Math.sin(a) * 0.72D * popEase * scale);
+            drawCrystalConeSpike(mat, vc, root, spTip, 0.13F * scale, el.coreRgb, 0.90F * fade);
+        }
+
+        // 第 34 刻爆生次级尖刺：藤身向外猛烈长出 10 根修长荧光荆棘大刺！
+        if (age >= HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) {
+            float secPop = Mth.clamp((age - HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) / 3.0F, 0.0F, 1.0F);
+            float secEase = 1.0F - (1.0F - secPop) * (1.0F - secPop);
+            for (int k = 0; k < 10; k++) {
+                float hRatio = 0.18F + (k % 5) * 0.16F;
+                Vec3 root = p0.lerp(tip, hRatio);
+                double a = yawRad + k * 0.6283D + 0.4D;
+                Vec3 spTip = root.add(Math.cos(a) * 1.95D * secEase * scale, (0.35D - (k % 2) * 0.25D) * scale,
+                        Math.sin(a) * 1.95D * secEase * scale);
+                drawCrystalConeSpike(mat, vc, root, spTip, 0.20F * scale, el.midRgb, 0.82F * fade);
+                drawCrystalConeSpike(mat, vc, root, root.lerp(spTip, 0.88D), 0.10F * scale, el.coreRgb, 0.98F * fade);
+            }
         }
     }
 

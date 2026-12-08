@@ -32,6 +32,7 @@ import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.ModRegistry;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.AnemoHypostasisEntity;
+import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
 import org.jetbrains.annotations.Nullable;
 
 // 七元素多用途世界特效、弹体、挥砍弧光与场地危险领域实体：
@@ -59,6 +60,12 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_HYDRO_DOLPHIN = 19;
     public static final int KIND_HYDRO_WAVE_WALL = 20;
     public static final int KIND_HYDRO_RAINSTORM = 21;
+    public static final int KIND_DENDRO_VINE_SPIKE = 22;
+    public static final int KIND_DENDRO_THROW_CUBE = 23;
+
+    public static final int VINE_SPIKE_WARN_TICKS = 10;
+    public static final int VINE_SPIKE_SECOND_TICKS = 34;
+    public static final int VINE_SPIKE_TOTAL_TICKS = 48;
 
     public static final int STRIKE_WARN_TICKS = 14;
     public static final int STRIKE_TOTAL_TICKS = 25;
@@ -569,6 +576,44 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
+    // 无相之草「荆棘地刺」专属：破土藤蔓（第 10 刻初次破土 20% → 第 34 刻次级生刺 50%；期间可被火元素提前烧毁！）
+    public static void spawnDendroVineSpike(Level level, AbstractHypostasisEntity owner, Vec3 groundPos,
+                                            float radius, double secondaryMultiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(groundPos.x, groundPos.y, groundPos.z);
+        fx.entityData.set(KIND, KIND_DENDRO_VINE_SPIKE);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.DENDRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, radius);
+        fx.entityData.set(AUX_A, 1.15F);
+        fx.entityData.set(AUX_B, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(MAX_LIFE, VINE_SPIKE_TOTAL_TICKS);
+        fx.dmgMultiplier = secondaryMultiplier;
+        level.addFreshEntity(fx);
+    }
+
+    // 无相之草净化阶段专属：投掷单个外壳立方体（60% 草伤；砸中愈疗草芯会强制将其打回枯焦态！）
+    public static void spawnDendroThrowCube(Level level, AbstractHypostasisEntity owner, Vec3 startPos,
+                                            Vec3 vel, double multiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(startPos.x, startPos.y, startPos.z);
+        fx.setDeltaMovement(vel);
+        fx.entityData.set(KIND, KIND_DENDRO_THROW_CUBE);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.DENDRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, 0.56F);
+        fx.entityData.set(AUX_A, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(MAX_LIFE, 65);
+        fx.dmgMultiplier = multiplier;
+        level.addFreshEntity(fx);
+    }
+
     public static void spawnHydroTrapBubble(Level level, AbstractHypostasisEntity owner, Vec3 groundPos, int lifeTicks) {
         spawnHydroTrapBubble(level, owner, groundPos, lifeTicks, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
     }
@@ -646,6 +691,8 @@ public final class HypostasisFxEntity extends Entity {
             case KIND_HYDRO_DOLPHIN -> tickHydroDolphin();
             case KIND_HYDRO_WAVE_WALL -> tickHydroWaveWall();
             case KIND_HYDRO_RAINSTORM -> tickHydroRainstorm();
+            case KIND_DENDRO_VINE_SPIKE -> tickDendroVineSpike();
+            case KIND_DENDRO_THROW_CUBE -> tickDendroThrowCube();
             default -> {
             }
         }
@@ -702,6 +749,11 @@ public final class HypostasisFxEntity extends Entity {
                 if (owner != null && splashScale >= 1.15F) {
                     owner.dealAreaSkillDamage(hp, 1.9D * splashScale, this.dmgMultiplier * 0.85D, 0.25D);
                 }
+                if (owner != null && getElement() == HypostasisElement.DENDRO && splashScale >= 1.10F) {
+                    // 无相之草「泥淖飞球」落地残留持续腐蚀草渍（5% ATK / 0.5s）
+                    spawnHazardZone(this.level(), owner, HypostasisElement.DENDRO, hp, 2.35F, 75,
+                            0.05D * GenshinHypostasesConfig.DENDRO_WIKI_DAMAGE_SCALE.get());
+                }
                 this.discard();
                 return;
             }
@@ -715,6 +767,10 @@ public final class HypostasisFxEntity extends Entity {
                     owner.inflictHypostasisDamage(v, this, dmg, 0.26D, -vel.x, -vel.z);
                     if (getParam() >= 1.15F) {
                         owner.dealAreaSkillDamage(v.position(), 1.8D * getParam(), this.dmgMultiplier * 0.55D, 0.22D);
+                    }
+                    if (getElement() == HypostasisElement.DENDRO && getParam() >= 1.10F) {
+                        spawnHazardZone(this.level(), owner, HypostasisElement.DENDRO, v.position(), 2.35F, 75,
+                                0.05D * GenshinHypostasesConfig.DENDRO_WIKI_DAMAGE_SCALE.get());
                     }
                     spawnBurst(this.level(), getElement(), v.position().add(0.0D, v.getBbHeight() * 0.5D, 0.0D), 0.85F * Math.max(1.0F, getParam()));
                     this.discard();
@@ -868,7 +924,6 @@ public final class HypostasisFxEntity extends Entity {
         }
         this.setPos(cur.x + vel.x, cur.y, cur.z + vel.z);
     }
-
     private void tickGeoStoneStele() {
         if (this.level().isClientSide) {
             return;
@@ -1244,7 +1299,6 @@ public final class HypostasisFxEntity extends Entity {
         }
         this.setPos(cur.x + vel.x, cur.y, cur.z + vel.z);
     }
-
     // 3D 暴雨漩涡降雨区缓漂与持续水伤 DoT
     private void tickHydroRainstorm() {
         Vec3 cur = this.position();
@@ -1271,6 +1325,133 @@ public final class HypostasisFxEntity extends Entity {
             }
         }
         this.setPos(cur.x + vel.x, cur.y, cur.z + vel.z);
+    }
+
+    // 允许玩家用火元素直接攻击或共鸣弹烧毁「荆棘地刺」
+    @Override
+    public boolean isPickable() {
+        return getKind() == KIND_DENDRO_VINE_SPIKE;
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (!this.level().isClientSide && getKind() == KIND_DENDRO_VINE_SPIKE) {
+            HypostasisElement el = AbstractHypostasisEntity.detectIncomingElement(this.level(), source);
+            if (el == HypostasisElement.PYRO) {
+                this.playSound(SoundEvents.FIRECHARGE_USE, 1.15F, 1.18F);
+                spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.3D, 0.0D), 1.55F);
+                this.discard();
+                return true;
+            }
+        }
+        return super.hurt(source, amount);
+    }
+
+    // 无相之草「荆棘地刺」：第 10 刻初次破土 20% 草伤，期间遇火烧毁，第 34 刻爆生次级尖刺 50% 草伤
+    private void tickDendroVineSpike() {
+        if (this.level().isClientSide) {
+            return;
+        }
+        // 检测附近火元素共鸣弹或着火方块，遇火立刻焚毁消除后续次级爆刺！
+        if (this.tickCount >= 4 && this.tickCount < VINE_SPIKE_SECOND_TICKS) {
+            List<HypostasisFxEntity> pyroBolts = this.level().getEntitiesOfClass(HypostasisFxEntity.class,
+                    this.getBoundingBox().inflate(2.2D, 3.4D, 2.2D),
+                    e -> e.isAlive() && e.getKind() == KIND_PLAYER_ELEMENT_BOLT && e.getElement() == HypostasisElement.PYRO);
+            if (!pyroBolts.isEmpty() || this.isOnFire()) {
+                this.playSound(SoundEvents.FIRECHARGE_USE, 1.15F, 1.15F);
+                spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.3D, 0.0D), 1.55F);
+                this.discard();
+                return;
+            }
+        }
+
+        AbstractHypostasisEntity owner = resolveBossOwner();
+        double r = getParam();
+        if (this.tickCount == VINE_SPIKE_WARN_TICKS) {
+            this.playSound(SoundEvents.CHERRY_WOOD_PLACE, 1.25F, 0.85F);
+            if (this.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.CHERRY_LEAVES, getX(), getY() + 1.2D, getZ(), 18, 0.55D, 1.2D, 0.55D, 0.08D);
+            }
+            if (owner != null) {
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier * 0.40D);
+                AABB box = new AABB(getX() - r, getY() - 0.6D, getZ() - r, getX() + r, getY() + 3.6D, getZ() + r);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
+                    double dx = v.getX() - getX();
+                    double dz = v.getZ() - getZ();
+                    if (dx * dx + dz * dz <= r * r && !isProtectedByGeoShieldDome(this.level(), v)) {
+                        owner.inflictElementalHypostasisDamage(v, this, dmg, 0.24D, -dx, -dz, HypostasisElement.DENDRO, false);
+                    }
+                }
+            }
+        } else if (this.tickCount == VINE_SPIKE_SECOND_TICKS) {
+            // 次级生刺爆发（50% ATK 草伤，范围略广于藤干）
+            this.playSound(SoundEvents.WOOD_BREAK, 1.35F, 0.92F);
+            spawnBurst(this.level(), HypostasisElement.DENDRO, this.position().add(0.0D, 1.5D, 0.0D), 1.65F);
+            if (owner != null) {
+                double burstR = r + 0.85D;
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                AABB box = new AABB(getX() - burstR, getY() - 0.6D, getZ() - burstR, getX() + burstR, getY() + 3.8D, getZ() + burstR);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
+                    double dx = v.getX() - getX();
+                    double dz = v.getZ() - getZ();
+                    if (dx * dx + dz * dz <= burstR * burstR && !isProtectedByGeoShieldDome(this.level(), v)) {
+                        owner.inflictElementalHypostasisDamage(v, this, dmg, 0.36D, -dx, -dz, HypostasisElement.DENDRO, false);
+                    }
+                }
+            }
+        }
+    }
+
+    // 无相之草净化阶段投掷的单个外壳立方体（60% 草伤；砸中愈疗草芯强制打回枯焦态！）
+    private void tickDendroThrowCube() {
+        Vec3 cur = this.position();
+        Vec3 vel = this.getDeltaMovement();
+        if (!this.level().isClientSide) {
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
+                sl.sendParticles(ParticleTypes.CHERRY_LEAVES, cur.x, cur.y, cur.z, 3, 0.25D, 0.25D, 0.25D, 0.03D);
+            }
+            // 优先检测是否砸中愈疗草芯：砸中即强制将其打回枯焦态！
+            List<DendroPithEntity> hitPiths = this.level().getEntitiesOfClass(DendroPithEntity.class,
+                    this.getBoundingBox().expandTowards(vel).inflate(1.25D), Entity::isAlive);
+            if (!hitPiths.isEmpty()) {
+                for (DendroPithEntity pith : hitPiths) {
+                    pith.scorchByBossCube();
+                }
+                this.playSound(SoundEvents.WOOD_BREAK, 1.3F, 0.78F);
+                spawnBurst(this.level(), HypostasisElement.DENDRO, cur, 1.5F);
+                this.discard();
+                return;
+            }
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            if (owner != null) {
+                List<LivingEntity> victims = this.level().getEntitiesOfClass(LivingEntity.class,
+                        this.getBoundingBox().expandTowards(vel).inflate(0.75D), owner::isValidCombatTarget);
+                if (!victims.isEmpty()) {
+                    LivingEntity v = victims.getFirst();
+                    float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                    owner.inflictElementalHypostasisDamage(v, this, dmg, 0.42D, -vel.x, -vel.z, HypostasisElement.DENDRO, false);
+                    this.playSound(SoundEvents.WOOD_BREAK, 1.25F, 0.85F);
+                    spawnBurst(this.level(), HypostasisElement.DENDRO, cur, 1.45F);
+                    this.discard();
+                    return;
+                }
+            }
+            Vec3 next = cur.add(vel);
+            HitResult hit = this.level().clip(new ClipContext(cur, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            if (hit.getType() != HitResult.Type.MISS) {
+                Vec3 hp = hit.getLocation();
+                for (DendroPithEntity pith : this.level().getEntitiesOfClass(DendroPithEntity.class,
+                        new AABB(hp.x - 1.9D, hp.y - 1.5D, hp.z - 1.9D, hp.x + 1.9D, hp.y + 2.5D, hp.z + 1.9D), Entity::isAlive)) {
+                    pith.scorchByBossCube();
+                }
+                this.playSound(SoundEvents.WOOD_BREAK, 1.25F, 0.80F);
+                spawnBurst(this.level(), HypostasisElement.DENDRO, hp.add(0.0D, 0.35D, 0.0D), 1.5F);
+                this.discard();
+                return;
+            }
+        }
+        this.setPos(cur.x + vel.x, cur.y + vel.y, cur.z + vel.z);
+        this.setDeltaMovement(vel.x, vel.y - 0.028D, vel.z);
     }
 
     private void tickHydroTrapBubble() {

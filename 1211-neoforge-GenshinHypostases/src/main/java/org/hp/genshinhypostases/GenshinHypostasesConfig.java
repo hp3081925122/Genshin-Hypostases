@@ -47,6 +47,7 @@ public final class GenshinHypostasesConfig {
     public static final ModConfigSpec.DoubleValue CRYO_WIKI_DAMAGE_SCALE;
     public static final ModConfigSpec.DoubleValue PYRO_WIKI_DAMAGE_SCALE;
     public static final ModConfigSpec.DoubleValue HYDRO_WIKI_DAMAGE_SCALE;
+    public static final ModConfigSpec.DoubleValue DENDRO_WIKI_DAMAGE_SCALE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -60,7 +61,7 @@ public final class GenshinHypostasesConfig {
         defineBossAttr(builder, HypostasisElement.CRYO, "无相之冰 (Daleth)", 500.0D, 17.5D, 15.0D);
         defineBossAttr(builder, HypostasisElement.PYRO, "无相之火 (Ayin)", 520.0D, 19.0D, 14.0D);
         defineBossAttr(builder, HypostasisElement.HYDRO, "无相之水 (He)", 540.0D, 20.5D, 13.0D);
-        defineBossAttr(builder, HypostasisElement.DENDRO, "无相之草 (Zayin)", 520.0D, 17.5D, 14.0D);
+        defineBossAttr(builder, HypostasisElement.DENDRO, "无相之草 (Zayin)", 540.0D, 18.0D, 14.0D);
         builder.pop();
 
         builder.comment("无相系列多段连招节奏、双阶段百分比狂暴、防御与场地复苏配置")
@@ -150,6 +151,9 @@ public final class GenshinHypostasesConfig {
         HYDRO_WIKI_DAMAGE_SCALE = builder
                 .comment("无相之水精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.25）")
                 .defineInRange("hydro_wiki_damage_scale", 1.25D, 0.2D, 20.0D);
+        DENDRO_WIKI_DAMAGE_SCALE = builder
+                .comment("无相之草精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
+                .defineInRange("dendro_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
         builder.pop();
 
         SPEC = builder.build();
