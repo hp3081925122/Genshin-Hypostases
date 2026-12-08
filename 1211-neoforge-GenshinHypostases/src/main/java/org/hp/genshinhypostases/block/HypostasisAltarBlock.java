@@ -85,7 +85,7 @@ public final class HypostasisAltarBlock extends BaseEntityBlock {
         if (level.getBlockEntity(pos) instanceof HypostasisAltarBlockEntity altar) {
             particle = switch (altar.getElement()) {
                 case ELECTRO -> ParticleTypes.PORTAL;
-                case ANEMO -> ParticleTypes.CLOUD;
+                case ANEMO -> HypostasisFxEntity.ANEMO_WIND_DUST;
                 case GEO -> HypostasisFxEntity.GEO_GOLD_DUST;
                 case CRYO -> ParticleTypes.SNOWFLAKE;
                 case PYRO -> ParticleTypes.FLAME;

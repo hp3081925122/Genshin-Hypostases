@@ -350,7 +350,7 @@ public final class HypostasisWorldVfxRenderer {
                                 radius * (1.10F - warnP * 0.82F), 0.0F, el.coreRgb, 0.88F);
                     } else {
                         float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius * 1.25F, 0.0F, el.coreRgb, fade * 0.72F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius * 1.25F, 0.0F, el.midRgb, fade * 0.80F);
                     }
                 }
                 case HypostasisFxEntity.KIND_CRYO_ICE_SPIKE -> {
@@ -397,34 +397,41 @@ public final class HypostasisWorldVfxRenderer {
                 }
                 case HypostasisFxEntity.KIND_UPWARD_WIND_FIELD -> {
                     float fade = progress > 0.88F ? (1.0F - progress) / 0.12F : 1.0F;
-                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), fx.getParam() * 1.10F, age * 0.08F, el.coreRgb, 0.56F * fade);
+                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), fx.getParam() * 1.10F, age * 0.10F, el.midRgb, 0.68F * fade);
                 }
                 case HypostasisFxEntity.KIND_GEO_SHIELD_DOME -> {
                     float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : 1.0F;
-                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), fx.getParam() * 1.04F, 0.0F, HypostasisElement.GEO.coreRgb, 0.74F * fade);
+                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), fx.getParam() * 1.04F, 0.0F, HypostasisElement.GEO.midRgb, 0.78F * fade);
                 }
                 case HypostasisFxEntity.KIND_MOVING_TORNADO -> {
                     float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : 1.0F;
-                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), 1.95F, age * 0.25F, el.coreRgb, 0.58F * fade);
+                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), 1.95F, age * 0.25F, el.midRgb, 0.66F * fade);
                 }
                 case HypostasisFxEntity.KIND_HYDRO_RAINSTORM -> {
                     float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 6.0F);
                     float pulse = 0.92F + 0.08F * Mth.sin(age * 0.36F);
-                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), fx.getParam() * 1.03F, 0.0F,
-                            HypostasisElement.HYDRO.midRgb, 0.62F * fade * pulse);
+                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), fx.getParam() * 1.03F, age * 0.06F,
+                            HypostasisElement.HYDRO.midRgb, 0.72F * fade * pulse);
+                    // 地面动态扩展的双重雨滴涟漪环
+                    float rip1 = (age * 0.085F) % 1.0F;
+                    float rip2 = (age * 0.085F + 0.5F) % 1.0F;
+                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.08D, 0.0D), fx.getParam() * (0.20F + rip1 * 0.78F), 0.0F,
+                            HypostasisElement.HYDRO.coreRgb, 0.55F * (1.0F - rip1) * fade);
+                    drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.09D, 0.0D), fx.getParam() * (0.20F + rip2 * 0.78F), 0.0F,
+                            HypostasisElement.HYDRO.coreRgb, 0.55F * (1.0F - rip2) * fade);
                 }
                 case HypostasisFxEntity.KIND_DENDRO_VINE_SPIKE -> {
                     float r = fx.getParam();
                     if (age < HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) {
                         float warnP = age / HypostasisFxEntity.VINE_SPIKE_WARN_TICKS;
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), r * 1.08F, 0.0F, el.midRgb, 0.70F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), r * 1.08F, 0.0F, el.midRgb, 0.76F);
                         drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.07D, 0.0D), r * (1.10F - warnP * 0.74F), 0.0F, el.coreRgb, 0.88F);
                     } else if (age < HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) {
                         float p2 = (age - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) / (float) (HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS);
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), r + p2 * 0.90F, 0.0F, el.coreRgb, 0.55F + 0.28F * p2);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), r + p2 * 0.90F, 0.0F, el.midRgb, 0.62F + 0.24F * p2);
                     } else {
                         float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) / 14.0F, 0.0F, 1.0F);
-                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), (r + 0.90F) * 1.12F, 0.0F, el.midRgb, 0.68F * fade);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), (r + 0.90F) * 1.12F, 0.0F, el.midRgb, 0.72F * fade);
                     }
                 }
                 default -> {
@@ -487,8 +494,11 @@ public final class HypostasisWorldVfxRenderer {
                     if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS) {
                         float p = Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
                         float fade = 1.0F - p;
+                        // 主冲击波使用高饱和元素中色，内圈叠一道细亮核心波，避免落点环惨白发灰
                         drawShockwaveQuad(mat, vc, pos.add(0.0D, 0.12D, 0.0D),
-                                fx.getParam() * (0.75F + p * 1.05F), age * 0.12F, el.coreRgb, fade * 0.95F);
+                                fx.getParam() * (0.78F + p * 1.08F), age * 0.12F, el.midRgb, fade * 0.92F);
+                        drawShockwaveQuad(mat, vc, pos.add(0.0D, 0.16D, 0.0D),
+                                fx.getParam() * (0.58F + p * 0.86F), -age * 0.15F, el.coreRgb, fade * 0.65F);
                     }
                 }
                 default -> {
@@ -705,13 +715,17 @@ public final class HypostasisWorldVfxRenderer {
                     }
                 }
                 case HypostasisFxEntity.KIND_UPWARD_WIND_FIELD -> {
+                    // 4 条双半径交错螺旋上升气流带，告别双丝弹簧感
                     float fade = progress > 0.88F ? (1.0F - progress) / 0.12F : 1.0F;
                     float r = fx.getParam();
-                    for (int s = 0; s < 2; s++) {
-                        float phase = age * 0.18F + (float) (Math.PI * s);
+                    for (int s = 0; s < 4; s++) {
+                        boolean inner = (s >= 2);
+                        float phase = age * (inner ? 0.28F : 0.18F) + (float) (Math.PI * (s % 2) + (inner ? 0.85D : 0.0D));
+                        float rb = inner ? r * 0.56F : r * 0.96F;
+                        float rt = inner ? r * 0.42F : r * 0.82F;
                         drawHelicalStreamRibbon(mat, vc, pos.add(0.0D, 0.1D, 0.0D),
-                                r * 0.92F, r * 0.75F, 5.8F, 1.5F, phase, 0.32F, -age * 0.10F,
-                                s == 0 ? el.coreRgb : el.midRgb, 0.56F * fade, 22);
+                                rb, rt, 5.8F, inner ? 2.1F : 1.6F, phase, inner ? 0.26F : 0.36F,
+                                -age * 0.12F, inner ? el.coreRgb : el.midRgb, (inner ? 0.68F : 0.64F) * fade, 24);
                     }
                 }
                 case HypostasisFxEntity.KIND_EXPANDING_WAVE -> {
@@ -722,21 +736,30 @@ public final class HypostasisWorldVfxRenderer {
                             curR, curR * 0.96F, 0.62F, 1.0F, age * 0.05F, 0.32F, -age * 0.12F, el.midRgb, fade * 0.72F, 36);
                 }
                 case HypostasisFxEntity.KIND_WIND_BLADE_WALL -> {
-                    // 无相之风「风蝶俯冲」二段：贴地横推的立式像素疾风气浪墙（3 层前拱气流幕 + 底部旋风环，去除刀光弧）
+                    // 无相之风「风蝶俯冲」二段：高耸前凸的 5 层立体像素疾风风暴墙 + 底部双旋风涡环
                     float fade = progress > 0.80F ? (1.0F - progress) / 0.20F : Math.min(1.0F, age / 3.0F);
                     float yawDeg = fx.getAuxA();
-                    float width = Math.max(3.5F, fx.getAuxB());
-                    float height = Math.max(3.0F, fx.getAuxC());
+                    float width = Math.max(4.4F, fx.getAuxB());
+                    float height = Math.max(3.8F, fx.getAuxC());
                     drawWindGustWall(mat, vc, pos, yawDeg, width, height, age, fade);
-                    drawTiltedStreamOrbit(mat, vc, pos.add(0.0D, 0.25D, 0.0D), width * 0.36F, 0.24F,
-                            age * 0.32F, 0.16F, -age * 0.14F, HypostasisElement.ANEMO.coreRgb, 0.72F * fade);
+                    drawTiltedStreamOrbit(mat, vc, pos.add(0.0D, 0.26D, 0.0D), width * 0.42F, 0.28F,
+                            age * 0.34F, 0.14F, -age * 0.16F, HypostasisElement.ANEMO.midRgb, 0.76F * fade);
+                    drawTiltedStreamOrbit(mat, vc, pos.add(0.0D, 0.55D, 0.0D), width * 0.28F, 0.22F,
+                            -age * 0.40F, -0.18F, -age * 0.18F, HypostasisElement.ANEMO.coreRgb, 0.72F * fade);
                 }
                 case HypostasisFxEntity.KIND_FALLING_SHELL_METEOR -> {
+                    // 高空下坠风陨/岩陨/熔火之柱：拉长彗星尾焰 + 环绕底部的双层破风/烈焰激波气环
                     if (age < HypostasisFxEntity.METEOR_FALL_TICKS) {
                         float fallP = Mth.clamp(age / HypostasisFxEntity.METEOR_FALL_TICKS, 0.0F, 1.0F);
-                        double yCur = Mth.lerp(fallP * fallP, 18.0D, 0.8D);
-                        drawFlowingBeamWithAlpha(mat, vc, pos.add(0.0D, yCur + 4.5D, 0.0D), pos.add(0.0D, yCur, 0.0D),
-                                fx.getAuxA() * 0.32F, -age * 0.28F, el, 0.72F);
+                        float cubeHalf = Math.max(0.55F, fx.getAuxA() * 0.5F);
+                        double yCur = Mth.lerp(fallP * fallP, 18.0D, cubeHalf);
+                        Vec3 meteorPos = pos.add(0.0D, yCur, 0.0D);
+                        drawFlowingBeamWithAlpha(mat, vc, meteorPos.add(0.0D, 6.8D, 0.0D), meteorPos.add(0.0D, -0.2D, 0.0D),
+                                cubeHalf * 0.78F, -age * 0.34F, el, 0.86F);
+                        drawTiltedStreamOrbit(mat, vc, meteorPos.add(0.0D, -cubeHalf * 0.35D, 0.0D),
+                                cubeHalf * 1.75F, 0.32F, age * 0.42F, 0.12F, -age * 0.22F, el.midRgb, 0.82F);
+                        drawTiltedStreamOrbit(mat, vc, meteorPos.add(0.0D, cubeHalf * 0.45D, 0.0D),
+                                cubeHalf * 1.32F, 0.22F, -age * 0.50F, -0.14F, -age * 0.24F, el.coreRgb, 0.78F);
                     }
                 }
                 case HypostasisFxEntity.KIND_HYDRO_DOLPHIN -> {
@@ -754,27 +777,34 @@ public final class HypostasisWorldVfxRenderer {
                             0.36F, -age * 0.22F, HypostasisElement.DENDRO);
                 }
                 case HypostasisFxEntity.KIND_HYDRO_WAVE_WALL -> {
-                    // 翻涌巨浪：弧面卷曲的 3D 海浪墙（深海主浪体 + 前卷雪白浪尖 + 贴地浪花带）
+                    // 翻涌巨浪 Pass 3 流光泡沫浪冠层（厚实海浪本体已在 Pass 5 用 T_HYDRO_BODY 实体化绘制）
                     float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
-                    drawRollingHydroWaveWall(mat, vc, pos, fx.getAuxA(), Math.max(3.6F, fx.getAuxB()),
-                            Math.max(2.0F, fx.getAuxC()), age, fade);
+                    drawHydroWaveFoamCrestStream(mat, vc, pos, fx.getAuxA(), Math.max(4.6F, fx.getAuxB()),
+                            Math.max(2.6F, fx.getAuxC()), age, fade);
                 }
                 case HypostasisFxEntity.KIND_HYDRO_RAINSTORM -> {
-                    // 暴雨漩涡降雨区：高空盘旋暴雨云环 + 10 道斜落发光雨幕丝带
+                    // 暴雨漩涡重构：顶部 3 层立体盘旋乌云涡斗 + 22 段错落高速斜落像素雨箭（彻底消灭“蓝鸟笼”直棍！）
                     float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 6.0F);
                     float r = fx.getParam();
-                    Vec3 cloudCenter = pos.add(0.0D, 6.0D, 0.0D);
-                    drawTiltedStreamOrbit(mat, vc, cloudCenter, r * 0.82F, 0.42F, age * 0.22F, 0.08F, -age * 0.12F,
-                            HypostasisElement.HYDRO.midRgb, 0.78F * fade);
-                    drawTiltedStreamOrbit(mat, vc, cloudCenter.add(0.0D, -0.35D, 0.0D), r * 0.56F, 0.30F, -age * 0.28F, -0.06F, -age * 0.14F,
-                            HypostasisElement.HYDRO.coreRgb, 0.72F * fade);
-                    for (int k = 0; k < 10; k++) {
-                        double ang = fx.getAuxA() + (Math.PI * 2.0D * k) / 10.0D + age * 0.03D;
-                        double rr = r * (0.28D + ((k * 37) % 10) * 0.065D);
-                        Vec3 top = pos.add(Math.cos(ang) * rr, 5.8D, Math.sin(ang) * rr);
-                        Vec3 bot = top.add(0.28D, -5.7D, -0.20D);
-                        drawFlowingBeamWithAlpha(mat, vc, top, bot, 0.095F, -age * 0.45F + k * 0.31F,
-                                HypostasisElement.HYDRO, 0.68F * fade);
+                    Vec3 cloudCenter = pos.add(0.0D, 5.9D, 0.0D);
+                    drawTiltedStreamOrbit(mat, vc, cloudCenter.add(0.0D, 0.35D, 0.0D), r * 1.02F, 0.56F, age * 0.20F, 0.06F, -age * 0.12F,
+                            HypostasisElement.HYDRO.haloRgb, 0.86F * fade);
+                    drawTiltedStreamOrbit(mat, vc, cloudCenter, r * 0.78F, 0.48F, -age * 0.26F, -0.05F, -age * 0.15F,
+                            HypostasisElement.HYDRO.midRgb, 0.84F * fade);
+                    drawTiltedStreamOrbit(mat, vc, cloudCenter.add(0.0D, -0.45D, 0.0D), r * 0.46F, 0.34F, age * 0.34F, 0.08F, -age * 0.18F,
+                            HypostasisElement.HYDRO.coreRgb, 0.76F * fade);
+                    for (int k = 0; k < 22; k++) {
+                        // 每条雨箭按独立相位从云底高速倾泻至地面，带 18° 斜风倾角与头尾渐隐
+                        float cycle = (age * 0.115F + ((k * 0.373F) % 1.0F)) % 1.0F;
+                        float dropFade = Mth.sin(cycle * Mth.PI);
+                        double ang = fx.getAuxA() + k * 2.39996D + age * 0.025D;
+                        double rr = r * (0.16D + ((k * 29) % 17) / 17.0D * 0.80D);
+                        double yHead = 5.45D - cycle * 5.25D;
+                        double streakLen = 1.45D + (k % 3) * 0.32D;
+                        Vec3 head = pos.add(Math.cos(ang) * rr + cycle * 0.95D, yHead, Math.sin(ang) * rr - cycle * 0.55D);
+                        Vec3 tail = head.add(-0.28D, streakLen, 0.16D);
+                        drawFlowingBeamWithAlpha(mat, vc, tail, head, 0.068F, -age * 0.55F + k * 0.27F,
+                                HypostasisElement.HYDRO, 0.78F * fade * dropFade);
                     }
                 }
                 default -> {
@@ -838,13 +868,19 @@ public final class HypostasisWorldVfxRenderer {
             float age = fx.getAge(pt);
             switch (fx.getKind()) {
                 case HypostasisFxEntity.KIND_HYDRO_TRAP_BUBBLE -> {
+                    // 双层晶莹蔚蓝像素禁锢水泡（外层浓郁蔚蓝保白天辨识度 + 内层反向旋动高光水膜）
                     float wobble = 0.07F * Mth.sin(age * 0.25F);
-                    drawTexturedSphereShell(mat, vc, pos.add(0.0D, 0.92D + wobble, 0.0D), 0.92F, age * 0.02F,
-                            HypostasisElement.HYDRO.coreRgb, 0.56F, 8, 16, 1.2F);
+                    Vec3 bc = pos.add(0.0D, 0.96D + wobble, 0.0D);
+                    drawTexturedSphereShell(mat, vc, bc, 0.96F, age * 0.022F,
+                            HypostasisElement.HYDRO.midRgb, 0.84F, 8, 16, 1.3F);
+                    drawTexturedSphereShell(mat, vc, bc, 0.78F, -age * 0.030F,
+                            HypostasisElement.HYDRO.coreRgb, 0.58F, 7, 14, 1.1F);
                 }
                 case HypostasisFxEntity.KIND_HYDRO_HEAL_ORB -> {
-                    drawTexturedSphereShell(mat, vc, pos, 0.55F, age * 0.03F,
-                            HypostasisElement.HYDRO.coreRgb, 0.78F, 7, 14, 1.0F);
+                    drawTexturedSphereShell(mat, vc, pos, 0.58F, age * 0.032F,
+                            HypostasisElement.HYDRO.midRgb, 0.86F, 7, 14, 1.1F);
+                    drawTexturedSphereShell(mat, vc, pos, 0.42F, -age * 0.040F,
+                            HypostasisElement.HYDRO.coreRgb, 0.66F, 6, 12, 1.0F);
                 }
                 default -> {
                 }
@@ -931,12 +967,10 @@ public final class HypostasisWorldVfxRenderer {
                             drawCrystalConeSpike(mat, vc, pos.add(-0.45D * sc, 0.0D, 0.0D), pos.add(0.45D * sc, 0.0D, 0.0D), 0.14F * sc, T_CRYSTAL_CORE, el.midRgb, 0.78F);
                             drawCrystalConeSpike(mat, vc, pos.add(0.0D, 0.0D, -0.45D * sc), pos.add(0.0D, 0.0D, 0.45D * sc), 0.14F * sc, T_CRYSTAL_CORE, el.midRgb, 0.78F);
                         } else if (el == HypostasisElement.PYRO) {
-                            // 无相之火：炽烈多面熔岩火球（白金内核 + 反向自旋熔岩外壳 + 逆向烈焰尾锥）
+                            // 无相之火熔岩火球：核心交由 Pass 6A/6B 炽焰火球加法渲染，此处仅保留逆向炽焰尾锥
                             Vec3 vel = fx.getDeltaMovement();
                             Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-                            drawOctahedronCrystal(mat, vc, pos, 0.26F * sc, 0.26F * sc, age * 0.48F, el.coreRgb, 0.98F);
-                            draw3DCubePrism(mat, vc, pos, 0.24F * sc, -age * 0.38F, age * 0.32F, el.midRgb, el.coreRgb, 0.86F);
-                            drawCrystalConeSpike(mat, vc, pos, pos.subtract(dir.scale(0.95D * sc)), 0.24F * sc, T_PYRO_WING, el.midRgb, 0.82F);
+                            drawCrystalConeSpike(mat, vc, pos, pos.subtract(dir.scale(1.05D * sc)), 0.26F * sc, T_PYRO_WING, el.midRgb, 0.88F);
                         } else if (el == HypostasisElement.HYDRO) {
                             // 无相之水：流线型碧海激流水枪弹体
                             Vec3 vel = fx.getDeltaMovement();
@@ -1030,10 +1064,12 @@ public final class HypostasisWorldVfxRenderer {
                     drawHydroDolphin3D(mat, vc, pos, fx.getDeltaMovement(), Math.max(0.75F, fx.getParam()), fade);
                 }
                 case HypostasisFxEntity.KIND_HYDRO_WAVE_WALL -> {
-                    // 翻涌巨浪浪尖迸溅的纯白泡沫星芒水花
+                    // 翻涌巨浪厚实像素海浪本体（Pass 5 T_HYDRO_BODY 晶莹实厚三段弧面浪壁 + 浪尖飞溅水花尖）
                     float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
-                    drawHydroWaveFoamTips(mat, vc, pos, fx.getAuxA(), Math.max(3.6F, fx.getAuxB()),
-                            Math.max(2.0F, fx.getAuxC()), age, fade);
+                    float w = Math.max(4.6F, fx.getAuxB());
+                    float h = Math.max(2.6F, fx.getAuxC());
+                    drawRollingHydroWaveWall(mat, vc, pos, fx.getAuxA(), w, h, age, fade);
+                    drawHydroWaveFoamTips(mat, vc, pos, fx.getAuxA(), w, h, age, fade);
                 }
                 case HypostasisFxEntity.KIND_DENDRO_VINE_SPIKE -> {
                     // 无相之草「荆棘地刺」：破土扭曲荆棘藤蔓 + 第 34 刻爆生次级荧光荆棘尖刺！
@@ -1053,7 +1089,7 @@ public final class HypostasisWorldVfxRenderer {
                     }
                 }
                 case HypostasisFxEntity.KIND_BURST -> {
-                    // 按元素差异化精简爆破核（雷火花已迁移至 Pass 6C 加法高压闪电层）
+                    // 按元素差异化精简爆破核（雷电走 Pass 6C 加法闪电；水/风/火走 Pass 6B 加法瞬闪星芒，彻底移除呆板八面体）
                     float fade = (1.0F - progress);
                     float r = fx.getParam() * (0.30F + progress * 1.20F);
                     if (el == HypostasisElement.GEO || el == HypostasisElement.CRYO || el == HypostasisElement.DENDRO) {
@@ -1065,9 +1101,6 @@ public final class HypostasisWorldVfxRenderer {
                             draw3DCubePrism(mat, vc, chip, 0.14F * fx.getParam() * fade,
                                     (float) theta + age * 0.25F, age * 0.32F, el.midRgb, el.coreRgb, fade * 0.88F);
                         }
-                    } else if (el != HypostasisElement.ELECTRO) {
-                        drawOctahedronCrystal(mat, vc, pos, 0.42F * fx.getParam() * (0.5F + progress * 0.9F),
-                                0.42F * fx.getParam() * (0.5F + progress * 0.9F), age * 0.25F, el.coreRgb, fade * 0.62F);
                     }
                 }
                 default -> {
@@ -1076,20 +1109,17 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // ==================== Pass 6A: 高能雷球实心电核压底层（常规 Alpha，昼间对比度护航） ====================
+    // ==================== Pass 6A: 高能雷球与炽焰火球实心核压底层（常规 Alpha，昼间对比度护航） ====================
 
     private static void renderElectroOrbSolidPass(Matrix4f mat, VertexConsumer vc,
                                                   List<HypostasisFxEntity> fxList,
                                                   Vec3 camRight, Vec3 camUp, float pt) {
-        HypostasisElement electro = HypostasisElement.ELECTRO;
         for (HypostasisFxEntity fx : fxList) {
-            if (fx.getElement() != electro) {
-                continue;
-            }
+            HypostasisElement el = fx.getElement();
             Vec3 pos = lerpPos(fx, pt);
             float age = fx.getAge(pt);
             int kind = fx.getKind();
-            if (kind == HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE) {
+            if (el == HypostasisElement.ELECTRO && kind == HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE) {
                 float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
                 float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
                 float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
@@ -1099,39 +1129,37 @@ public final class HypostasisWorldVfxRenderer {
                     Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
                     float pulse = 0.94F + 0.08F * Mth.sin(age * 0.65F + i);
                     float orbR = 0.46F * pulse;
-                    // 深紫压底电磁外环（让白天亮沙地/草地上也能呈现清晰浓郁的紫电光环）
                     drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.68F, age * 0.22F + i, camRight, camUp,
-                            ORB_TILE_HALO, electro.haloRgb, 0.50F * fade);
-                    // 实心深紫-亮白像素电核
+                            ORB_TILE_HALO, el.haloRgb, 0.50F * fade);
                     drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.10F, -age * 0.14F + i * 0.5F, camRight, camUp,
-                            ORB_TILE_CORE, electro.midRgb, 0.96F * fade);
+                            ORB_TILE_CORE, el.midRgb, 0.96F * fade);
                 }
-            } else if (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT) {
+            } else if ((el == HypostasisElement.ELECTRO || el == HypostasisElement.PYRO)
+                    && (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT)) {
+                // 无相之雷追踪雷球 & 无相之火炽焰火球共用实心压底球核，彻底告别透穿小方盒
                 float sc = Math.max(0.85F, fx.getParam());
                 float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
-                float orbR = 0.34F * sc * pulse;
+                float orbR = (el == HypostasisElement.PYRO ? 0.38F : 0.34F) * sc * pulse;
                 drawOrbBillboardQuad(mat, vc, pos, orbR * 1.65F, age * 0.28F, camRight, camUp,
-                        ORB_TILE_HALO, electro.haloRgb, 0.48F);
+                        ORB_TILE_HALO, el.haloRgb, 0.52F);
                 drawOrbBillboardQuad(mat, vc, pos, orbR * 1.08F, -age * 0.18F, camRight, camUp,
-                        ORB_TILE_CORE, electro.midRgb, 0.96F);
+                        ORB_TILE_CORE, el.midRgb, 0.96F);
             }
         }
     }
 
-    // ==================== Pass 6B: 高能雷球加法辉光层（外晕 + 双向自旋 3D 电浆球壳 + 炽白星芒） ====================
+    // ==================== Pass 6B: 高能雷球/火球/熔火柱/元素爆破加法辉光层 ====================
 
     private static void renderElectroOrbAdditivePass(Matrix4f mat, VertexConsumer vc,
                                                      List<HypostasisFxEntity> fxList,
                                                      Vec3 camRight, Vec3 camUp, Vec3 camLook, float pt) {
-        HypostasisElement electro = HypostasisElement.ELECTRO;
         for (HypostasisFxEntity fx : fxList) {
-            if (fx.getElement() != electro) {
-                continue;
-            }
+            HypostasisElement el = fx.getElement();
             Vec3 pos = lerpPos(fx, pt);
             float age = fx.getAge(pt);
+            float progress = Mth.clamp(age / Math.max(1, fx.getMaxLife()), 0.0F, 1.0F);
             int kind = fx.getKind();
-            if (kind == HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE) {
+            if (el == HypostasisElement.ELECTRO && kind == HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE) {
                 float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
                 float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
                 float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
@@ -1141,13 +1169,38 @@ public final class HypostasisWorldVfxRenderer {
                     Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
                     float pulse = 0.94F + 0.08F * Mth.sin(age * 0.65F + i);
                     float orbR = 0.46F * pulse;
-                    drawElectroOrbAdditiveLayers(mat, vc, orbPos, orbR, age, i * 1.15F, fade, camRight, camUp, camLook, electro);
+                    drawElectroOrbAdditiveLayers(mat, vc, orbPos, orbR, age, i * 1.15F, fade, camRight, camUp, camLook, el);
                 }
-            } else if (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT) {
+            } else if ((el == HypostasisElement.ELECTRO || el == HypostasisElement.PYRO)
+                    && (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT)) {
                 float sc = Math.max(0.85F, fx.getParam());
                 float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
-                float orbR = 0.34F * sc * pulse;
-                drawElectroOrbAdditiveLayers(mat, vc, pos, orbR, age, fx.getId() * 0.7F, 1.0F, camRight, camUp, camLook, electro);
+                float orbR = (el == HypostasisElement.PYRO ? 0.38F : 0.34F) * sc * pulse;
+                drawElectroOrbAdditiveLayers(mat, vc, pos, orbR, age, fx.getId() * 0.7F, 1.0F, camRight, camUp, camLook, el);
+            } else if (kind == HypostasisFxEntity.KIND_FALLING_SHELL_METEOR && el == HypostasisElement.PYRO
+                    && age < HypostasisFxEntity.METEOR_FALL_TICKS) {
+                // 熔火之柱下坠时叠加炽烈日冕加法火晕与核心星芒，告别孤单橙箱子
+                float fallP = Mth.clamp(age / HypostasisFxEntity.METEOR_FALL_TICKS, 0.0F, 1.0F);
+                float cubeHalf = Math.max(0.55F, fx.getAuxA() * 0.5F);
+                double yCur = Mth.lerp(fallP * fallP, 18.0D, cubeHalf);
+                Vec3 meteorPos = pos.add(0.0D, yCur, 0.0D);
+                drawOrbBillboardQuad(mat, vc, meteorPos.add(camLook.scale(0.3D)), cubeHalf * 2.45F,
+                        -age * 0.25F, camRight, camUp, ORB_TILE_HALO, el.midRgb, 0.82F);
+                drawOrbBillboardQuad(mat, vc, meteorPos.subtract(camLook.scale(cubeHalf * 0.75D)), cubeHalf * 1.65F,
+                        age * 0.20F, camRight, camUp, ORB_TILE_STAR, el.coreRgb, 0.88F);
+            } else if (kind == HypostasisFxEntity.KIND_HYDRO_HEAL_ORB) {
+                // 治愈水球叠加灵动碧蓝高光星芒
+                drawOrbBillboardQuad(mat, vc, pos.subtract(camLook.scale(0.25D)), 0.72F,
+                        age * 0.14F, camRight, camUp, ORB_TILE_STAR, el.coreRgb, 0.76F);
+            } else if (kind == HypostasisFxEntity.KIND_BURST
+                    && (el == HypostasisElement.HYDRO || el == HypostasisElement.ANEMO || el == HypostasisElement.PYRO)) {
+                // 水/风/火元素爆破改为清爽加法瞬闪星芒 + 脉冲扩散光晕（取代生硬八面体）
+                float fade = (1.0F - progress) * (1.0F - progress * 0.45F);
+                float sc = fx.getParam() * (0.55F + progress * 1.10F);
+                drawOrbBillboardQuad(mat, vc, pos.add(camLook.scale(0.15D)), sc * 1.15F,
+                        age * 0.22F + fx.getId(), camRight, camUp, ORB_TILE_HALO, el.midRgb, 0.68F * fade);
+                drawOrbBillboardQuad(mat, vc, pos.subtract(camLook.scale(0.15D)), sc * 1.35F,
+                        -age * 0.18F, camRight, camUp, ORB_TILE_STAR, el.coreRgb, 0.92F * fade);
             }
         }
     }
@@ -1283,10 +1336,10 @@ public final class HypostasisWorldVfxRenderer {
                     }
                     for (int i = 0; i < count; i++) {
                         boolean surge = ((i + boltStep) & 1) == 0;
-                        float hw = (surge ? 0.052F : 0.036F) * fade;
+                        float hw = (surge ? 0.072F : 0.052F) * fade;
                         drawJaggedLightning(mat, vc, centers[i], centers[(i + 1) % count],
-                                surge ? 0.28F : 0.18F, boltStep * 29 + i * 13 + fx.getId(),
-                                surge ? 7 : 5, hw, electro, (surge ? 0.94F : 0.72F) * fade);
+                                surge ? 0.34F : 0.22F, boltStep * 29 + i * 13 + fx.getId(),
+                                surge ? 7 : 5, hw, electro, (surge ? 0.96F : 0.82F) * fade);
                     }
                 }
                 case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
@@ -1529,7 +1582,7 @@ public final class HypostasisWorldVfxRenderer {
         return center.add(lx * cy - tz * sy, ty, lx * sy + tz * cy);
     }
 
-    // 无相之风「风蝶二段」专属：贴地横推的前拱立式像素疾风气浪墙（3 层横向流光风带，无横扫刀光弧）
+    // 无相之风「风蝶二段」专属：贴地横推的 5 层高耸前拱立体像素疾风风暴墙（无横扫刀光弧）
     private static void drawWindGustWall(Matrix4f mat, VertexConsumer vc, Vec3 center,
                                          float yawDeg, float width, float height, float age, float alpha) {
         if (alpha <= 0.01F) {
@@ -1538,25 +1591,27 @@ public final class HypostasisWorldVfxRenderer {
         float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
         Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
         Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
-        int segs = 10;
-        float halfW = width * 0.5F;
-        for (int band = 0; band < 3; band++) {
-            float yFrac = 0.22F + band * 0.28F;
+        int segs = 12;
+        float halfW = width * 0.52F;
+        for (int band = 0; band < 5; band++) {
+            float yFrac = 0.14F + band * 0.20F;
             float yCenter = height * yFrac;
-            float bandHalfH = height * (band == 1 ? 0.22F : 0.15F);
-            float uBase = -age * (0.18F + band * 0.04F);
-            float[] col = (band == 1) ? HypostasisElement.ANEMO.coreRgb : HypostasisElement.ANEMO.midRgb;
-            float bandAlpha = alpha * (band == 1 ? 0.88F : 0.72F);
+            float bandHalfH = height * (band == 2 ? 0.28F : 0.20F);
+            // 中上层顺势前倾，塑造迎面扑来的立体狂风弧墙
+            float fwdLean = (band - 1.5F) * 0.22F;
+            float uBase = -age * (0.20F + band * 0.045F) * ((band % 2 == 0) ? 1.0F : -1.0F);
+            float[] col = (band == 2 || band == 4) ? HypostasisElement.ANEMO.coreRgb : HypostasisElement.ANEMO.midRgb;
+            float bandAlpha = alpha * (band == 2 ? 0.92F : 0.78F);
             for (int i = 0; i < segs; i++) {
                 float t0 = (float) i / segs * 2.0F - 1.0F;
                 float t1 = (float) (i + 1) / segs * 2.0F - 1.0F;
-                float arch0 = (1.0F - t0 * t0) * 0.95F;
-                float arch1 = (1.0F - t1 * t1) * 0.95F;
+                float arch0 = (1.0F - t0 * t0) * 1.15F + fwdLean;
+                float arch1 = (1.0F - t1 * t1) * 1.15F + fwdLean;
                 Vec3 c0 = center.add(right.scale(t0 * halfW)).add(fwd.scale(arch0)).add(0.0D, yCenter, 0.0D);
                 Vec3 c1 = center.add(right.scale(t1 * halfW)).add(fwd.scale(arch1)).add(0.0D, yCenter, 0.0D);
                 Vec3 up = new Vec3(0.0D, bandHalfH, 0.0D);
-                float u0 = uBase + (float) i / segs * 2.2F;
-                float u1 = uBase + (float) (i + 1) / segs * 2.2F;
+                float u0 = uBase + (float) i / segs * 2.4F;
+                float u1 = uBase + (float) (i + 1) / segs * 2.4F;
                 drawUvQuad(mat, vc, c0.subtract(up), c1.subtract(up), c1.add(up), c0.add(up), u0, 0.0F, u1, 1.0F, col, bandAlpha);
             }
         }
@@ -1777,8 +1832,8 @@ public final class HypostasisWorldVfxRenderer {
                 float j2 = hashSigned(seed * 97 + i * 37) * env;
                 cur = cur.add(n1.scale(j1)).add(n2.scale(j2));
             }
-            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 1.9F, el.midRgb, alpha * 0.55F);
-            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 0.75F, el.coreRgb, alpha * 0.98F);
+            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 2.45F, el.midRgb, alpha * 0.74F);
+            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 0.82F, el.coreRgb, alpha * 0.98F);
 
             // 在第 1/3 和 2/3 节点处伸出锐利的分叉小支流电蛇！
             if (segments >= 7 && (i == segments / 3 || i == (segments * 2) / 3)) {
@@ -2047,7 +2102,37 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // 无相之水「翻涌巨浪」专属：宽幅前卷弧面 3D 海浪墙（Pass 3 流光纹理层）
+    // 无相之水「翻涌巨浪」Pass 3 流光浪冠沫带（点缀浪顶奔腾白浪高速流光）
+    private static void drawHydroWaveFoamCrestStream(Matrix4f mat, VertexConsumer vc, Vec3 center,
+                                                     float yawDeg, float width, float height, float age, float alpha) {
+        if (alpha <= 0.01F) {
+            return;
+        }
+        float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        int segs = 12;
+        float halfW = width * 0.50F;
+        float uBase = -age * 0.22F;
+        for (int i = 0; i < segs; i++) {
+            float t0 = (float) i / segs * 2.0F - 1.0F;
+            float t1 = (float) (i + 1) / segs * 2.0F - 1.0F;
+            float env0 = 0.60F + 0.40F * Mth.cos(t0 * Mth.HALF_PI);
+            float env1 = 0.60F + 0.40F * Mth.cos(t1 * Mth.HALF_PI);
+            float h0 = height * env0;
+            float h1 = height * env1;
+            float arch0 = (1.0F - t0 * t0) * 1.05F;
+            float arch1 = (1.0F - t1 * t1) * 1.05F;
+            Vec3 c0 = center.add(right.scale(t0 * halfW)).add(fwd.scale(arch0 + 1.15D)).add(0.0D, h0, 0.0D);
+            Vec3 c1 = center.add(right.scale(t1 * halfW)).add(fwd.scale(arch1 + 1.15D)).add(0.0D, h1, 0.0D);
+            Vec3 lip = fwd.scale(0.55D).add(0.0D, -0.35D, 0.0D);
+            float u0 = uBase + (float) i / segs * 2.6F;
+            float u1 = uBase + (float) (i + 1) / segs * 2.6F;
+            drawUvQuad(mat, vc, c0, c1, c1.add(lip), c0.add(lip), u0, 0.0F, u1, 1.0F, HypostasisElement.HYDRO.coreRgb, alpha * 0.94F);
+        }
+    }
+
+    // 无相之水「翻涌巨浪」Pass 5 厚实立体三段像素海浪墙（T_HYDRO_BODY 满屏实体水纹，告别空洞薄条！）
     private static void drawRollingHydroWaveWall(Matrix4f mat, VertexConsumer vc, Vec3 center,
                                                  float yawDeg, float width, float height, float age, float alpha) {
         if (alpha <= 0.01F) {
@@ -2058,31 +2143,32 @@ public final class HypostasisWorldVfxRenderer {
         Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
         int segs = 12;
         float halfW = width * 0.5F;
-        float uBase = -age * 0.14F;
 
         for (int i = 0; i < segs; i++) {
             float t0 = (float) i / segs * 2.0F - 1.0F;
             float t1 = (float) (i + 1) / segs * 2.0F - 1.0F;
-            float env0 = 0.55F + 0.45F * Mth.cos(t0 * Mth.HALF_PI);
-            float env1 = 0.55F + 0.45F * Mth.cos(t1 * Mth.HALF_PI);
+            float env0 = 0.60F + 0.40F * Mth.cos(t0 * Mth.HALF_PI);
+            float env1 = 0.60F + 0.40F * Mth.cos(t1 * Mth.HALF_PI);
             float h0 = height * env0;
             float h1 = height * env1;
-            float arch0 = (1.0F - t0 * t0) * 0.85F;
-            float arch1 = (1.0F - t1 * t1) * 0.85F;
+            float arch0 = (1.0F - t0 * t0) * 1.05F;
+            float arch1 = (1.0F - t1 * t1) * 1.05F;
 
             Vec3 b0 = center.add(right.scale(t0 * halfW)).add(fwd.scale(arch0));
             Vec3 b1 = center.add(right.scale(t1 * halfW)).add(fwd.scale(arch1));
-            Vec3 mid0 = b0.add(0.0D, h0 * 0.68D, 0.0D).add(fwd.scale(0.45D));
-            Vec3 mid1 = b1.add(0.0D, h1 * 0.68D, 0.0D).add(fwd.scale(0.45D));
-            Vec3 crest0 = b0.add(0.0D, h0, 0.0D).add(fwd.scale(1.18D));
-            Vec3 crest1 = b1.add(0.0D, h1, 0.0D).add(fwd.scale(1.18D));
+            Vec3 low0 = b0.add(0.0D, h0 * 0.42D, 0.0D).add(fwd.scale(0.18D));
+            Vec3 low1 = b1.add(0.0D, h1 * 0.42D, 0.0D).add(fwd.scale(0.18D));
+            Vec3 mid0 = b0.add(0.0D, h0 * 0.82D, 0.0D).add(fwd.scale(0.62D));
+            Vec3 mid1 = b1.add(0.0D, h1 * 0.82D, 0.0D).add(fwd.scale(0.62D));
+            Vec3 crest0 = b0.add(0.0D, h0, 0.0D).add(fwd.scale(1.28D));
+            Vec3 crest1 = b1.add(0.0D, h1, 0.0D).add(fwd.scale(1.28D));
 
-            float u0 = uBase + (float) i / segs * 2.5F;
-            float u1 = uBase + (float) (i + 1) / segs * 2.5F;
-            // 下段深蓝弧面浪身
-            drawUvQuad(mat, vc, b0, b1, mid1, mid0, u0, 0.0F, u1, 1.0F, HypostasisElement.HYDRO.midRgb, alpha * 0.82F);
-            // 上段前卷雪白浪头
-            drawUvQuad(mat, vc, mid0, mid1, crest1, crest0, u0, 0.0F, u1, 1.0F, HypostasisElement.HYDRO.coreRgb, alpha * 0.94F);
+            // 下段深海蓝厚重浪基
+            drawTileQuad(mat, vc, low0, low1, b1, b0, T_HYDRO_BODY, HypostasisElement.HYDRO.haloRgb, alpha * 0.90F);
+            // 中段湛蓝弧面主浪壁
+            drawTileQuad(mat, vc, mid0, mid1, low1, low0, T_HYDRO_BODY, HypostasisElement.HYDRO.midRgb, alpha * 0.92F);
+            // 上段前卷晶白泡沫浪冠
+            drawTileQuad(mat, vc, crest0, crest1, mid1, mid0, T_HYDRO_BODY, HypostasisElement.HYDRO.coreRgb, alpha * 0.95F);
         }
     }
 

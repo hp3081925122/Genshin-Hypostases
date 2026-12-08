@@ -62,7 +62,9 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_PYRO_BUTTERFLY = 18;
     public static final int KIND_HYDRO_DOLPHIN = 19;
 
-    // 岩元素琥珀金砂尘与草元素翠绿孢子尘（替代观感突兀的原版橙色涂蜡星点与粉色樱花瓣）
+    // 风/岩/草专属原版 Dust 粒子（替换夜间易变暗灰的 CLOUD、橙色涂蜡星点与粉色樱花瓣）
+    public static final DustParticleOptions ANEMO_WIND_DUST =
+            new DustParticleOptions(new Vector3f(0.42F, 0.96F, 0.86F), 1.05F);
     public static final DustParticleOptions GEO_GOLD_DUST =
             new DustParticleOptions(new Vector3f(0.94F, 0.72F, 0.24F), 1.15F);
     public static final DustParticleOptions DENDRO_SPORE_DUST =
@@ -167,7 +169,7 @@ public final class HypostasisFxEntity extends Entity {
     public static ParticleOptions particleFor(HypostasisElement el) {
         return switch (el) {
             case ELECTRO -> ParticleTypes.ELECTRIC_SPARK;
-            case ANEMO -> ParticleTypes.CLOUD;
+            case ANEMO -> ANEMO_WIND_DUST;
             case GEO -> GEO_GOLD_DUST;
             case CRYO -> ParticleTypes.SNOWFLAKE;
             case PYRO -> ParticleTypes.FLAME;
@@ -885,7 +887,7 @@ public final class HypostasisFxEntity extends Entity {
         if (!this.level().isClientSide) {
             AbstractHypostasisEntity owner = resolveBossOwner();
             if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
-                sl.sendParticles(ParticleTypes.CLOUD, cur.x, cur.y + 1.4D, cur.z, 8, 1.3D, 1.1D, 1.3D, 0.06D);
+                sl.sendParticles(ANEMO_WIND_DUST, cur.x, cur.y + 1.4D, cur.z, 8, 1.3D, 1.1D, 1.3D, 0.06D);
             }
             if (owner != null) {
                 float halfW = Math.max(1.5F, getParam());
@@ -1486,6 +1488,18 @@ public final class HypostasisFxEntity extends Entity {
         this.entityData.set(KIND, compound.getInt("Kind"));
         this.entityData.set(ELEMENT_ORD, compound.getInt("Element"));
         this.entityData.set(PARAM, compound.getFloat("Param"));
+        if (compound.contains("AuxA")) {
+            this.entityData.set(AUX_A, compound.getFloat("AuxA"));
+        }
+        if (compound.contains("AuxB")) {
+            this.entityData.set(AUX_B, compound.getFloat("AuxB"));
+        }
+        if (compound.contains("AuxC")) {
+            this.entityData.set(AUX_C, compound.getFloat("AuxC"));
+        }
+        if (compound.contains("MaxLife")) {
+            this.entityData.set(MAX_LIFE, Math.max(1, compound.getInt("MaxLife")));
+        }
     }
 
     @Override
@@ -1493,5 +1507,9 @@ public final class HypostasisFxEntity extends Entity {
         compound.putInt("Kind", getKind());
         compound.putInt("Element", this.entityData.get(ELEMENT_ORD));
         compound.putFloat("Param", getParam());
+        compound.putFloat("AuxA", getAuxA());
+        compound.putFloat("AuxB", getAuxB());
+        compound.putFloat("AuxC", getAuxC());
+        compound.putInt("MaxLife", getMaxLife());
     }
 }
