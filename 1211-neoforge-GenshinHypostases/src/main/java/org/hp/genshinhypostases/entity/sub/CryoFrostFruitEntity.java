@@ -29,6 +29,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 // 玩家站在霜之实后方挥击它，即可将其像棒球/恶魂火球一样高速击飞砸回无相之冰，一击轰碎大量复苏冰护盾！
 public final class CryoFrostFruitEntity extends PathfinderMob implements GeoEntity {
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("animation.cryo_frost_fruit.idle");
+    private static final RawAnimation ANIM_LAUNCH = RawAnimation.begin().thenLoop("animation.cryo_frost_fruit.launch");
 
     private static final EntityDataAccessor<Integer> OWNER_ID =
             SynchedEntityData.defineId(CryoFrostFruitEntity.class, EntityDataSerializers.INT);
@@ -140,9 +141,14 @@ public final class CryoFrostFruitEntity extends PathfinderMob implements GeoEnti
         return false;
     }
 
+    public boolean isLaunchedBack() {
+        return this.entityData.get(LAUNCHED_BACK);
+    }
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 0, s -> s.setAndContinue(ANIM_IDLE)));
+        controllers.add(new AnimationController<>(this, "main", 2,
+                s -> s.setAndContinue(this.isLaunchedBack() ? ANIM_LAUNCH : ANIM_IDLE)));
     }
 
     @Override
