@@ -8,7 +8,6 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
-import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -17,6 +16,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.AxeItem;
@@ -53,11 +53,8 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
             SynchedEntityData.defineId(BasaltPillarEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> RESONATING =
             SynchedEntityData.defineId(BasaltPillarEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Float> DURABILITY =
-            SynchedEntityData.defineId(BasaltPillarEntity.class, EntityDataSerializers.FLOAT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
-    private float maxDurability = 72.0F;
     @Nullable
     private LivingEntity lastBreaker = null;
 
@@ -68,7 +65,7 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 60.0D)
+                .add(Attributes.MAX_HEALTH, 72.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.0D);
     }
@@ -79,15 +76,25 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
         builder.define(OWNER_ID, -1);
         builder.define(REVIVAL_PILLAR, false);
         builder.define(RESONATING, false);
-        builder.define(DURABILITY, 36.0F);
     }
 
     public void bindOwner(GeoHypostasisEntity owner, boolean isRevivalPillar, float maxDur) {
         this.entityData.set(OWNER_ID, owner.getId());
         this.entityData.set(REVIVAL_PILLAR, isRevivalPillar);
-        this.maxDurability = maxDur;
-        this.entityData.set(DURABILITY, maxDur);
-        updateTitle();
+        float hp = Math.max(1.0F, maxDur);
+        AttributeInstance maxHpAttr = this.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHpAttr != null) {
+            maxHpAttr.setBaseValue(hp);
+        }
+        this.setHealth(hp);
+        // 使用真实实体血量反映耐久，不再用头顶名称拼接百分比
+        if (isRevivalPillar) {
+            this.setCustomName(Component.translatable("entity.genshin_hypostases.revival_basalt_pillar")
+                    .withStyle(HypostasisElement.GEO.chatColor));
+        } else {
+            this.setCustomName(null);
+        }
+        this.setCustomNameVisible(false);
     }
 
     public boolean isRevivalPillar() {
@@ -149,11 +156,10 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
                     .withStyle(HypostasisElement.GEO.chatColor), true);
         }
 
-        float rem = Math.max(0.0F, this.entityData.get(DURABILITY) - durCost);
-        this.entityData.set(DURABILITY, rem);
+        float rem = Math.max(0.0F, this.getHealth() - durCost);
+        this.setHealth(Math.max(0.01F, rem));
         this.playSound(heavyBreaker ? SoundEvents.DEEPSLATE_BREAK : SoundEvents.STONE_HIT, 1.15F, heavyBreaker ? 0.85F : 1.2F);
         this.hurtTime = 8;
-        updateTitle();
 
         if (rem <= 0.01F) {
             collapsePillar();
@@ -166,22 +172,12 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
         if (this.level().isClientSide || !this.isAlive() || chip <= 0.0F) {
             return;
         }
-        float rem = Math.max(0.0F, this.entityData.get(DURABILITY) - chip);
-        this.entityData.set(DURABILITY, rem);
+        float rem = Math.max(0.0F, this.getHealth() - chip);
+        this.setHealth(Math.max(0.01F, rem));
         this.hurtTime = 4;
-        updateTitle();
         if (rem <= 0.01F) {
             collapsePillar();
         }
-    }
-
-    private void updateTitle() {
-        int pct = Math.round(Mth.clamp(this.entityData.get(DURABILITY) / Math.max(1.0F, this.maxDurability), 0.0F, 1.0F) * 100.0F);
-        String key = isRevivalPillar()
-                ? "entity.genshin_hypostases.revival_basalt_pillar.status"
-                : "entity.genshin_hypostases.geo_basalt_pillar.status";
-        this.setCustomName(Component.translatable(key, pct).withStyle(HypostasisElement.GEO.chatColor));
-        this.setCustomNameVisible(true);
     }
 
     private void collapsePillar() {
@@ -209,6 +205,24 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
     @Override
     public boolean isPushable() {
         return false;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag compound) {
+        super.addAdditionalSaveData(compound);
+        compound.putBoolean("RevivalPillar", isRevivalPillar());
+        compound.putBoolean("Resonating", this.entityData.get(RESONATING));
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag compound) {
+        super.readAdditionalSaveData(compound);
+        if (compound.contains("RevivalPillar")) {
+            this.entityData.set(REVIVAL_PILLAR, compound.getBoolean("RevivalPillar"));
+        }
+        if (compound.contains("Resonating")) {
+            this.entityData.set(RESONATING, compound.getBoolean("Resonating"));
+        }
     }
 
     @Override

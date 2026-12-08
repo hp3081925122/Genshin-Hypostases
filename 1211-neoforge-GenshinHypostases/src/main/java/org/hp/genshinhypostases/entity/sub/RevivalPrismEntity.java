@@ -41,8 +41,6 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
 
     private static final EntityDataAccessor<Integer> OWNER_ID =
             SynchedEntityData.defineId(RevivalPrismEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Float> ENERGY =
-            SynchedEntityData.defineId(RevivalPrismEntity.class, EntityDataSerializers.FLOAT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     private int maxLifeTicks = 340;
@@ -55,7 +53,7 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 40.0D)
+                .add(Attributes.MAX_HEALTH, 30.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.0D);
     }
@@ -64,14 +62,12 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(OWNER_ID, -1);
-        builder.define(ENERGY, 30.0F);
     }
 
     public void bindOwner(ElectroHypostasisEntity owner, int durationTicks) {
         this.entityData.set(OWNER_ID, owner.getId());
-        this.entityData.set(ENERGY, 30.0F);
+        this.setHealth(this.getMaxHealth());
         this.maxLifeTicks = durationTicks + 20;
-        refreshTitle();
     }
 
     public int getOwnerId() {
@@ -85,7 +81,7 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
     }
 
     public float getEnergyRatio() {
-        return Mth.clamp(this.entityData.get(ENERGY) / 30.0F, 0.0F, 1.0F);
+        return Mth.clamp(this.getHealth() / Math.max(1.0F, this.getMaxHealth()), 0.0F, 1.0F);
     }
 
     @Override
@@ -161,19 +157,12 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
     }
 
     private void consumeEnergy(float delta, boolean reaction) {
-        float left = Math.max(0.0F, this.entityData.get(ENERGY) - delta);
-        this.entityData.set(ENERGY, left);
+        float left = Math.max(0.0F, this.getHealth() - delta);
+        this.setHealth(Math.max(0.01F, left));
         this.playSound(reaction ? SoundEvents.AMETHYST_CLUSTER_BREAK : SoundEvents.AMETHYST_BLOCK_CHIME, 1.1F, 1.3F);
-        refreshTitle();
         if (left <= 0.01F) {
             shatter();
         }
-    }
-
-    private void refreshTitle() {
-        this.setCustomName(Component.translatable("entity.genshin_hypostases.revival_prism.status",
-                Math.round(getEnergyRatio() * 100.0F)).withStyle(HypostasisElement.ELECTRO.chatColor));
-        this.setCustomNameVisible(true);
     }
 
     private void shatter() {
@@ -196,14 +185,18 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
     @Override
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
-        compound.putFloat("Energy", this.entityData.get(ENERGY));
+        compound.putInt("MaxLifeTicks", this.maxLifeTicks);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
+        if (compound.contains("MaxLifeTicks")) {
+            this.maxLifeTicks = compound.getInt("MaxLifeTicks");
+        }
+        // 兼容旧存档中的能量字段，映射到真实实体血量
         if (compound.contains("Energy")) {
-            this.entityData.set(ENERGY, compound.getFloat("Energy"));
+            this.setHealth(Mth.clamp(compound.getFloat("Energy"), 0.01F, this.getMaxHealth()));
         }
     }
 

@@ -7,11 +7,13 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
@@ -71,8 +73,14 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
     public void setup(HydroHypostasisEntity owner, int role) {
         this.entityData.set(OWNER_ID, owner.getId());
         this.entityData.set(ROLE, role);
-        // 治愈水滴 1 GU 水盾，爆裂水滴与复苏水滴均为 2 GU 水盾
+        // 治愈水滴 1 GU 水盾（12 HP），爆裂水滴与复苏水滴均为 2 GU 水盾（24 HP）
         this.hydroShieldGu = (role == ROLE_HEALER) ? 1.0F : 2.0F;
+        double maxHp = (role == ROLE_HEALER) ? 12.0D : 24.0D;
+        AttributeInstance maxHpAttr = this.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHpAttr != null) {
+            maxHpAttr.setBaseValue(maxHp);
+        }
+        this.setHealth((float) maxHp);
         String key = role == ROLE_HEALER
                 ? "entity.genshin_hypostases.hydro_droplet.healer"
                 : (role == ROLE_REVIVAL ? "entity.genshin_hypostases.hydro_droplet.revival" : "entity.genshin_hypostases.hydro_droplet.blaster");
@@ -204,9 +212,15 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
             guLoss = 0.42F;
         }
 
-        this.hydroShieldGu -= guLoss;
+        this.hydroShieldGu = Math.max(0.0F, this.hydroShieldGu - guLoss);
         boolean broken = this.hydroShieldGu <= 0.01F;
-        boolean res = super.hurt(source, broken ? this.getMaxHealth() * 2.0F : 1.0F);
+        float maxGu = (getRole() == ROLE_HEALER) ? 1.0F : 2.0F;
+        float targetHp = Mth.clamp((this.hydroShieldGu / maxGu) * this.getMaxHealth(), 0.01F, this.getMaxHealth());
+        float hpLoss = broken ? this.getMaxHealth() * 2.0F : Math.max(0.5F, this.getHealth() - targetHp);
+        boolean res = super.hurt(source, hpLoss);
+        if (!broken && this.isAlive()) {
+            this.setHealth(targetHp);
+        }
         if (broken || !this.isAlive()) {
             HydroHypostasisEntity owner = resolveOwner();
             if (getRole() == ROLE_BLASTER && owner != null) {

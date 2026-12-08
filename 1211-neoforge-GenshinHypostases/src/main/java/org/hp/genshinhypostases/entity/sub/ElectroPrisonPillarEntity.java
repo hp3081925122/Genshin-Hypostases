@@ -17,10 +17,15 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.hp.genshinhypostases.GenshinHypostasesConfig;
 import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
@@ -33,8 +38,8 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 // 无相之雷「落雷囚笼」八方创生雷柱子实体：
-// 落地砸击造成 100% ATK 雷伤；携带等价 4.4 GU 雷元素护盾，玩家可用火/冰/草等元素反应击碎柱子破开逃生缺口。
-public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity {
+// 落地砸击造成 100% ATK 雷伤；携带等价 4.4 GU 雷元素护盾（映射为真实实体血量），玩家可用火/冰/草等元素反应击碎柱子破开逃生缺口。
+public final class ElectroPrisonPillarEntity extends PathfinderMob implements GeoEntity {
     private static final float MAX_SHIELD_GAUGE = 44.0F;
     private static final RawAnimation ANIM_SEQ = RawAnimation.begin()
             .thenPlay("animation.electro_pillar.emerge")
@@ -46,23 +51,30 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
             SynchedEntityData.defineId(ElectroPrisonPillarEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> MAX_LIFE =
             SynchedEntityData.defineId(ElectroPrisonPillarEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Float> SHIELD_GAUGE =
-            SynchedEntityData.defineId(ElectroPrisonPillarEntity.class, EntityDataSerializers.FLOAT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     private double impactSkillMultiplier = 1.0D;
 
     public ElectroPrisonPillarEntity(EntityType<? extends ElectroPrisonPillarEntity> type, Level level) {
         super(type, level);
+        this.setNoGravity(true);
         this.noPhysics = true;
+        this.xpReward = 0;
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, MAX_SHIELD_GAUGE)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.0D);
     }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
         builder.define(OWNER_ID, -1);
         builder.define(PILLAR_INDEX, 0);
         builder.define(MAX_LIFE, 100);
-        builder.define(SHIELD_GAUGE, MAX_SHIELD_GAUGE);
     }
 
     public void setup(int ownerId, int index, int lifeTicks) {
@@ -73,7 +85,7 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
         this.entityData.set(OWNER_ID, ownerId);
         this.entityData.set(PILLAR_INDEX, index);
         this.entityData.set(MAX_LIFE, lifeTicks);
-        this.entityData.set(SHIELD_GAUGE, MAX_SHIELD_GAUGE);
+        this.setHealth(this.getMaxHealth());
         this.impactSkillMultiplier = impactMultiplier;
     }
 
@@ -86,16 +98,11 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
     }
 
     public float getShieldRatio() {
-        return Mth.clamp(this.entityData.get(SHIELD_GAUGE) / MAX_SHIELD_GAUGE, 0.0F, 1.0F);
+        return Mth.clamp(this.getHealth() / Math.max(1.0F, this.getMaxHealth()), 0.0F, 1.0F);
     }
 
     @Override
-    public boolean isPickable() {
-        return !this.isRemoved();
-    }
-
-    @Override
-    public InteractionResult interact(Player player, InteractionHand hand) {
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE)
                 || stack.is(Items.ICE) || stack.is(Items.PACKED_ICE) || stack.is(Items.BLUE_ICE)
@@ -110,7 +117,7 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
             }
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
-        return super.interact(player, hand);
+        return super.mobInteract(player, hand);
     }
 
     @Override
@@ -146,12 +153,13 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
             }
         }
         consumeShield(delta, reaction);
+        this.hurtTime = 8;
         return true;
     }
 
     private void consumeShield(float delta, boolean reaction) {
-        float left = Math.max(0.0F, this.entityData.get(SHIELD_GAUGE) - delta);
-        this.entityData.set(SHIELD_GAUGE, left);
+        float left = Math.max(0.0F, this.getHealth() - delta);
+        this.setHealth(Math.max(0.01F, left));
         this.playSound(reaction ? SoundEvents.AMETHYST_CLUSTER_BREAK : SoundEvents.AMETHYST_BLOCK_HIT, 1.0F, 1.25F);
         if (this.level() instanceof ServerLevel sl) {
             sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, this.getX(), this.getY() + 1.1D, this.getZ(),
@@ -163,7 +171,7 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
     }
 
     private void shatterPillar() {
-        if (this.isRemoved()) {
+        if (!this.isAlive()) {
             return;
         }
         this.playSound(SoundEvents.GLASS_BREAK, 1.1F, 0.85F);
@@ -174,6 +182,7 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
     @Override
     public void tick() {
         super.tick();
+        this.setDeltaMovement(Vec3.ZERO);
         if (!this.level().isClientSide) {
             Entity owner = this.level().getEntity(getOwnerId());
             if (this.tickCount == 5) {
@@ -191,19 +200,25 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag compound) {
+    public boolean isPushable() {
+        return false;
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag compound) {
+        super.readAdditionalSaveData(compound);
         this.entityData.set(OWNER_ID, compound.getInt("OwnerId"));
         this.entityData.set(PILLAR_INDEX, compound.getInt("PillarIndex"));
         if (compound.contains("ShieldGauge")) {
-            this.entityData.set(SHIELD_GAUGE, compound.getFloat("ShieldGauge"));
+            this.setHealth(Mth.clamp(compound.getFloat("ShieldGauge"), 0.01F, this.getMaxHealth()));
         }
     }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag compound) {
+    public void addAdditionalSaveData(CompoundTag compound) {
+        super.addAdditionalSaveData(compound);
         compound.putInt("OwnerId", getOwnerId());
         compound.putInt("PillarIndex", getPillarIndex());
-        compound.putFloat("ShieldGauge", this.entityData.get(SHIELD_GAUGE));
     }
 
     @Override

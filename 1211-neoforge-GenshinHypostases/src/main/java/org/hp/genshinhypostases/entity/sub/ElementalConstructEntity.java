@@ -16,6 +16,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -55,7 +56,6 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     private int maxLife = 300;
-    private float durability = 10.0F;
 
     public ElementalConstructEntity(EntityType<? extends ElementalConstructEntity> type, Level level) {
         super(type, level);
@@ -81,6 +81,7 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         e.entityData.set(OWNER_ID, owner.getId());
         e.entityData.set(INFUSED_ELEMENT_ORD, infusedElement.ordinal());
         e.maxLife = lifeTicks;
+        e.applyExactMaxHealth(1.0F);
         if (infusedElement != HypostasisElement.ANEMO) {
             e.setCustomName(Component.translatable("entity.genshin_hypostases.anemo_wind_orb.infused",
                     Component.translatable("element.genshin_hypostases." + infusedElement.id))
@@ -97,8 +98,8 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         e.entityData.set(CONSTRUCT_TYPE, TYPE_PYRO_TINDER);
         e.entityData.set(OWNER_ID, owner.getId());
         e.maxLife = lifeTicks;
-        // 原神标准 2 GU 火盾：水元素 1 次附着即刻秒灭
-        e.durability = 2.0F;
+        // 原神标准 2 GU 火盾映射为 20 点实体生命值：水元素 1 次附着即刻秒灭
+        e.applyExactMaxHealth(20.0F);
         e.setCustomName(Component.translatable("entity.genshin_hypostases.pyro_tinder").withStyle(HypostasisElement.PYRO.chatColor));
         e.setCustomNameVisible(true);
         level.addFreshEntity(e);
@@ -111,11 +112,19 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         e.entityData.set(CONSTRUCT_TYPE, TYPE_GEO_SHIELD_CRYSTAL);
         e.entityData.set(OWNER_ID, owner.getId());
         e.maxLife = lifeTicks;
-        e.durability = 4.0F;
+        e.applyExactMaxHealth(1.0F);
         e.setCustomName(Component.translatable("entity.genshin_hypostases.geo_shield_crystal").withStyle(HypostasisElement.GEO.chatColor));
         e.setCustomNameVisible(true);
         level.addFreshEntity(e);
         return e;
+    }
+
+    private void applyExactMaxHealth(float maxHp) {
+        AttributeInstance attr = this.getAttribute(Attributes.MAX_HEALTH);
+        if (attr != null) {
+            attr.setBaseValue(maxHp);
+        }
+        this.setHealth(maxHp);
     }
 
     @Override
@@ -166,8 +175,9 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
                 this.discard();
             }
         } else if (getConstructType() == TYPE_PYRO_TINDER && this.isInWaterRainOrBubble() && this.tickCount % 5 == 0) {
-            this.durability -= 0.70F;
-            if (this.durability <= 0.0F) {
+            float rem = Math.max(0.0F, this.getHealth() - 7.0F);
+            this.setHealth(Math.max(0.01F, rem));
+            if (rem <= 0.01F) {
                 extinguishTinder();
             }
         }
@@ -222,21 +232,26 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
             if (el == HypostasisElement.PYRO) {
                 return false;
             }
-            // 2 GU 火种：水元素 1 次直接秒灭，雷元素 2 次，冰风岩 3 次，常规攻击亦能缓慢削灭防止卡死
+            // 2 GU 火种（20 HP）：水元素 1 次直接秒灭，雷元素 2 次，冰风岩 3 次，常规攻击亦能缓慢削灭防止卡死
+            float hpCost;
             if (el == HypostasisElement.HYDRO) {
                 extinguishTinder();
+                return true;
             } else if (el == HypostasisElement.ELECTRO) {
-                this.durability -= 1.05F;
+                hpCost = 10.5F;
             } else if (el == HypostasisElement.CRYO || el == HypostasisElement.ANEMO || el == HypostasisElement.GEO) {
-                this.durability -= 0.72F;
+                hpCost = 7.2F;
             } else {
-                this.durability -= 0.42F;
+                hpCost = 4.2F;
                 if (source.getEntity() instanceof ServerPlayer sp) {
                     sp.displayClientMessage(Component.translatable("message.genshin_hypostases.pyro_tinder_hint")
                             .withStyle(HypostasisElement.HYDRO.chatColor), true);
                 }
             }
-            if (this.isAlive() && this.durability <= 0.0F) {
+            float rem = Math.max(0.0F, this.getHealth() - hpCost);
+            this.setHealth(Math.max(0.01F, rem));
+            this.hurtTime = 8;
+            if (this.isAlive() && rem <= 0.01F) {
                 extinguishTinder();
             }
             return true;

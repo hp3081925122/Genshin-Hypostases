@@ -9,6 +9,7 @@ import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
 import org.hp.genshinhypostases.entity.sub.CryoFrostFruitEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
 import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
@@ -34,6 +35,7 @@ public final class GenshinHypostases {
         event.put(ModRegistry.DENDRO_HYPOSTASIS.get(), AbstractHypostasisEntity.createBaseHypostasisAttributes().build());
 
         event.put(ModRegistry.REVIVAL_PRISM.get(), RevivalPrismEntity.createAttributes().build());
+        event.put(ModRegistry.ELECTRO_PILLAR.get(), ElectroPrisonPillarEntity.createAttributes().build());
         event.put(ModRegistry.GEO_BASALT_PILLAR.get(), BasaltPillarEntity.createAttributes().build());
         event.put(ModRegistry.ELEMENTAL_CONSTRUCT.get(), ElementalConstructEntity.createAttributes().build());
         event.put(ModRegistry.CRYO_FROST_FRUIT.get(), CryoFrostFruitEntity.createAttributes().build());
