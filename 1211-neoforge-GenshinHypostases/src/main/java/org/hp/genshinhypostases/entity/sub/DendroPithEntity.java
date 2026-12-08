@@ -139,6 +139,9 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
             }
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
+        if (!this.level().isClientSide && hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp) {
+            sendStateHint(sp, getPithState());
+        }
         return super.mobInteract(player, hand);
     }
 
@@ -160,17 +163,25 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
             upgradeState(STATE_NORMAL);
             return true;
         }
-        if (el == HypostasisElement.ELECTRO && cur >= STATE_NORMAL) {
+        if (el == HypostasisElement.ELECTRO && cur == STATE_NORMAL) {
             upgradeState(STATE_ACTIVATED);
             return true;
         }
         if (source.getEntity() instanceof ServerPlayer sp) {
-            String hintKey = cur == STATE_WITHERED
-                    ? "message.genshin_hypostases.dendro_pith_withered_hint"
-                    : "message.genshin_hypostases.dendro_pith_quicken_hint";
-            AbstractHypostasisEntity.sendThrottledCombatHint(sp, hintKey, HypostasisElement.DENDRO.chatColor);
+            sendStateHint(sp, cur);
         }
         return false;
+    }
+
+    // 仅在枯萎态与常态提示下一步激活/激化操作，已激化完成时不再弹出提示
+    private void sendStateHint(ServerPlayer sp, int state) {
+        if (state == STATE_WITHERED) {
+            AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.dendro_pith_withered_hint",
+                    HypostasisElement.DENDRO.chatColor);
+        } else if (state == STATE_NORMAL) {
+            AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.dendro_pith_quicken_hint",
+                    HypostasisElement.ELECTRO.chatColor);
+        }
     }
 
     private void upgradeState(int targetState) {
