@@ -200,6 +200,11 @@ public final class HypostasisWorldVfxRenderer {
             group.sort(Comparator.comparingInt(ElectroPrisonPillarEntity::getPillarIndex));
         }
 
+        // 全局按距相机由远及近排序特效实体，确保多道合围巨浪/冰簇/石碑在无深度写入通道下前后遮挡严丝合缝
+        fxList.sort((a, b) -> Double.compare(
+                lerpPos(b, pt).distanceToSqr(cam),
+                lerpPos(a, pt).distanceToSqr(cam)));
+
         // 先统一触发一次性距离衰减震屏反馈
         for (HypostasisFxEntity fx : fxList) {
             if (fx.getKind() == HypostasisFxEntity.KIND_BURST && fx.getParam() >= 1.15F) {
@@ -811,12 +816,6 @@ public final class HypostasisWorldVfxRenderer {
                     drawTaperedStreamTrail(mat, vc, pos.subtract(dir.scale(2.1D)), pos.add(dir.scale(0.25D)),
                             0.36F, -age * 0.22F, HypostasisElement.DENDRO);
                 }
-                case HypostasisFxEntity.KIND_HYDRO_WAVE_WALL -> {
-                    // 翻涌巨浪 Pass 3 流光泡沫浪冠层（厚实海浪本体已在 Pass 5 用 T_HYDRO_BODY 实体化绘制）
-                    float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
-                    drawHydroWaveFoamCrestStream(mat, vc, pos, fx.getAuxA(), Math.max(4.6F, fx.getAuxB()),
-                            Math.max(2.6F, fx.getAuxC()), age, fade);
-                }
                 case HypostasisFxEntity.KIND_HYDRO_RAINSTORM -> {
                     // 暴雨漩涡重构：顶部 3 层立体盘旋乌云涡斗 + 22 段错落高速斜落像素雨箭（彻底消灭“蓝鸟笼”直棍！）
                     float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 6.0F);
@@ -1184,12 +1183,11 @@ public final class HypostasisWorldVfxRenderer {
                     drawHydroDolphin3D(mat, vc, pos, fx.getDeltaMovement(), Math.max(0.75F, fx.getParam()), age, camPos, fade);
                 }
                 case HypostasisFxEntity.KIND_HYDRO_WAVE_WALL -> {
-                    // 翻涌巨浪厚实像素海浪本体（三段弧面方块浪壁 + 二值透明像素浪花飞沫冠）
+                    // 翻涌巨浪立体前卷像素海啸（全彩水平无缝原版水流 + 前卷纯白像素泡沫浪舌 + 3D 飞溅水珠小方块）
                     float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
                     float w = Math.max(4.6F, fx.getAuxB());
                     float h = Math.max(2.6F, fx.getAuxC());
-                    drawRollingHydroWaveWall(mat, vc, pos, fx.getAuxA(), w, h, age, fade);
-                    drawHydroWaveFoamTips(mat, vc, pos, fx.getAuxA(), w, h, age, fade);
+                    drawRollingHydroWaveWall(mat, vc, pos, fx.getAuxA(), w, h, age, camPos, fade);
                 }
                 case HypostasisFxEntity.KIND_DENDRO_VINE_SPIKE -> {
                     // 无相之草「荆棘地刺」：三段折角 3D 古藤木方柱 + 16x32 二值像素刺藤冠 + 第 34 刻爆生二值像素横刺刃！
@@ -2712,95 +2710,149 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // 无相之水「翻涌巨浪」Pass 3 流光浪冠沫带（点缀浪顶奔腾白浪高速流光）
-    private static void drawHydroWaveFoamCrestStream(Matrix4f mat, VertexConsumer vc, Vec3 center,
-                                                     float yawDeg, float width, float height, float age, float alpha) {
-        if (alpha <= 0.01F) {
-            return;
-        }
-        float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
-        Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
-        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
-        int segs = 12;
-        float halfW = width * 0.50F;
-        float uBase = -age * 0.22F;
-        for (int i = 0; i < segs; i++) {
-            float t0 = (float) i / segs * 2.0F - 1.0F;
-            float t1 = (float) (i + 1) / segs * 2.0F - 1.0F;
-            float env0 = 0.60F + 0.40F * Mth.cos(t0 * Mth.HALF_PI);
-            float env1 = 0.60F + 0.40F * Mth.cos(t1 * Mth.HALF_PI);
-            float h0 = height * env0;
-            float h1 = height * env1;
-            float arch0 = (1.0F - t0 * t0) * 1.05F;
-            float arch1 = (1.0F - t1 * t1) * 1.05F;
-            Vec3 c0 = center.add(right.scale(t0 * halfW)).add(fwd.scale(arch0 + 1.15D)).add(0.0D, h0, 0.0D);
-            Vec3 c1 = center.add(right.scale(t1 * halfW)).add(fwd.scale(arch1 + 1.15D)).add(0.0D, h1, 0.0D);
-            Vec3 lip = fwd.scale(0.55D).add(0.0D, -0.35D, 0.0D);
-            float u0 = uBase + (float) i / segs * 2.6F;
-            float u1 = uBase + (float) (i + 1) / segs * 2.6F;
-            drawUvQuad(mat, vc, c0, c1, c1.add(lip), c0.add(lip), u0, 0.0F, u1, 1.0F, HypostasisElement.HYDRO.coreRgb, alpha * 0.94F);
-        }
-    }
-
-    // 无相之水「翻涌巨浪」Pass 5 厚实立体三段像素海浪墙（T_HYDRO_BODY 满屏实体水纹，告别空洞薄条！）
+    // 无相之水「翻涌巨浪」全彩立体前卷《我的世界》像素海浪（彻底淘汰灰色水泥浪顶与黑框小皇冠贴纸！）
+    // 含：厚实立体后坡浪背 + 前壁内凹原版水流墙 + 向前翻卷下垂的二值纯白泡沫锯齿浪舌 + 贴地前冲泡沫脚 + 10 粒飞溅 3D 水珠小方块
     private static void drawRollingHydroWaveWall(Matrix4f mat, VertexConsumer vc, Vec3 center,
-                                                 float yawDeg, float width, float height, float age, float alpha) {
+                                                 float yawDeg, float width, float height,
+                                                 float age, Vec3 camPos, float alpha) {
         if (alpha <= 0.01F) {
             return;
         }
         float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
         Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
         Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
-        int segs = 12;
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
+        int segs = 8;
         float halfW = width * 0.5F;
 
-        for (int i = 0; i < segs; i++) {
-            float t0 = (float) i / segs * 2.0F - 1.0F;
-            float t1 = (float) (i + 1) / segs * 2.0F - 1.0F;
-            float env0 = 0.60F + 0.40F * Mth.cos(t0 * Mth.HALF_PI);
-            float env1 = 0.60F + 0.40F * Mth.cos(t1 * Mth.HALF_PI);
-            float h0 = height * env0;
-            float h1 = height * env1;
-            float arch0 = (1.0F - t0 * t0) * 1.05F;
-            float arch1 = (1.0F - t1 * t1) * 1.05F;
+        // 全彩无缝海浪 3 格精确 UV 范围（1:1 正方形像素密度、非对称无缝平铺，彻底消除葫芦重复纹与水泥灰）
+        float uFoam0 = 0.5015F, uFoam1 = 0.6235F;
+        float uMid0 = 0.6265F, uMid1 = 0.7485F;
+        float uDeep0 = 0.7515F, uDeep1 = 0.8735F;
+        float vTop = 0.503F, vBot = 0.747F;
+        float[] backShade = {0.86F, 0.90F, 0.96F};
 
-            Vec3 b0 = center.add(right.scale(t0 * halfW)).add(fwd.scale(arch0));
-            Vec3 b1 = center.add(right.scale(t1 * halfW)).add(fwd.scale(arch1));
-            Vec3 low0 = b0.add(0.0D, h0 * 0.42D, 0.0D).add(fwd.scale(0.18D));
-            Vec3 low1 = b1.add(0.0D, h1 * 0.42D, 0.0D).add(fwd.scale(0.18D));
-            Vec3 mid0 = b0.add(0.0D, h0 * 0.82D, 0.0D).add(fwd.scale(0.62D));
-            Vec3 mid1 = b1.add(0.0D, h1 * 0.82D, 0.0D).add(fwd.scale(0.62D));
-            Vec3 crest0 = b0.add(0.0D, h0, 0.0D).add(fwd.scale(1.28D));
-            Vec3 crest1 = b1.add(0.0D, h1, 0.0D).add(fwd.scale(1.28D));
+        boolean camInFront = camPos.subtract(center).dot(fwd) >= -0.15D;
 
-            // 下段深海蓝厚重浪基
-            drawTileQuad(mat, vc, low0, low1, b1, b0, T_HYDRO_BODY, HypostasisElement.HYDRO.haloRgb, alpha * 0.90F);
-            // 中段湛蓝弧面主浪壁
-            drawTileQuad(mat, vc, mid0, mid1, low1, low0, T_HYDRO_BODY, HypostasisElement.HYDRO.midRgb, alpha * 0.92F);
-            // 上段前卷晶白泡沫浪冠
-            drawTileQuad(mat, vc, crest0, crest1, mid1, mid0, T_HYDRO_BODY, HypostasisElement.HYDRO.coreRgb, alpha * 0.95F);
+        for (int pass = 0; pass < 2; pass++) {
+            boolean drawBack = camInFront ? (pass == 0) : (pass == 1);
+            for (int i = 0; i < segs; i++) {
+                float t0 = (float) i / segs * 2.0F - 1.0F;
+                float t1 = (float) (i + 1) / segs * 2.0F - 1.0F;
+                // 左右两翼柔和收低接地，中央澎湃隆起，前卷浪舌集中在高耸浪峰区（curlEnv = c^1.7）
+                float c0 = Math.max(0.0F, Mth.cos(t0 * Mth.HALF_PI));
+                float c1 = Math.max(0.0F, Mth.cos(t1 * Mth.HALF_PI));
+                float env0 = 0.14F + 0.86F * (float) Math.pow(c0, 0.78D);
+                float env1 = 0.14F + 0.86F * (float) Math.pow(c1, 0.78D);
+                float curl0 = (float) Math.pow(c0, 1.55D);
+                float curl1 = (float) Math.pow(c1, 1.55D);
+                float bob0 = 0.06F * Mth.sin(age * 0.45F + i * 1.15F) * env0;
+                float bob1 = 0.06F * Mth.sin(age * 0.45F + (i + 1) * 1.15F) * env1;
+                float h0 = height * env0 + bob0;
+                float h1 = height * env1 + bob1;
+
+                float arch0 = (1.0F - t0 * t0) * 0.95F;
+                float arch1 = (1.0F - t1 * t1) * 0.95F;
+                Vec3 b0 = center.add(right.scale(t0 * halfW)).add(fwd.scale(arch0));
+                Vec3 b1 = center.add(right.scale(t1 * halfW)).add(fwd.scale(arch1));
+
+                Vec3 peak0 = b0.add(0.0D, h0 * 0.95D, 0.0D).add(fwd.scale(0.82D * env0));
+                Vec3 peak1 = b1.add(0.0D, h1 * 0.95D, 0.0D).add(fwd.scale(0.82D * env1));
+
+                if (drawBack) {
+                    // 立体后坡浪背（两段式饱满斜坡，让海浪从侧面与背后看拥有真实厚重水体体积）
+                    Vec3 tail0 = b0.subtract(fwd.scale(1.08D * env0)).add(0.0D, 0.02D, 0.0D);
+                    Vec3 tail1 = b1.subtract(fwd.scale(1.08D * env1)).add(0.0D, 0.02D, 0.0D);
+                    Vec3 bMid0 = b0.subtract(fwd.scale(0.14D * env0)).add(0.0D, h0 * 0.54D, 0.0D);
+                    Vec3 bMid1 = b1.subtract(fwd.scale(0.14D * env1)).add(0.0D, h1 * 0.54D, 0.0D);
+
+                    drawUvQuad(mat, vc, bMid0, bMid1, tail1, tail0, uDeep0, vTop, uDeep1, vBot, backShade, alpha * 0.94F);
+                    drawUvQuad(mat, vc, peak0, peak1, bMid1, bMid0, uMid0, vTop, uMid1, vBot, backShade, alpha * 0.96F);
+                } else {
+                    // 前壁内凹水墙 + 贴地前冲白沫浪脚 + 中央高浪峰向前翻卷下垂的纯白像素泡沫锯齿浪舌
+                    Vec3 foot0 = b0.add(fwd.scale(0.24D * env0)).add(0.0D, 0.02D, 0.0D);
+                    Vec3 foot1 = b1.add(fwd.scale(0.24D * env1)).add(0.0D, 0.02D, 0.0D);
+                    Vec3 foamFoot0 = b0.add(fwd.scale(0.24D * env0 + 0.52D * curl0)).add(0.0D, 0.035D, 0.0D);
+                    Vec3 foamFoot1 = b1.add(fwd.scale(0.24D * env1 + 0.52D * curl1)).add(0.0D, 0.035D, 0.0D);
+                    Vec3 belly0 = b0.add(fwd.scale(0.36D * env0)).add(0.0D, h0 * 0.44D, 0.0D);
+                    Vec3 belly1 = b1.add(fwd.scale(0.36D * env1)).add(0.0D, h1 * 0.44D, 0.0D);
+                    Vec3 curlLip0 = peak0.add(fwd.scale(0.58D * curl0)).add(0.0D, -0.02D * h0, 0.0D);
+                    Vec3 curlLip1 = peak1.add(fwd.scale(0.58D * curl1)).add(0.0D, -0.02D * h1, 0.0D);
+                    Vec3 curlTip0 = curlLip0.add(fwd.scale(0.24D * curl0)).add(0.0D, -0.28D * h0 * curl0, 0.0D);
+                    Vec3 curlTip1 = curlLip1.add(fwd.scale(0.24D * curl1)).add(0.0D, -0.28D * h1 * curl1, 0.0D);
+
+                    if (curl0 > 0.05F || curl1 > 0.05F) {
+                        drawUvQuad(mat, vc, foamFoot0, foamFoot1, foot1, foot0, uFoam0, vTop, uFoam1, vBot, MC_SHADE_TOP, alpha * 0.92F);
+                    }
+                    drawUvQuad(mat, vc, belly0, belly1, foot1, foot0, uDeep0, vTop, uDeep1, vBot, MC_SHADE_TOP, alpha * 0.95F);
+                    drawUvQuad(mat, vc, peak0, peak1, belly1, belly0, uMid0, vTop, uMid1, vBot, MC_SHADE_TOP, alpha * 0.97F);
+                    if (curl0 > 0.04F || curl1 > 0.04F) {
+                        drawUvQuad(mat, vc, curlLip0, curlLip1, peak1, peak0, uFoam0, 0.565F, uFoam1, vBot, MC_SHADE_TOP, alpha * 0.99F);
+                        drawUvQuad(mat, vc, curlTip0, curlTip1, curlLip1, curlLip0, uFoam0, vTop, uFoam1, 0.645F, MC_SHADE_TOP, alpha);
+                    }
+                }
+            }
+        }
+
+        // 沿翻卷浪冠前方飞溅跳动的 10 粒全彩 3D 像素小水珠与白沫小方块（零黑框、零灰斑，纯正原版水花粒子质感）
+        for (int k = 0; k < 10; k++) {
+            float t = ((k + 0.5F) / 10.0F) * 1.76F - 0.88F;
+            float env = 0.25F + 0.75F * Mth.cos(t * Mth.HALF_PI);
+            float arch = (1.0F - t * t) * 0.95F;
+            float phase = age * 0.38F + k * 1.37F;
+            float cyc = phase - Mth.floor(phase);
+            double leapFwd = (1.55D + cyc * 0.85D) * env;
+            double leapY = (height * (0.78D - cyc * cyc * 0.52D) + Math.sin(cyc * Math.PI) * 0.36D) * env;
+            Vec3 dropPos = center.add(right.scale(t * halfW)).add(fwd.scale(arch + leapFwd)).add(0.0D, Math.max(0.14D, leapY), 0.0D);
+            float sz = (0.078F + (k % 3) * 0.022F) * (1.05F - 0.35F * cyc);
+            boolean isFoamDrop = (k % 2 == 0);
+            float du0 = isFoamDrop ? 0.520F : 0.645F;
+            float du1 = isFoamDrop ? 0.580F : 0.705F;
+            float dv0 = isFoamDrop ? 0.545F : 0.540F;
+            float dv1 = isFoamDrop ? 0.635F : 0.660F;
+            drawFullColorUvCube(mat, vc, dropPos, sz, age * 0.32F + k, up, du0, dv0, du1, dv1, camPos, alpha * (1.0F - 0.35F * cyc));
         }
     }
 
-    // 翻涌巨浪浪尖动态跳动的二值像素浪花飞沫冠（淘汰原先低模水锥刺）
-    private static void drawHydroWaveFoamTips(Matrix4f mat, VertexConsumer vc, Vec3 center,
-                                              float yawDeg, float width, float height, float age, float alpha) {
-        if (alpha <= 0.01F) {
+    // 全彩无灰度染色的 6 面背面剔除 3D 小像素方块（用于海浪飞溅白沫珠与碧水珠）
+    private static void drawFullColorUvCube(Matrix4f mat, VertexConsumer vc, Vec3 center, float half,
+                                            float rollRad, Vec3 upRef,
+                                            float u0, float v0, float u1, float v1,
+                                            Vec3 camPos, float alpha) {
+        if (alpha <= 0.01F || half <= 0.004F) {
             return;
         }
-        float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
-        Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
-        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
-        float halfW = width * 0.46F;
-        for (int k = 0; k < 7; k++) {
-            float t = (k / 6.0F) * 2.0F - 1.0F;
-            float env = 0.55F + 0.45F * Mth.cos(t * Mth.HALF_PI);
-            float h = height * env;
-            float arch = (1.0F - t * t) * 0.85F;
-            float flutter = 0.08F * Mth.sin(age * 0.65F + k * 1.1F);
-            Vec3 crestBase = center.add(right.scale(t * halfW)).add(fwd.scale(arch + 1.22D)).add(0.0D, h - 0.12D + flutter, 0.0D);
-            drawCrossedVerticalPixelSprite(mat, vc, crestBase, crestBase.add(fwd.scale(0.18D)).add(0.0D, 0.72D, 0.0D),
-                    0.36F, yawRad + k * 0.4F, 0.875F, 0.00F, 1.00F, 0.25F, alpha);
+        Vec3 base = center.subtract(upRef.scale(half));
+        Vec3 tip = center.add(upRef.scale(half));
+        Vec3 ref = Math.abs(upRef.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 a0 = upRef.cross(ref).normalize();
+        Vec3 b0 = a0.cross(upRef).normalize();
+        double cr = Math.cos(rollRad);
+        double sr = Math.sin(rollRad);
+        Vec3 u = a0.scale(cr * half).add(b0.scale(sr * half));
+        Vec3 v = b0.scale(cr * half).subtract(a0.scale(sr * half));
+
+        Vec3 p00 = base.subtract(u).subtract(v);
+        Vec3 p10 = base.add(u).subtract(v);
+        Vec3 p11 = base.add(u).add(v);
+        Vec3 p01 = base.subtract(u).add(v);
+        Vec3 q00 = tip.subtract(u).subtract(v);
+        Vec3 q10 = tip.add(u).subtract(v);
+        Vec3 q11 = tip.add(u).add(v);
+        Vec3 q01 = tip.subtract(u).add(v);
+
+        Vec3[][] faces = {
+                {q01, q11, p11, p01}, {q10, q00, p00, p10},
+                {q11, q10, p10, p11}, {q00, q01, p01, p00},
+                {q00, q10, q11, q01}, {p01, p11, p10, p00}
+        };
+        float[][] shades = {MC_SHADE_TOP, MC_SHADE_EW, MC_SHADE_NS, MC_SHADE_NS, MC_SHADE_TOP, MC_SHADE_EW};
+        for (int f = 0; f < 6; f++) {
+            Vec3 f0 = faces[f][0], f1 = faces[f][1], f2 = faces[f][2], f3 = faces[f][3];
+            Vec3 outNormal = computeOutwardTriNormal(f0, f1, f2, f0.add(f2).scale(0.5D).subtract(center));
+            if (isPerspectiveFrontFace(f0, f1, f2, outNormal, camPos)) {
+                drawUvQuad(mat, vc, f0, f1, f2, f3, u0, v0, u1, v1, shades[f], alpha);
+            }
         }
     }
 

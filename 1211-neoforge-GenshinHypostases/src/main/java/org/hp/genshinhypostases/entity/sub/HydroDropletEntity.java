@@ -46,6 +46,7 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
     public static final int ROLE_REVIVAL = 2;
 
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("animation.hydro_droplet.idle");
+    private static final RawAnimation ANIM_HOP = RawAnimation.begin().thenLoop("animation.hydro_droplet.hop");
 
     private static final EntityDataAccessor<Integer> OWNER_ID =
             SynchedEntityData.defineId(HydroDropletEntity.class, EntityDataSerializers.INT);
@@ -296,7 +297,8 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 0, s -> s.setAndContinue(ANIM_IDLE)));
+        controllers.add(new AnimationController<>(this, "main", 3,
+                s -> s.setAndContinue(s.isMoving() ? ANIM_HOP : ANIM_IDLE)));
     }
 
     @Override
