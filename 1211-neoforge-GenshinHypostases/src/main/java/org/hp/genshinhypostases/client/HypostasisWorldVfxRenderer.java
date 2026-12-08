@@ -43,8 +43,8 @@ import org.joml.Matrix4f;
 
 // 七大无相世界 3D 像素风元素特效渲染器（Iris / Oculus 光影 100% 兼容多 Pass 架构）：
 // 在 AFTER_PARTICLES 阶段统一采用原版 getParticleShader + PARTICLES_TARGET + COLOR_WRITE，
-// 结合 6 张原生低分辨率 Minecraft 像素风零黑边纹理（全部关闭双线性模糊，强制最近邻锐利像素采样），
-// 配合 3D 剑气弧、分叉锯齿闪电链、立体双螺旋流光风带与专属几何技能体，呈现契合方块世界的首领战斗视觉。
+// 结合 7 张原生低分辨率 Minecraft 像素风零黑边纹理（全部关闭双线性模糊，强制最近邻锐利像素采样），
+// 配合分叉锯齿闪电链、立体双螺旋流光风带与专属像素几何技能体，呈现契合方块世界的首领战斗视觉。
 public final class HypostasisWorldVfxRenderer {
     private static final ResourceLocation TEX_MAGIC_CIRCLE =
             ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_magic_circle.png");
@@ -189,7 +189,7 @@ public final class HypostasisWorldVfxRenderer {
         renderShockwavesPass(mat, vcWave, bosses, fxList, pt);
         buffers.endBatch(RT_SHOCKWAVE);
 
-        // Pass 3: 等离子无缝流光带（旋转激光、斩击剑气弧、龙卷风带、水浪墙、暴雨幕、弹体拖尾、充能光束）
+        // Pass 3: 等离子无缝流光带（旋转激光、龙卷风带、风压气墙、水浪墙、暴雨幕、弹体拖尾、充能光束）
         VertexConsumer vcStream = buffers.getBuffer(RT_ENERGY_STREAM);
         renderEnergyStreamsPass(mat, vcStream, level, bosses, fxList, prisms, constructs, piths, electroPillarsByOwner, pt);
         buffers.endBatch(RT_ENERGY_STREAM);
@@ -598,9 +598,6 @@ public final class HypostasisWorldVfxRenderer {
             float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
 
             switch (fx.getKind()) {
-                case HypostasisFxEntity.KIND_SLASH_ARC -> {
-                    drawCrescentSlashArc(mat, vc, pos, fx.getParam(), fx.getAuxA(), fx.getAuxB(), fx.getAuxC(), progress, age, el);
-                }
                 case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
                     // 仅雷/风/岩闪现保留轻盈短瞬元素流光轨，火/水/冰/草潜地重组不再拉违和长光柱
                     if (el == HypostasisElement.ELECTRO || el == HypostasisElement.ANEMO || el == HypostasisElement.GEO) {
@@ -651,17 +648,14 @@ public final class HypostasisWorldVfxRenderer {
                             curR, curR * 0.96F, 0.62F, 1.0F, age * 0.05F, 0.32F, -age * 0.12F, el.midRgb, fade * 0.72F, 36);
                 }
                 case HypostasisFxEntity.KIND_WIND_BLADE_WALL -> {
-                    // 无相之风「风蝶俯冲」二段：贴地横推的巨型立式 3D 新月风刃墙（三层弧面风刃 + 底部气旋）
+                    // 无相之风「风蝶俯冲」二段：贴地横推的立式像素疾风气浪墙（3 层前拱气流幕 + 底部旋风环，去除刀光弧）
                     float fade = progress > 0.80F ? (1.0F - progress) / 0.20F : Math.min(1.0F, age / 3.0F);
                     float yawDeg = fx.getAuxA();
                     float width = Math.max(3.5F, fx.getAuxB());
                     float height = Math.max(3.0F, fx.getAuxC());
-                    Vec3 midCenter = pos.add(0.0D, height * 0.48D, 0.0D);
-                    drawCrescentSlashArc(mat, vc, midCenter, width * 0.56F, yawDeg, 86.0F, 155.0F, 0.45F, age, HypostasisElement.ANEMO);
-                    drawCrescentSlashArc(mat, vc, midCenter.add(0.0D, 0.45D, 0.0D), width * 0.50F, yawDeg, 72.0F, 140.0F, 0.42F, age + 2.0F, HypostasisElement.ANEMO);
-                    drawCrescentSlashArc(mat, vc, midCenter.add(0.0D, -0.45D, 0.0D), width * 0.50F, yawDeg, -72.0F, 140.0F, 0.42F, age + 4.0F, HypostasisElement.ANEMO);
-                    drawTiltedStreamOrbit(mat, vc, pos.add(0.0D, 0.25D, 0.0D), width * 0.38F, 0.26F,
-                            age * 0.32F, 0.18F, -age * 0.14F, HypostasisElement.ANEMO.coreRgb, 0.74F * fade);
+                    drawWindGustWall(mat, vc, pos, yawDeg, width, height, age, fade);
+                    drawTiltedStreamOrbit(mat, vc, pos.add(0.0D, 0.25D, 0.0D), width * 0.36F, 0.24F,
+                            age * 0.32F, 0.16F, -age * 0.14F, HypostasisElement.ANEMO.coreRgb, 0.72F * fade);
                 }
                 case HypostasisFxEntity.KIND_FALLING_SHELL_METEOR -> {
                     if (age < HypostasisFxEntity.METEOR_FALL_TICKS) {
@@ -1231,60 +1225,35 @@ public final class HypostasisWorldVfxRenderer {
         return center.add(lx * cy - tz * sy, ty, lx * sy + tz * cy);
     }
 
-    // 3D 宽幅新月挥砍剑气弧（首尾自然收尖成锋利新月，支持水平横扫、X交叉斜斩与重锤竖劈！）
-    private static void drawCrescentSlashArc(Matrix4f mat, VertexConsumer vc, Vec3 center, float baseRadius,
-                                             float yawDeg, float tiltDeg, float spanDeg,
-                                             float progress, float age, HypostasisElement el) {
-        int segs = 22;
-        float radius = baseRadius * (0.76F + 0.32F * progress);
-        float maxHalfBlade = Math.max(0.45F, baseRadius * 0.24F) * (1.05F - progress * 0.45F);
-        float fade = (1.0F - progress * progress) * 0.96F;
-
+    // 无相之风「风蝶二段」专属：贴地横推的前拱立式像素疾风气浪墙（3 层横向流光风带，无横扫刀光弧）
+    private static void drawWindGustWall(Matrix4f mat, VertexConsumer vc, Vec3 center,
+                                         float yawDeg, float width, float height, float age, float alpha) {
+        if (alpha <= 0.01F) {
+            return;
+        }
         float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
-        float tiltRad = tiltDeg * Mth.DEG_TO_RAD;
         Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
-        Vec3 rightPlain = new Vec3(-fwd.z, 0.0D, fwd.x);
-        Vec3 rightTilted = rightPlain.scale(Math.cos(tiltRad)).add(0.0D, Math.sin(tiltRad), 0.0D);
-        Vec3 planeNormal = fwd.cross(rightTilted).normalize();
-
-        float halfSpan = (spanDeg * 0.5F) * Mth.DEG_TO_RAD;
-        float sweepShift = (progress - 0.35F) * 0.35F;
-        float uBase = -age * 0.18F;
-
-        for (int layer = 0; layer < 2; layer++) {
-            float widthMul = layer == 0 ? 1.0F : 0.46F;
-            float[] col = layer == 0 ? el.midRgb : el.coreRgb;
-            float layerAlpha = layer == 0 ? fade * 0.88F : fade;
-
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        int segs = 10;
+        float halfW = width * 0.5F;
+        for (int band = 0; band < 3; band++) {
+            float yFrac = 0.22F + band * 0.28F;
+            float yCenter = height * yFrac;
+            float bandHalfH = height * (band == 1 ? 0.22F : 0.15F);
+            float uBase = -age * (0.18F + band * 0.04F);
+            float[] col = (band == 1) ? HypostasisElement.ANEMO.coreRgb : HypostasisElement.ANEMO.midRgb;
+            float bandAlpha = alpha * (band == 1 ? 0.88F : 0.72F);
             for (int i = 0; i < segs; i++) {
-                float s0 = (float) i / segs * 2.0F - 1.0F;
-                float s1 = (float) (i + 1) / segs * 2.0F - 1.0F;
-                float a0 = s0 * halfSpan + sweepShift;
-                float a1 = s1 * halfSpan + sweepShift;
-
-                float taper0 = (float) Math.pow(Math.max(0.0F, 1.0F - s0 * s0), 0.72D) * maxHalfBlade * widthMul;
-                float taper1 = (float) Math.pow(Math.max(0.0F, 1.0F - s1 * s1), 0.72D) * maxHalfBlade * widthMul;
-
-                Vec3 dir0 = fwd.scale(Math.cos(a0)).add(rightTilted.scale(Math.sin(a0)));
-                Vec3 dir1 = fwd.scale(Math.cos(a1)).add(rightTilted.scale(Math.sin(a1)));
-
-                // 平面新月面
-                Vec3 in0 = center.add(dir0.scale(Math.max(0.1F, radius - taper0 * 1.35F)));
-                Vec3 out0 = center.add(dir0.scale(radius + taper0 * 0.45F));
-                Vec3 out1 = center.add(dir1.scale(radius + taper1 * 0.45F));
-                Vec3 in1 = center.add(dir1.scale(Math.max(0.1F, radius - taper1 * 1.35F)));
-
-                float u0 = uBase + (float) i / segs * 2.0F;
-                float u1 = uBase + (float) (i + 1) / segs * 2.0F;
-                drawUvQuad(mat, vc, in0, in1, out1, out0, u0, 0.0F, u1, 1.0F, col, layerAlpha);
-
-                // 正交厚度立体十字面（让正对刀刃视角也能看到饱满刀光厚度！）
-                Vec3 mid0 = center.add(dir0.scale(radius - taper0 * 0.3F));
-                Vec3 mid1 = center.add(dir1.scale(radius - taper1 * 0.3F));
-                Vec3 up0 = planeNormal.scale(taper0 * 0.42F);
-                Vec3 up1 = planeNormal.scale(taper1 * 0.42F);
-                drawUvQuad(mat, vc, mid0.subtract(up0), mid1.subtract(up1), mid1.add(up1), mid0.add(up0),
-                        u0, 0.0F, u1, 1.0F, col, layerAlpha * 0.78F);
+                float t0 = (float) i / segs * 2.0F - 1.0F;
+                float t1 = (float) (i + 1) / segs * 2.0F - 1.0F;
+                float arch0 = (1.0F - t0 * t0) * 0.95F;
+                float arch1 = (1.0F - t1 * t1) * 0.95F;
+                Vec3 c0 = center.add(right.scale(t0 * halfW)).add(fwd.scale(arch0)).add(0.0D, yCenter, 0.0D);
+                Vec3 c1 = center.add(right.scale(t1 * halfW)).add(fwd.scale(arch1)).add(0.0D, yCenter, 0.0D);
+                Vec3 up = new Vec3(0.0D, bandHalfH, 0.0D);
+                float u0 = uBase + (float) i / segs * 2.2F;
+                float u1 = uBase + (float) (i + 1) / segs * 2.2F;
+                drawUvQuad(mat, vc, c0.subtract(up), c1.subtract(up), c1.add(up), c0.add(up), u0, 0.0F, u1, 1.0F, col, bandAlpha);
             }
         }
     }

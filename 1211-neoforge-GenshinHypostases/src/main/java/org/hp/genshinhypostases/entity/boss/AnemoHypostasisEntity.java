@@ -233,13 +233,10 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
         } else if (st == 39) {
             this.playSound(SoundEvents.BREEZE_SHOOT, 1.5F, 0.80F);
             this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.35F, 1.12F);
-            float baseYaw = this.getYRot();
-            Vec3 muzzle = this.position().add(0.0D, 1.9D, 0.0D);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO, muzzle, 5.8F, baseYaw, 8.0F, 170.0F);
             Vec3 flatDir = target != null ? horizontalDirTo(target) : getForwardFlat();
             double bladeMult = scaledRatio(RATIO_CRYSTALFLY_BLADE);
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            // 方案 A 专属视觉：发射一道贴地横推的巨型立式 3D 新月风刃墙（宽 5.4 格 × 高 4.4 格），彻底替代泛用弹球
+            // 发射一道贴地横推的立式 3D 像素疾风气浪墙（宽 5.4 格 × 高 4.4 格）
             HypostasisFxEntity.spawnWindBladeWall(this.level(), this,
                     new Vec3(this.getX(), gy, this.getZ()).add(flatDir.scale(1.6D)),
                     flatDir, 0.86D, 5.4F, 4.4F, 28, bladeMult);

@@ -50,7 +50,8 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_HYDRO_HEAL_ORB = 7;
     public static final int KIND_HYDRO_TRAP_BUBBLE = 8;
     public static final int KIND_PLAYER_ELEMENT_BOLT = 9;
-    public static final int KIND_SLASH_ARC = 10;
+    // 编号 10 原为横扫刀光（已移除，保留编号占位防止旧存档实体类型错位）
+    public static final int KIND_SLASH_ARC_DEPRECATED = 10;
     public static final int KIND_BLINK_TRAIL = 11;
     public static final int KIND_HAZARD_ZONE = 12;
     public static final int KIND_CRYO_ICE_SPIKE = 13;
@@ -191,27 +192,6 @@ public final class HypostasisFxEntity extends Entity {
         if (level instanceof ServerLevel sl) {
             int cnt = Math.min(32, Math.round(10 * scale));
             sl.sendParticles(particleFor(el), pos.x, pos.y, pos.z, cnt, 0.35D * scale, 0.35D * scale, 0.35D * scale, 0.14D);
-        }
-    }
-
-    // 生成 3D 宽幅新月剑气刀光弧（yawDeg 朝向角，tiltDeg 倾斜角如 ±35 度交叉双斩，spanDeg 扇面张角）
-    public static void spawnSlashArc(Level level, HypostasisElement el, Vec3 center, float radius,
-                                     float yawDeg, float tiltDeg, float spanDeg) {
-        if (level.isClientSide) {
-            return;
-        }
-        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
-        fx.setPos(center.x, center.y, center.z);
-        fx.entityData.set(KIND, KIND_SLASH_ARC);
-        fx.entityData.set(ELEMENT_ORD, el.ordinal());
-        fx.entityData.set(PARAM, radius);
-        fx.entityData.set(AUX_A, yawDeg);
-        fx.entityData.set(AUX_B, tiltDeg);
-        fx.entityData.set(AUX_C, spanDeg);
-        fx.entityData.set(MAX_LIFE, 13);
-        level.addFreshEntity(fx);
-        if (level instanceof ServerLevel sl) {
-            sl.sendParticles(particleFor(el), center.x, center.y, center.z, 16, radius * 0.45D, 0.3D, radius * 0.45D, 0.12D);
         }
     }
 

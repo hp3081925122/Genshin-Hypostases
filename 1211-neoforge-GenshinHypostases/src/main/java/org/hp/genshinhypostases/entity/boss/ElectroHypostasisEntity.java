@@ -278,8 +278,7 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
             Vec3 hitPos = this.position().add(getForwardFlat().scale(2.8D));
             this.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.35F, 0.72F);
             Vec3 arcOrigin = this.position().add(0.0D, 1.25D, 0.0D);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ELECTRO, arcOrigin, 4.5F, this.getYRot(), 32.0F, 145.0F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ELECTRO, arcOrigin, 4.5F, this.getYRot(), -32.0F, 145.0F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, hitPos.add(0.0D, 1.15D, 0.0D), 1.55F);
             dealAreaSkillDamage(hitPos, 4.4D, scaledRatio(RATIO_RPS_SCISSORS), 0.40D);
             for (int i = -1; i <= 1; i++) {
                 float rad = (this.getYRot() + i * 16.0F) * Mth.DEG_TO_RAD;

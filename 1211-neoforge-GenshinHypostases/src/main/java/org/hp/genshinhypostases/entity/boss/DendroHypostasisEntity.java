@@ -282,8 +282,6 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
         if (st == 15) {
             // 第一鞭：纵向裂地直抽（40% 草伤）
             this.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.3F, 1.0F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.DENDRO, this.position().add(0.0D, 1.35D, 0.0D),
-                    4.6F, this.getYRot(), 78.0F, 145.0F);
             Vec3 fwd = getForwardFlat();
             for (int d = 2; d <= 8; d += 2) {
                 Vec3 pt = this.position().add(fwd.scale(d));
@@ -294,15 +292,12 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
             // 第二鞭：超宽水平横扫（60% 草伤）
             Vec3 front = this.position().add(getForwardFlat().scale(3.1D));
             this.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.4F, 0.84F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.DENDRO, this.position().add(0.0D, 1.25D, 0.0D),
-                    5.4F, this.getYRot(), 6.0F, 178.0F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.DENDRO, front.add(0.0D, 1.05D, 0.0D), 1.55F);
             dealAreaSkillDamage(front, 4.9D, wikiMul(0.60D), 0.42D);
         } else if (st == 45) {
             // 第三鞭：360 度大回旋蔓鞭重抽（80% 草伤）
             this.playSound(SoundEvents.PLAYER_ATTACK_STRONG, 1.45F, 0.78F);
             Vec3 c = this.position().add(0.0D, 1.2D, 0.0D);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.DENDRO, c, 5.5F, this.getYRot(), 12.0F, 340.0F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.DENDRO, c, 5.0F, this.getYRot() + 180.0F, -12.0F, 340.0F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.DENDRO, c, 2.25F);
             dealAreaSkillDamage(this.position(), 5.5D, wikiMul(0.80D), 0.48D);
         } else if (st >= 66) {
