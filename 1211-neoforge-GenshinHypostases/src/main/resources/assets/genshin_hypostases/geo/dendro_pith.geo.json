@@ -6,7 +6,7 @@
 				"identifier": "geometry.dendro_pith",
 				"texture_width": 64,
 				"texture_height": 64,
-				"visible_bounds_width": 2,
+				"visible_bounds_width": 3,
 				"visible_bounds_height": 2.5,
 				"visible_bounds_offset": [0, 0.75, 0]
 			},
@@ -15,102 +15,76 @@
 					"name": "pith_root",
 					"pivot": [0, 0, 0],
 					"cubes": [
-						{
-							"origin": [-3.5, 0, -3.5],
-							"size": [7, 7, 7],
-							"uv": {
-								"north": {"uv": [2, 2], "uv_size": [8, 8]},
-								"east": {"uv": [2, 2], "uv_size": [8, 8]},
-								"south": {"uv": [2, 2], "uv_size": [8, 8]},
-								"west": {"uv": [2, 2], "uv_size": [8, 8]},
-								"up": {"uv": [10, 10], "uv_size": [-8, -8]},
-								"down": {"uv": [10, 10], "uv_size": [-8, -8]}
-							}
-						}
+						{"origin": [-4, 0, -4], "size": [8, 5, 8], "uv": [0, 0]},
+						{"origin": [-3, 4.5, -3], "size": [6, 3, 6], "pivot": [0, 6, 0], "rotation": [0, -45, 0], "uv": [0, 13]}
 					]
 				},
 				{
 					"name": "pith_petals",
 					"parent": "pith_root",
-					"pivot": [0, 10, 0],
+					"pivot": [0, 6.5, 0]
+				},
+				{
+					"name": "petal_n_bone",
+					"parent": "pith_petals",
+					"pivot": [0, 6.5, -3],
 					"cubes": [
-						{
-							"origin": [-2.5, 6, -6.5],
-							"size": [5, 8, 3],
-							"pivot": [0, 7, -4.5],
-							"rotation": [-24, 0, 0],
-							"uv": {
-								"north": {"uv": [2, 2], "uv_size": [8, 8]},
-								"east": {"uv": [2, 2], "uv_size": [8, 8]},
-								"south": {"uv": [2, 2], "uv_size": [8, 8]},
-								"west": {"uv": [2, 2], "uv_size": [8, 8]},
-								"up": {"uv": [10, 10], "uv_size": [-8, -8]},
-								"down": {"uv": [10, 10], "uv_size": [-8, -8]}
-							}
-						},
-						{
-							"origin": [-2.5, 6, 3.5],
-							"size": [5, 8, 3],
-							"pivot": [0, 7, 4.5],
-							"rotation": [24, 0, 0],
-							"uv": {
-								"north": {"uv": [2, 2], "uv_size": [8, 8]},
-								"east": {"uv": [2, 2], "uv_size": [8, 8]},
-								"south": {"uv": [2, 2], "uv_size": [8, 8]},
-								"west": {"uv": [2, 2], "uv_size": [8, 8]},
-								"up": {"uv": [10, 10], "uv_size": [-8, -8]},
-								"down": {"uv": [10, 10], "uv_size": [-8, -8]}
-							}
-						},
-						{
-							"origin": [-6.5, 6, -2.5],
-							"size": [3, 8, 5],
-							"pivot": [-4.5, 7, 0],
-							"rotation": [0, 0, 24],
-							"uv": {
-								"north": {"uv": [2, 2], "uv_size": [8, 8]},
-								"east": {"uv": [2, 2], "uv_size": [8, 8]},
-								"south": {"uv": [2, 2], "uv_size": [8, 8]},
-								"west": {"uv": [2, 2], "uv_size": [8, 8]},
-								"up": {"uv": [10, 10], "uv_size": [-8, -8]},
-								"down": {"uv": [10, 10], "uv_size": [-8, -8]}
-							}
-						},
-						{
-							"origin": [3.5, 6, -2.5],
-							"size": [3, 8, 5],
-							"pivot": [4.5, 7, 0],
-							"rotation": [0, 0, -24],
-							"uv": {
-								"north": {"uv": [2, 2], "uv_size": [8, 8]},
-								"east": {"uv": [2, 2], "uv_size": [8, 8]},
-								"south": {"uv": [2, 2], "uv_size": [8, 8]},
-								"west": {"uv": [2, 2], "uv_size": [8, 8]},
-								"up": {"uv": [10, 10], "uv_size": [-8, -8]},
-								"down": {"uv": [10, 10], "uv_size": [-8, -8]}
-							}
-						}
+						{"origin": [-2, 6, -4.2], "size": [4, 8, 2], "pivot": [0, 6.5, -3.2], "rotation": [26, 0, 0], "uv": [32, 0]}
+					]
+				},
+				{
+					"name": "petal_s_bone",
+					"parent": "pith_petals",
+					"pivot": [0, 6.5, 3],
+					"cubes": [
+						{"origin": [-2, 6, 2.2], "size": [4, 8, 2], "pivot": [0, 6.5, 3.2], "rotation": [-26, 0, 0], "uv": [44, 0]}
+					]
+				},
+				{
+					"name": "petal_w_bone",
+					"parent": "pith_petals",
+					"pivot": [3, 6.5, 0],
+					"cubes": [
+						{"origin": [2.2, 6, -2], "size": [2, 8, 4], "pivot": [3.2, 6.5, 0], "rotation": [0, 0, 26], "uv": [32, 10]}
+					]
+				},
+				{
+					"name": "petal_e_bone",
+					"parent": "pith_petals",
+					"pivot": [-3, 6.5, 0],
+					"cubes": [
+						{"origin": [-4.2, 6, -2], "size": [2, 8, 4], "pivot": [-3.2, 6.5, 0], "rotation": [0, 0, -26], "uv": [44, 10]}
 					]
 				},
 				{
 					"name": "pith_bud",
 					"parent": "pith_root",
-					"pivot": [0, 12, 0],
+					"pivot": [0, 12.5, 0]
+				},
+				{
+					"name": "bud_core_bone",
+					"parent": "pith_bud",
+					"pivot": [0, 12.5, 0],
 					"cubes": [
-						{
-							"origin": [-3, 9, -3],
-							"size": [6, 6, 6],
-							"pivot": [0, 12, 0],
-							"rotation": [-45, 0, 45],
-							"uv": {
-								"north": {"uv": [14, 2], "uv_size": [6, 6]},
-								"east": {"uv": [14, 2], "uv_size": [6, 6]},
-								"south": {"uv": [14, 2], "uv_size": [6, 6]},
-								"west": {"uv": [14, 2], "uv_size": [6, 6]},
-								"up": {"uv": [20, 8], "uv_size": [-6, -6]},
-								"down": {"uv": [20, 8], "uv_size": [-6, -6]}
-							}
-						}
+						{"origin": [-2, 10.5, -2], "size": [4, 4, 4], "pivot": [0, 12.5, 0], "rotation": [-45, 0, 35.26], "uv": [0, 22]}
+					]
+				},
+				{
+					"name": "bud_orbit_bone",
+					"parent": "pith_bud",
+					"pivot": [0, 12.5, 0],
+					"rotation": [-14, 0, -14],
+					"cubes": [
+						{"origin": [-6.2, 11.5, -1], "size": [2, 2, 2], "pivot": [-5.2, 12.5, 0], "rotation": [-35, -25, 45], "uv": [16, 22]},
+						{"origin": [4.2, 11.5, -1], "size": [2, 2, 2], "pivot": [5.2, 12.5, 0], "rotation": [35, -25, -45], "uv": [24, 22]}
+					]
+				},
+				{
+					"name": "bud_shell_bone",
+					"parent": "pith_bud",
+					"pivot": [0, 12.5, 0],
+					"cubes": [
+						{"origin": [-3, 9.5, -3], "size": [6, 6, 6], "pivot": [0, 12.5, 0], "rotation": [-35, -45, 0], "uv": [0, 30]}
 					]
 				}
 			]

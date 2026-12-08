@@ -42,6 +42,7 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
 
     private static final RawAnimation ANIM_WITHERED = RawAnimation.begin().thenLoop("animation.dendro_pith.withered");
     private static final RawAnimation ANIM_ACTIVE = RawAnimation.begin().thenLoop("animation.dendro_pith.active");
+    private static final RawAnimation ANIM_QUICKEN = RawAnimation.begin().thenLoop("animation.dendro_pith.quicken");
 
     private static final EntityDataAccessor<Integer> OWNER_ID =
             SynchedEntityData.defineId(DendroPithEntity.class, EntityDataSerializers.INT);
@@ -198,8 +199,12 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 2, state ->
-                state.setAndContinue(getPithState() == STATE_WITHERED ? ANIM_WITHERED : ANIM_ACTIVE)));
+        controllers.add(new AnimationController<>(this, "main", 4, state -> state.setAndContinue(
+                switch (getPithState()) {
+                    case STATE_ACTIVATED -> ANIM_QUICKEN;
+                    case STATE_NORMAL -> ANIM_ACTIVE;
+                    default -> ANIM_WITHERED;
+                })));
     }
 
     @Override

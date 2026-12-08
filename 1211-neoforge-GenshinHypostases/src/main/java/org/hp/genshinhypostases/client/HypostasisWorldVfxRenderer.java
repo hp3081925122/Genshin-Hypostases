@@ -614,11 +614,10 @@ public final class HypostasisWorldVfxRenderer {
                             s == 0 ? HypostasisElement.HYDRO.coreRgb : HypostasisElement.HYDRO.midRgb, 0.82F, 24);
                 }
             } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
-                // 荆棘囚环流光藤带：遇火烧开缺口后同步在该扇区真实断开！
+                // 荆棘囚环贴地灵脉底环（去除原先横穿藤墙半腰的灰白塑料光带，仅保留贴地柔和翠绿根脉光圈，烧穿缺口同步断开）
                 float ringR = dendro.getContractingRingRadius();
-                Vec3 base = lerpPos(dendro, pt).add(0.0D, 0.14D, 0.0D);
-                drawGappedRingRibbon(mat, vc, base, ringR, 0.55F, 0.26F, -t * 0.07F, dendro, HypostasisElement.DENDRO.midRgb, 0.78F, 36);
-                drawGappedRingRibbon(mat, vc, base, ringR * 0.98F, 1.35F, 0.18F, t * 0.09F, dendro, HypostasisElement.DENDRO.coreRgb, 0.72F, 36);
+                Vec3 base = lerpPos(dendro, pt).add(0.0D, 0.06D, 0.0D);
+                drawGappedRingRibbon(mat, vc, base, ringR, 0.08F, 0.12F, -t * 0.06F, dendro, HypostasisElement.DENDRO.midRgb, 0.58F, 36);
             }
         }
 
@@ -950,35 +949,8 @@ public final class HypostasisWorldVfxRenderer {
                     drawCrossedPixelSpire(mat, vc, sp.lerp(axisEnd, 0.14D), axisEnd, 0.48F * hPop, (float) ang + 0.35F, false, retract);
                 }
             } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
-                // 荆棘囚环 18 株纯正 MC 像素风荆棘刺墙（3D 古藤木皮方柱底座 + 16x32 二值透明阶梯像素荆棘刺藤立面）
-                Vec3 base = lerpPos(dendro, pt);
-                float r = dendro.getContractingRingRadius();
-                float sway = Mth.sin((dendro.tickCount + pt) * 0.22F) * 0.22F;
-                for (int k = 0; k < 18; k++) {
-                    double ang = (Math.PI * 2.0D * k) / 18.0D;
-                    if (dendro.isAngleInBurnedGap(ang)) {
-                        continue;
-                    }
-                    Vec3 sp = base.add(Math.cos(ang) * r, -0.04D, Math.sin(ang) * r);
-                    Vec3 tip = sp.add(-Math.cos(ang) * (0.45D + sway), 2.38D, -Math.sin(ang) * (0.45D + sway));
-                    drawOrientedColoredCuboid(mat, vc, sp, sp.lerp(tip, 0.44D), 0.20F, (float) ang, T_DENDRO_VINE, camPos, HypostasisElement.DENDRO.midRgb, 0.96F);
-                    drawCrossedVerticalPixelSprite(mat, vc, sp.lerp(tip, 0.08D), tip, 0.56F, (float) ang + 0.35F,
-                            0.50F, 0.00F, 0.625F, 0.50F, 1.0F);
-                }
-                // 在被火烧开的缺口两侧燃起原版篝火风格的二值像素阶梯火舌与跳动火星小方块，清晰标示逃生通道！
-                float gap = dendro.getBurnedGapAngle();
-                if (gap > -100.0F) {
-                    float tAge = dendro.tickCount + pt;
-                    float flick = 0.92F + 0.20F * Mth.sin(tAge * 0.7F);
-                    for (double edgeAng : new double[]{gap - 0.56D, gap + 0.56D}) {
-                        Vec3 ep = base.add(Math.cos(edgeAng) * r, 0.04D, Math.sin(edgeAng) * r);
-                        drawCrossedVerticalPixelSprite(mat, vc, ep, ep.add(0.0D, 1.48D * flick, 0.0D),
-                                0.68F, (float) edgeAng + tAge * 0.05F, 0.75F, 0.00F, 0.875F, 0.25F, 1.0F);
-                        Vec3 sparkPos = ep.add(Math.sin(tAge * 0.35D) * 0.18D, 1.35D + (tAge * 0.08D) % 0.55D, Math.cos(tAge * 0.35D) * 0.18D);
-                        draw3DCubePrism(mat, vc, sparkPos, 0.09F, tAge * 0.35F, tAge * 0.45F, camPos,
-                                HypostasisElement.PYRO.midRgb, HypostasisElement.PYRO.coreRgb, 0.95F);
-                    }
-                }
+                // 荆棘囚环：纯 3D 立体双层麻花交织古藤横梁 + 18 株三段弓曲 3D 刺藤柱 + 3D 荧光三棱棘刺晶牙（彻底淘汰粗黑边 2D 仙人掌立牌！）
+                drawDendroThornRing3D(mat, vc, dendro, lerpPos(dendro, pt), dendro.getContractingRingRadius(), dendro.tickCount + pt, camPos);
             }
         }
 
@@ -1041,13 +1013,20 @@ public final class HypostasisWorldVfxRenderer {
                                     pos.subtract(dir.scale(0.95D * sc)), 0.34F * sc, age * 0.20F,
                                     0.875F, 0.00F, 1.00F, 0.25F, 1.0F);
                         } else if (el == HypostasisElement.DENDRO) {
-                            // 无相之草「泥淖飞球」：翻滚古藤孢子方块核 + 6 枚外挑二值像素荆棘刺刃
-                            drawEndCrystalCube(mat, vc, pos, 0.28F * sc, 0.28F * sc, age * 0.32F, camPos, el.midRgb, 0.94F);
+                            // 无相之草「泥淖飞球」：纯 3D 翻滚苍翠古藤孢子方块核 + 6 枚破壳刺出的 3D 荧光三棱棘刺角 + 环绕孢子小方块（零黑边贴纸！）
+                            drawFullColorUvCube(mat, vc, pos, 0.24F * sc, age * 0.32F, new Vec3(0.35D, 0.90D, 0.25D).normalize(),
+                                    0.8765F, 0.503F, 0.9985F, 0.747F, camPos, 0.98F);
                             for (int spk = 0; spk < 6; spk++) {
-                                double a = age * 0.25D + spk * (Math.PI / 3.0D);
-                                Vec3 sDir = new Vec3(Math.cos(a), (spk % 2 == 0 ? 0.42D : -0.42D), Math.sin(a)).normalize();
-                                drawCrossedDirectedPixelSprite(mat, vc, pos.add(sDir.scale(0.14D * sc)), pos.add(sDir.scale(0.66D * sc)),
-                                        0.24F * sc, (float) a, 0.625F, 0.00F, 0.75F, 0.25F, 1.0F);
+                                double a = age * 0.26D + spk * (Math.PI / 3.0D);
+                                Vec3 sDir = new Vec3(Math.cos(a), (spk % 2 == 0 ? 0.48D : -0.48D), Math.sin(a)).normalize();
+                                drawFullColorPyramidPoint(mat, vc, pos.add(sDir.scale(0.10D * sc)), pos.add(sDir.scale(0.58D * sc)),
+                                        0.13F * sc, (float) a, 0.5015F, 0.753F, 0.6235F, 0.997F, camPos, 0.98F);
+                            }
+                            for (int sp = 0; sp < 2; sp++) {
+                                double oa = -age * 0.42D + sp * Math.PI;
+                                Vec3 orb = pos.add(Math.cos(oa) * 0.52D * sc, Math.sin(age * 0.3D + sp) * 0.18D * sc, Math.sin(oa) * 0.52D * sc);
+                                drawFullColorUvCube(mat, vc, orb, 0.065F * sc, (float) oa, new Vec3(0.0D, 1.0D, 0.0D),
+                                        0.505F, 0.756F, 0.565F, 0.860F, camPos, 0.92F);
                             }
                         } else {
                             drawEndCrystalCube(mat, vc, pos, 0.22F * sc, 0.34F * sc, age * 0.25F, camPos, el.midRgb, 0.88F);
@@ -1194,9 +1173,36 @@ public final class HypostasisWorldVfxRenderer {
                     drawDendroVineSpike3D(mat, vc, pos, Math.max(0.8F, fx.getAuxA()), fx.getAuxB(), age, camPos);
                 }
                 case HypostasisFxEntity.KIND_DENDRO_THROW_CUBE -> {
-                    // 无相之草净化阶段投掷的翻滚 3D 翠绿錾制外壳立方块
-                    draw3DCubePrism(mat, vc, pos, Math.max(0.45F, fx.getParam()), fx.getAuxA() + age * 0.28F,
-                            age * 0.36F, camPos, el.midRgb, el.coreRgb, 0.96F);
+                    // 无相之草净化阶段投掷的翻滚 3D 苍翠老藤外壳立方块 + 四角微露荧光棘刺芽
+                    float sc = Math.max(0.45F, fx.getParam());
+                    drawFullColorUvCube(mat, vc, pos, sc, fx.getAuxA() + age * 0.30F,
+                            new Vec3(Math.sin(age * 0.22D) * 0.4D, 1.0D, Math.cos(age * 0.22D) * 0.4D).normalize(),
+                            0.8765F, 0.503F, 0.9985F, 0.747F, camPos, 0.98F);
+                }
+                case HypostasisFxEntity.KIND_HAZARD_ZONE -> {
+                    if (el == HypostasisElement.DENDRO) {
+                        // 泥淖飞球落地「腐蚀草渍领域」专属 3D 细节：破土呼吸的 5 簇迷你古藤棘芽 + 飘升荧光孢子小方块
+                        float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 6.0F);
+                        float zoneR = Math.max(1.2F, fx.getParam());
+                        for (int b = 0; b < 5; b++) {
+                            double ba = b * 1.2566D + fx.getId() * 0.7D;
+                            double br = zoneR * (0.28D + (b % 3) * 0.24D);
+                            float grow = (0.75F + 0.25F * Mth.sin(age * 0.24F + b * 1.3F)) * fade;
+                            Vec3 bp = pos.add(Math.cos(ba) * br, -0.03D, Math.sin(ba) * br);
+                            Vec3 bt = bp.add(Math.cos(ba) * 0.16D * grow, 0.44D * grow, Math.sin(ba) * 0.16D * grow);
+                            drawFullColorOrientedBox(mat, vc, bp, bp.lerp(bt, 0.55D), 0.095F * grow, (float) ba,
+                                    0.8765F, 0.503F, 0.9985F, 0.747F, camPos, fade * 0.94F);
+                            drawFullColorPyramidPoint(mat, vc, bp.lerp(bt, 0.35D), bt, 0.115F * grow, (float) ba,
+                                    0.5015F, 0.753F, 0.6235F, 0.997F, camPos, fade * 0.96F);
+                        }
+                        for (int sp = 0; sp < 3; sp++) {
+                            float cyc = ((age * 0.045F + sp * 0.33F) % 1.0F);
+                            double sa = sp * 2.094D + age * 0.05D + fx.getId();
+                            Vec3 spPos = pos.add(Math.cos(sa) * zoneR * 0.52D, 0.15D + cyc * 1.05D, Math.sin(sa) * zoneR * 0.52D);
+                            drawFullColorUvCube(mat, vc, spPos, 0.058F * (1.0F - cyc * 0.45F), age * 0.25F + sp,
+                                    new Vec3(0.0D, 1.0D, 0.0D), 0.505F, 0.756F, 0.565F, 0.860F, camPos, fade * (1.0F - cyc) * 0.92F);
+                        }
+                    }
                 }
                 case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
                     if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS && el != HypostasisElement.ELECTRO) {
@@ -2856,17 +2862,264 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // 无相之草「荆棘地刺」专属：三段折角 3D 古藤木皮方柱 + 16x32 二值像素盘曲刺藤冠 + 第 34 刻爆生 8 枚二值像素荆棘横刺刃！
+    // 全彩无染色 6 面定向长方体藤节/木枝原语（tip 对齐 v0，base 对齐 v1，带精确透视背面剔除与原版方块三阶方向明暗）
+    private static void drawFullColorOrientedBox(Matrix4f mat, VertexConsumer vc, Vec3 base, Vec3 tip,
+                                                 float halfW, float rollRad,
+                                                 float u0, float v0, float u1, float v1,
+                                                 Vec3 camPos, float alpha) {
+        if (alpha <= 0.01F || halfW <= 0.004F) {
+            return;
+        }
+        Vec3 axis = tip.subtract(base);
+        double lenSqr = axis.lengthSqr();
+        if (lenSqr < 1.0E-6D) {
+            return;
+        }
+        Vec3 dir = axis.scale(1.0D / Math.sqrt(lenSqr));
+        Vec3 ref = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 a0 = dir.cross(ref).normalize();
+        Vec3 b0 = a0.cross(dir).normalize();
+        double cr = Math.cos(rollRad);
+        double sr = Math.sin(rollRad);
+        Vec3 u = a0.scale(cr * halfW).add(b0.scale(sr * halfW));
+        Vec3 v = b0.scale(cr * halfW).subtract(a0.scale(sr * halfW));
+
+        Vec3 b00 = base.subtract(u).subtract(v);
+        Vec3 b10 = base.add(u).subtract(v);
+        Vec3 b11 = base.add(u).add(v);
+        Vec3 b01 = base.subtract(u).add(v);
+        Vec3 t00 = tip.subtract(u).subtract(v);
+        Vec3 t10 = tip.add(u).subtract(v);
+        Vec3 t11 = tip.add(u).add(v);
+        Vec3 t01 = tip.subtract(u).add(v);
+
+        Vec3 center = base.add(tip).scale(0.5D);
+        Vec3[][] faces = {
+                {t01, t11, b11, b01}, {t10, t00, b00, b10},
+                {t11, t10, b10, b11}, {t00, t01, b01, b00},
+                {t00, t10, t11, t01}, {b01, b11, b10, b00}
+        };
+        float[][] shades = {MC_SHADE_TOP, MC_SHADE_EW, MC_SHADE_NS, MC_SHADE_NS, MC_SHADE_TOP, MC_SHADE_EW};
+        for (int f = 0; f < 6; f++) {
+            Vec3 f0 = faces[f][0], f1 = faces[f][1], f2 = faces[f][2], f3 = faces[f][3];
+            Vec3 outNormal = computeOutwardTriNormal(f0, f1, f2, f0.add(f2).scale(0.5D).subtract(center));
+            if (isPerspectiveFrontFace(f0, f1, f2, outNormal, camPos)) {
+                drawUvQuad(mat, vc, f0, f1, f2, f3, u0, v0, u1, v1, shades[f], alpha);
+            }
+        }
+    }
+
+    // 全彩对角斜立 3D 三棱金字塔棘刺晶牙原语：体对角锐利尖点精确落在 tipPos（对齐左上荧光刺芒 u0,v0），根部落在 rootPos（零平头、零 2D 纸片！）
+    private static void drawFullColorPyramidPoint(Matrix4f mat, VertexConsumer vc, Vec3 rootPos, Vec3 tipPos,
+                                                  float halfRadius, float rollRad,
+                                                  float u0, float v0, float u1, float v1,
+                                                  Vec3 camPos, float alpha) {
+        if (alpha <= 0.01F || halfRadius <= 0.004F) {
+            return;
+        }
+        Vec3 axis = tipPos.subtract(rootPos);
+        double len = axis.length();
+        if (len < 1.0E-5D) {
+            return;
+        }
+        Vec3 dir = axis.scale(1.0D / len);
+        Vec3 ref = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 a0 = dir.cross(ref).normalize();
+        Vec3 b0 = dir.cross(a0).normalize();
+        double cr = Math.cos(rollRad);
+        double sr = Math.sin(rollRad);
+        Vec3 e1 = a0.scale(cr).add(b0.scale(sr));
+        Vec3 e2 = b0.scale(cr).subtract(a0.scale(sr));
+
+        Vec3 mid = rootPos.add(tipPos).scale(0.5D);
+        double c45 = 0.70710678D;
+        double ct = 0.81649658D;
+        double st = 0.57735027D;
+        double radScale = halfRadius * 0.70710678D;
+        double axScale = (len * 0.5D) / 1.7320508D;
+
+        Vec3[] v = new Vec3[8];
+        int idx = 0;
+        for (int sx : new int[]{-1, 1}) {
+            for (int sy : new int[]{-1, 1}) {
+                for (int sz : new int[]{-1, 1}) {
+                    double y1 = (sy - sz) * c45;
+                    double z1 = (sy + sz) * c45;
+                    double x2 = sx * ct - y1 * st;
+                    double y2 = sx * st + y1 * ct;
+                    v[idx++] = mid.add(e1.scale(x2 * radScale))
+                            .add(e2.scale(z1 * radScale))
+                            .add(dir.scale(y2 * axScale));
+                }
+            }
+        }
+        // 前 3 面汇聚于尖顶 v[7]（p0 对齐左上荧光亮尖 u0,v0），后 3 面汇聚于根部 v[0]（p2 对齐右下深苔根 u1,v1，严格环形凸四边形防交叉）
+        int[][] faces = {
+                {7, 5, 4, 6}, {7, 6, 2, 3}, {7, 3, 1, 5},
+                {5, 4, 0, 1}, {6, 2, 0, 4}, {3, 1, 0, 2}
+        };
+        float[][] shades = {
+                MC_SHADE_TOP, MC_SHADE_NS, {0.95F, 0.97F, 0.94F},
+                MC_SHADE_NS, MC_SHADE_EW, {0.84F, 0.87F, 0.84F}
+        };
+        for (int f = 0; f < 6; f++) {
+            Vec3 p0 = v[faces[f][0]], p1 = v[faces[f][1]], p2 = v[faces[f][2]], p3 = v[faces[f][3]];
+            Vec3 outNormal = computeOutwardTriNormal(p0, p1, p2, p0.add(p2).scale(0.5D).subtract(mid));
+            if (isPerspectiveFrontFace(p0, p1, p2, outNormal, camPos)) {
+                drawUvQuad(mat, vc, p0, p1, p2, p3, u0, v0, u1, v1, shades[f], alpha);
+            }
+        }
+    }
+
+    // 无相之草「荆棘囚环」专属：纯 3D 双层麻花交织古藤横梁 + 18 株三段向内弓曲 3D 刺藤柱 + 3D 荧光三棱棘刺晶牙（按相机距离由远及近排序）
+    private static void drawDendroThornRing3D(Matrix4f mat, VertexConsumer vc, DendroHypostasisEntity dendro,
+                                              Vec3 base, float r, float tAge, Vec3 camPos) {
+        final int n = 18;
+        final float uBark0 = 0.8765F, uBark1 = 0.9985F, vBark0 = 0.503F, vBark1 = 0.747F;
+        final float uThorn0 = 0.5015F, uThorn1 = 0.6235F, vThorn0 = 0.753F, vThorn1 = 0.997F;
+
+        boolean[] alive = new boolean[n];
+        for (int k = 0; k < n; k++) {
+            double ang = (Math.PI * 2.0D * k) / n;
+            alive[k] = !dendro.isAngleInBurnedGap(ang);
+        }
+
+        // 收集两类 3D 单元（0..n-1 为主刺藤桩，n..2n-1 为相邻两桩间的双层交织横藤段），统一按距相机远近排序！
+        int[] items = new int[n * 2];
+        double[] depths = new double[n * 2];
+        int count = 0;
+        for (int k = 0; k < n; k++) {
+            if (alive[k]) {
+                double ang = (Math.PI * 2.0D * k) / n;
+                Vec3 c = base.add(Math.cos(ang) * r, 1.0D, Math.sin(ang) * r);
+                items[count] = k;
+                depths[count] = c.distanceToSqr(camPos);
+                count++;
+            }
+            int next = (k + 1) % n;
+            if (alive[k] && alive[next]) {
+                double midAng = (Math.PI * 2.0D * (k + 0.5D)) / n;
+                Vec3 mc = base.add(Math.cos(midAng) * r, 0.95D, Math.sin(midAng) * r);
+                items[count] = n + k;
+                depths[count] = mc.distanceToSqr(camPos);
+                count++;
+            }
+        }
+        for (int i = 1; i < count; i++) {
+            int key = items[i];
+            double kd = depths[i];
+            int j = i - 1;
+            while (j >= 0 && depths[j] < kd) {
+                items[j + 1] = items[j];
+                depths[j + 1] = depths[j];
+                j--;
+            }
+            items[j + 1] = key;
+            depths[j + 1] = kd;
+        }
+
+        float breathe = Mth.sin(tAge * 0.18F) * 0.10F;
+        for (int idx = 0; idx < count; idx++) {
+            int id = items[idx];
+            if (id >= n) {
+                // 相邻两株之间的上下双层波浪麻花交织 3D 横藤梁 + 横藤外挑 3D 荧光棘刺牙
+                int k0 = id - n;
+                int k1 = (k0 + 1) % n;
+                double a0 = (Math.PI * 2.0D * k0) / n;
+                double a1 = (Math.PI * 2.0D * k1) / n;
+                boolean odd = (k0 & 1) == 1;
+
+                double rLow0 = r + (odd ? 0.13D : -0.11D);
+                double rLow1 = r + (odd ? -0.11D : 0.13D);
+                double yLow0 = odd ? 0.52D : 0.84D;
+                double yLow1 = odd ? 0.84D : 0.52D;
+                Vec3 lowA = base.add(Math.cos(a0) * rLow0, yLow0, Math.sin(a0) * rLow0);
+                Vec3 lowB = base.add(Math.cos(a1) * rLow1, yLow1, Math.sin(a1) * rLow1);
+                drawFullColorOrientedBox(mat, vc, lowA, lowB, 0.125F, 0.35F, uBark0, vBark0, uBark1, vBark1, camPos, 0.98F);
+
+                double rHigh0 = r + (odd ? -0.14D : 0.10D);
+                double rHigh1 = r + (odd ? 0.10D : -0.14D);
+                double yHigh0 = odd ? 1.46D : 1.12D;
+                double yHigh1 = odd ? 1.12D : 1.46D;
+                Vec3 highA = base.add(Math.cos(a0) * rHigh0, yHigh0, Math.sin(a0) * rHigh0);
+                Vec3 highB = base.add(Math.cos(a1) * rHigh1, yHigh1, Math.sin(a1) * rHigh1);
+                drawFullColorOrientedBox(mat, vc, highA, highB, 0.110F, 0.75F, uBark0, vBark0, uBark1, vBark1, camPos, 0.98F);
+
+                // 横藤中段向外斜刺出 1 枚 3D 荧光荆棘尖牙
+                double midA = (Math.PI * 2.0D * (k0 + 0.5D)) / n;
+                Vec3 railMid = (odd ? highA.add(highB) : lowA.add(lowB)).scale(0.5D);
+                Vec3 outTip = railMid.add(Math.cos(midA) * 0.44D, odd ? 0.22D : -0.14D, Math.sin(midA) * 0.44D);
+                drawFullColorPyramidPoint(mat, vc, railMid.subtract(new Vec3(Math.cos(midA) * 0.10D, 0.0D, Math.sin(midA) * 0.10D)),
+                        outTip, 0.13F, (float) midA, uThorn0, vThorn0, uThorn1, vThorn1, camPos, 0.98F);
+            } else {
+                // 单株三段向内弯曲拱卫的 3D 古藤刺柱 + 顶端 3D 荧光尖冠 + 3 枚脊背/内侧 3D 棘刺牙
+                int k = id;
+                double ang = (Math.PI * 2.0D * k) / n;
+                double ox = Math.cos(ang);
+                double oz = Math.sin(ang);
+                double tx = -oz;
+                double tz = ox;
+                float tall = (k % 2 == 0) ? 2.34F : 1.98F;
+                float lean = ((k % 3) - 1) * 0.14F;
+
+                Vec3 p0 = base.add(ox * (r + 0.16D), -0.06D, oz * (r + 0.16D));
+                Vec3 p1 = base.add(ox * (r + 0.02D) + tx * lean * 0.5D, 0.78D, oz * (r + 0.02D) + tz * lean * 0.5D);
+                Vec3 p2 = base.add(ox * (r - 0.22D - breathe * 0.4D) + tx * lean, 1.54D, oz * (r - 0.22D - breathe * 0.4D) + tz * lean);
+                Vec3 p3 = base.add(ox * (r - 0.56D - breathe) + tx * lean * 0.7D, tall, oz * (r - 0.56D - breathe) + tz * lean * 0.7D);
+                Vec3 crownTip = p3.add(-ox * 0.34D, 0.46D, -oz * 0.34D);
+
+                drawFullColorOrientedBox(mat, vc, p0, p1.add(0.0D, 0.06D, 0.0D), 0.21F, (float) ang, uBark0, vBark0, uBark1, vBark1, camPos, 0.99F);
+                drawFullColorOrientedBox(mat, vc, p1, p2.add(0.0D, 0.05D, 0.0D), 0.165F, (float) ang + 0.4F, uBark0, vBark0, uBark1, vBark1, camPos, 0.99F);
+                drawFullColorOrientedBox(mat, vc, p2, p3, 0.125F, (float) ang + 0.8F, uBark0, vBark0, uBark1, vBark1, camPos, 0.99F);
+
+                // 柱顶对角斜立 3D 荧光荆棘尖刺冠
+                drawFullColorPyramidPoint(mat, vc, p2.lerp(p3, 0.68D), crownTip, 0.19F, (float) ang + 0.3F,
+                        uThorn0, vThorn0, uThorn1, vThorn1, camPos, 1.0F);
+
+                // 外脊上下 2 枚斜挑 3D 荧光荆棘刺牙 + 内腹 1 枚倒钩 3D 刺牙
+                drawFullColorPyramidPoint(mat, vc, p1.subtract(ox * 0.08D, 0.08D, oz * 0.08D),
+                        p1.add(ox * 0.48D, 0.26D, oz * 0.48D), 0.15F, (float) ang, uThorn0, vThorn0, uThorn1, vThorn1, camPos, 0.99F);
+                drawFullColorPyramidPoint(mat, vc, p2.subtract(ox * 0.06D, 0.06D, oz * 0.06D),
+                        p2.add(ox * 0.42D, 0.28D, oz * 0.42D), 0.135F, (float) ang + 0.5F, uThorn0, vThorn0, uThorn1, vThorn1, camPos, 0.99F);
+                drawFullColorPyramidPoint(mat, vc, p1.lerp(p2, 0.55D).add(ox * 0.06D, 0.0D, oz * 0.06D),
+                        p1.lerp(p2, 0.55D).add(-ox * 0.44D, 0.18D, -oz * 0.44D), 0.13F, (float) ang + 1.0F, uThorn0, vThorn0, uThorn1, vThorn1, camPos, 0.99F);
+            }
+        }
+
+        // 在被火烧开的逃生缺口两侧立起焦断矮藤桩 + 无黑框原版篝火像素火舌 + 飘升 3D 火星小方块
+        float gap = dendro.getBurnedGapAngle();
+        if (gap > -100.0F) {
+            float flick = 0.92F + 0.18F * Mth.sin(tAge * 0.7F);
+            for (double edgeAng : new double[]{gap - 0.56D, gap + 0.56D}) {
+                Vec3 ep = base.add(Math.cos(edgeAng) * r, -0.04D, Math.sin(edgeAng) * r);
+                drawFullColorOrientedBox(mat, vc, ep, ep.add(0.0D, 0.55D, 0.0D), 0.20F, (float) edgeAng,
+                        uBark0, vBark0, uBark1, vBark1, camPos, 0.96F);
+                drawCrossedVerticalPixelSprite(mat, vc, ep.add(0.0D, 0.32D, 0.0D), ep.add(0.0D, 1.52D * flick, 0.0D),
+                        0.56F, (float) edgeAng + tAge * 0.05F, 0.75F, 0.00F, 0.875F, 0.25F, 0.96F);
+                for (int sp = 0; sp < 2; sp++) {
+                    double cyc = ((tAge * 0.07D + sp * 0.5D) % 0.75D);
+                    Vec3 sparkPos = ep.add(Math.sin(tAge * 0.35D + sp * 2.1D) * 0.20D, 1.15D + cyc, Math.cos(tAge * 0.35D + sp * 2.1D) * 0.20D);
+                    draw3DCubePrism(mat, vc, sparkPos, 0.085F, tAge * 0.35F + sp, tAge * 0.45F, camPos,
+                            HypostasisElement.PYRO.midRgb, HypostasisElement.PYRO.coreRgb, 0.94F);
+                }
+            }
+        }
+    }
+
+    // 无相之草「荆棘地刺」专属：破土根块 + 四段螺旋折角攀升的纯 3D 苍翠古藤主干 + 3D 荧光尖刺冠 + 第 34 刻爆生 8 根纯 3D 立体荆棘巨刺枝！（零 2D 纸片！）
     private static void drawDendroVineSpike3D(Matrix4f mat, VertexConsumer vc, Vec3 groundPos,
                                               float scale, float yawRad, float age, Vec3 camPos) {
-        HypostasisElement el = HypostasisElement.DENDRO;
+        final float uBark0 = 0.8765F, uBark1 = 0.9985F, vBark0 = 0.503F, vBark1 = 0.747F;
+        final float uThorn0 = 0.5015F, uThorn1 = 0.6235F, vThorn0 = 0.753F, vThorn1 = 0.997F;
+
         if (age < HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) {
             float pre = Mth.clamp(age / HypostasisFxEntity.VINE_SPIKE_WARN_TICKS, 0.0F, 1.0F);
-            Vec3 root = groundPos.add(0.0D, -0.05D, 0.0D);
-            drawOrientedColoredCuboid(mat, vc, root, groundPos.add(0.0D, 0.35D * pre * scale, 0.0D),
-                    0.20F * scale, yawRad, T_DENDRO_VINE, camPos, el.midRgb, 0.70F + 0.30F * pre);
-            drawCrossedVerticalPixelSprite(mat, vc, root, groundPos.add(0.0D, (0.30F + 0.65F * pre) * scale, 0.0D),
-                    0.38F * scale, yawRad + 0.3F, 0.50F, 0.00F, 0.625F, 0.50F, 0.60F + 0.40F * pre);
+            Vec3 root = groundPos.add(0.0D, -0.06D, 0.0D);
+            Vec3 budMid = groundPos.add(0.0D, 0.36D * pre * scale, 0.0D);
+            Vec3 budTip = groundPos.add(0.0D, (0.28F + 0.62F * pre) * scale, 0.0D);
+            drawFullColorOrientedBox(mat, vc, root, budMid, 0.22F * scale, yawRad, uBark0, vBark0, uBark1, vBark1, camPos, 0.78F + 0.22F * pre);
+            drawFullColorPyramidPoint(mat, vc, root.lerp(budTip, 0.35D), budTip, 0.24F * scale, yawRad + 0.4F,
+                    uThorn0, vThorn0, uThorn1, vThorn1, camPos, 0.82F + 0.18F * pre);
             return;
         }
         float postFirst = age - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS;
@@ -2877,40 +3130,77 @@ public final class HypostasisWorldVfxRenderer {
             return;
         }
 
-        // 1) 三段折角攀升的 3D 古藤木皮长方柱主干（原版缠怨藤/红树根式扎实方块折枝）
-        Vec3 p0 = groundPos.add(0.0D, -0.06D, 0.0D);
-        Vec3 p1 = groundPos.add(Math.cos(yawRad) * 0.24D * scale, 1.05D * popEase * scale, Math.sin(yawRad) * 0.24D * scale);
-        Vec3 p2 = groundPos.add(Math.cos(yawRad + 1.4D) * 0.26D * scale, 2.05D * popEase * scale, Math.sin(yawRad + 1.4D) * 0.26D * scale);
-        Vec3 tip = groundPos.add(Math.cos(yawRad + 2.4D) * 0.14D * scale, 3.32D * popEase * scale, Math.sin(yawRad + 2.4D) * 0.14D * scale);
-        drawOrientedColoredCuboid(mat, vc, p0, p1.add(0.0D, 0.12D, 0.0D), 0.28F * scale, yawRad, T_DENDRO_VINE, camPos, el.midRgb, fade);
-        drawOrientedColoredCuboid(mat, vc, p1, p2.add(0.0D, 0.10D, 0.0D), 0.20F * scale, yawRad + 0.5F, T_DENDRO_VINE, camPos, el.midRgb, fade);
-
-        // 2) 衔接盘曲向上的 16x32 二值透明像素荆棘刺藤主冠（1:2 正方形像素比例）
-        drawCrossedVerticalPixelSprite(mat, vc, p0.lerp(tip, 0.18D), tip, 0.68F * scale, yawRad + 0.35F,
-                0.50F, 0.00F, 0.625F, 0.50F, fade);
-
-        // 3) 初次破土期藤干四方斜探出 4 枚短促二值像素棘刺刃
-        for (int i = 0; i < 4; i++) {
-            float hRatio = 0.24F + i * 0.15F;
-            Vec3 root = p0.lerp(tip, hRatio);
-            double a = yawRad + i * 1.57D;
-            Vec3 spTip = root.add(Math.cos(a) * 0.78D * popEase * scale, 0.24D * scale, Math.sin(a) * 0.78D * popEase * scale);
-            drawCrossedDirectedPixelSprite(mat, vc, root, spTip, 0.28F * scale, 0.25F,
-                    0.625F, 0.00F, 0.75F, 0.25F, fade);
+        // 1) 破土外翻的 3 块 3D 古藤树根块
+        for (int rIdx = 0; rIdx < 3; rIdx++) {
+            double ra = yawRad + rIdx * 2.0944D + 0.3D;
+            Vec3 rb = groundPos.add(Math.cos(ra) * 0.28D * scale, -0.06D, Math.sin(ra) * 0.28D * scale);
+            Vec3 rt = rb.add(Math.cos(ra) * 0.36D * scale, 0.42D * popEase * scale, Math.sin(ra) * 0.36D * scale);
+            drawFullColorOrientedBox(mat, vc, rb, rt, 0.16F * scale, (float) ra, uBark0, vBark0, uBark1, vBark1, camPos, fade);
         }
 
-        // 4) 第 34 刻爆生次级尖刺：藤身向外猛烈长出 8 枚修长二值像素荧光荆棘大刺刃！
+        // 2) 四段螺旋折角攀升、逐节收细的纯 3D 古藤木主干 + 顶端对角 3D 荧光三棱主刺冠
+        Vec3 p0 = groundPos.add(0.0D, -0.06D, 0.0D);
+        Vec3 p1 = groundPos.add(Math.cos(yawRad) * 0.26D * scale, 0.86D * popEase * scale, Math.sin(yawRad) * 0.26D * scale);
+        Vec3 p2 = groundPos.add(Math.cos(yawRad + 1.55D) * 0.30D * scale, 1.72D * popEase * scale, Math.sin(yawRad + 1.55D) * 0.30D * scale);
+        Vec3 p3 = groundPos.add(Math.cos(yawRad + 3.05D) * 0.22D * scale, 2.48D * popEase * scale, Math.sin(yawRad + 3.05D) * 0.22D * scale);
+        Vec3 p4 = groundPos.add(Math.cos(yawRad + 4.30D) * 0.10D * scale, 3.02D * popEase * scale, Math.sin(yawRad + 4.30D) * 0.10D * scale);
+        Vec3 crownTip = p4.add(Math.cos(yawRad + 4.30D) * -0.06D * scale, 0.62D * popEase * scale, Math.sin(yawRad + 4.30D) * -0.06D * scale);
+
+        drawFullColorOrientedBox(mat, vc, p0, p1.add(0.0D, 0.08D, 0.0D), 0.28F * scale, yawRad, uBark0, vBark0, uBark1, vBark1, camPos, fade);
+        drawFullColorOrientedBox(mat, vc, p1, p2.add(0.0D, 0.06D, 0.0D), 0.22F * scale, yawRad + 0.45F, uBark0, vBark0, uBark1, vBark1, camPos, fade);
+        drawFullColorOrientedBox(mat, vc, p2, p3.add(0.0D, 0.05D, 0.0D), 0.17F * scale, yawRad + 0.90F, uBark0, vBark0, uBark1, vBark1, camPos, fade);
+        drawFullColorOrientedBox(mat, vc, p3, p4, 0.125F * scale, yawRad + 1.35F, uBark0, vBark0, uBark1, vBark1, camPos, fade);
+        drawFullColorPyramidPoint(mat, vc, p3.lerp(p4, 0.60D), crownTip, 0.21F * scale, yawRad + 0.5F,
+                uThorn0, vThorn0, uThorn1, vThorn1, camPos, fade);
+
+        // 3) 初次破土期：沿螺旋藤干四方斜刺出 5 枚 3D 荧光三棱棘刺晶牙
+        Vec3[] nodes = {p0.lerp(p1, 0.65D), p1, p1.lerp(p2, 0.55D), p2, p2.lerp(p3, 0.60D)};
+        for (int i = 0; i < nodes.length; i++) {
+            double a = yawRad + i * 1.32D;
+            Vec3 spRoot = nodes[i].subtract(Math.cos(a) * 0.08D * scale, 0.04D * scale, Math.sin(a) * 0.08D * scale);
+            Vec3 spTip = nodes[i].add(Math.cos(a) * 0.64D * popEase * scale, 0.26D * scale, Math.sin(a) * 0.64D * popEase * scale);
+            drawFullColorPyramidPoint(mat, vc, spRoot, spTip, 0.16F * scale, (float) a,
+                    uThorn0, vThorn0, uThorn1, vThorn1, camPos, fade);
+        }
+
+        // 4) 第 34 刻爆生次级尖刺：藤身向外猛烈长出 8 根纯 3D 副藤枝 + 修长 3D 荧光三棱巨刺尖（按距相机远近排序）！
         if (age >= HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) {
             float secPop = Mth.clamp((age - HypostasisFxEntity.VINE_SPIKE_SECOND_TICKS) / 3.0F, 0.0F, 1.0F);
             float secEase = 1.0F - (1.0F - secPop) * (1.0F - secPop);
+            Vec3[] bRoots = new Vec3[8];
+            Vec3[] bMids = new Vec3[8];
+            Vec3[] bTips = new Vec3[8];
+            int[] order = new int[8];
+            double[] depths = new double[8];
             for (int k = 0; k < 8; k++) {
-                float hRatio = 0.18F + (k % 4) * 0.18F;
-                Vec3 root = p0.lerp(tip, hRatio);
+                float hRatio = 0.18F + (k % 4) * 0.19F;
+                Vec3 spinePt = p0.lerp(p4, hRatio);
                 double a = yawRad + k * 0.7854D + 0.35D;
-                Vec3 spTip = root.add(Math.cos(a) * 1.85D * secEase * scale, (0.34D - (k % 2) * 0.22D) * scale,
-                        Math.sin(a) * 1.85D * secEase * scale);
-                drawCrossedDirectedPixelSprite(mat, vc, root, spTip, 0.44F * scale, 0.20F,
-                        0.625F, 0.00F, 0.75F, 0.25F, fade);
+                double reach = (1.58D + (k % 2) * 0.26D) * secEase * scale;
+                double lift = (0.42D - (k % 2) * 0.24D) * scale;
+                bRoots[k] = spinePt;
+                bMids[k] = spinePt.add(Math.cos(a) * reach * 0.48D, lift * 0.48D, Math.sin(a) * reach * 0.48D);
+                bTips[k] = spinePt.add(Math.cos(a) * reach, lift, Math.sin(a) * reach);
+                order[k] = k;
+                depths[k] = bMids[k].distanceToSqr(camPos);
+            }
+            for (int i = 1; i < 8; i++) {
+                int key = order[i];
+                double kd = depths[key];
+                int j = i - 1;
+                while (j >= 0 && depths[order[j]] < kd) {
+                    order[j + 1] = order[j];
+                    j--;
+                }
+                order[j + 1] = key;
+            }
+            for (int i = 0; i < 8; i++) {
+                int k = order[i];
+                float roll = yawRad + k * 0.7854F;
+                drawFullColorOrientedBox(mat, vc, bRoots[k], bMids[k], 0.125F * scale, roll,
+                        uBark0, vBark0, uBark1, vBark1, camPos, fade);
+                drawFullColorPyramidPoint(mat, vc, bRoots[k].lerp(bMids[k], 0.65D), bTips[k], 0.185F * scale, roll + 0.4F,
+                        uThorn0, vThorn0, uThorn1, vThorn1, camPos, fade);
             }
         }
     }
