@@ -240,8 +240,8 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             clearPerch();
             this.groundSkillsSincePillarsCleared++;
             int[] groundPool = distSqr <= 42.0D
-                    ? new int[]{STATE_ROCK_HAMMER, STATE_CLAP, STATE_RAIN_OF_ROCKS, STATE_STONE_SEAL, STATE_ROCK_HAMMER}
-                    : new int[]{STATE_RAIN_OF_ROCKS, STATE_PILLAR_GATLING, STATE_ROCK_HAMMER, STATE_CLAP, STATE_STONE_SEAL};
+                    ? new int[]{STATE_ROCK_HAMMER, STATE_RAIN_OF_ROCKS, STATE_STONE_SEAL, STATE_ROCK_HAMMER, STATE_CLAP}
+                    : new int[]{STATE_RAIN_OF_ROCKS, STATE_ROCK_HAMMER, STATE_STONE_SEAL, STATE_PILLAR_GATLING, STATE_CLAP};
             pick = groundPool[this.skillCursor % groundPool.length];
         }
         this.skillCursor++;
@@ -277,7 +277,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
                     blinkNearTarget(target, 3.4D);
                 }
                 faceEntitySmooth(target, 180.0F);
-                switchState(STATE_CLAP, 42, "clap", false, false);
+                switchState(STATE_CLAP, 48, "clap", false, false);
             }
             default -> {
                 faceEntitySmooth(target, 180.0F);
@@ -371,7 +371,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
     }
 
     // 3. 岩印镇压（Stone Seal，52刻 = 2.6s）：
-    //    变形为巨型水平石碑甲板，第 12 刻在玩家脚下铺设岩法阵，第 26 刻破印刺出巨型岩柱（100% ATK）。
+    //    变形为巨型水平石碑甲板，第 12 刻在玩家脚下刻出古岩法阵，第 24 刻破土顶出 3D 金纹巨型石碑岩柱（100% ATK）。
     private void tickStoneSeal(int st, @Nullable LivingEntity target) {
         if (target != null && st < 20) {
             faceEntitySmooth(target, 24.0F);
@@ -379,9 +379,9 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
         if (st == 12 && target != null) {
             double gy = findGroundY(target.getX(), target.getY(), target.getZ());
             this.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.3F, 0.78F);
-            HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.GEO,
-                    new Vec3(target.getX(), gy, target.getZ()), 3.1F, scaledRatio(RATIO_STONE_SEAL));
-        } else if (st == 26) {
+            HypostasisFxEntity.spawnGeoStoneStele(this.level(), this,
+                    new Vec3(target.getX(), gy, target.getZ()), 3.1F, 1.18F, scaledRatio(RATIO_STONE_SEAL));
+        } else if (st == 24) {
             this.playSound(SoundEvents.DEEPSLATE_BREAK, 1.35F, 0.72F);
         } else if (st >= 52) {
             if (resolvePerchedPillar() != null) {
@@ -486,7 +486,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, new Vec3(slamPos.x, gy + 0.7D, slamPos.z), 2.8F);
             dealAreaSkillDamage(slamPos, 5.0D, scaledRatio(RATIO_HAMMER_BODY), 0.52D);
 
-            // 前方扇形 3 条线性岩波（每条 3 段递进破土岩刺，各 50% ATK）
+            // 前方扇形 3 条线性岩波（每条 3 段递进破土 3D 金纹石碑岩柱，各 50% ATK）
             float baseYaw = this.getYRot();
             double waveMult = scaledRatio(RATIO_HAMMER_WAVE);
             for (int lane = -1; lane <= 1; lane++) {
@@ -495,8 +495,8 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
                 for (int step = 1; step <= 3; step++) {
                     Vec3 ep = this.position().add(dir.scale(3.6D + step * 3.2D));
                     double egy = findGroundY(ep.x, gy, ep.z);
-                    HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.GEO,
-                            new Vec3(ep.x, egy, ep.z), 2.1F, waveMult);
+                    HypostasisFxEntity.spawnGeoStoneStele(this.level(), this,
+                            new Vec3(ep.x, egy, ep.z), 2.1F, 0.78F + step * 0.12F, waveMult);
                 }
             }
         } else if (st >= 52) {
@@ -504,28 +504,28 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
         }
     }
 
-    // 7. 拍掌（Clap，仅地面，42刻 = 2.1s）：
-    //    外壳放大拼成巨型岩壳墙，第 18 刻 90 度合掌猛拍前方区域（100% ATK）。
+    // 7. 拍掌（Clap，仅地面，48刻 = 2.4s）：
+    //    沉重下沉并放大拼成巨型玄岩山门，蓄力缓慢重钝，第 24 刻轰然 90 度合掌碾压前方区域（100% ATK）。
     private void tickClap(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (target != null && st < 16) {
-            faceEntitySmooth(target, 28.0F);
+        if (target != null && st < 20) {
+            faceEntitySmooth(target, 22.0F);
         }
-        if (st == 10) {
-            this.playSound(SoundEvents.STONE_PLACE, 1.25F, 0.75F);
-        } else if (st == 18) {
-            Vec3 hitCenter = this.position().add(getForwardFlat().scale(2.5D));
-            this.playSound(SoundEvents.ANVIL_LAND, 1.35F, 0.78F);
-            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.05F, 0.9F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, hitCenter.add(0.0D, 1.35D, 0.0D), 2.4F);
-            dealAreaSkillDamage(hitCenter, 4.6D, scaledRatio(RATIO_CLAP), 0.50D);
-        } else if (st >= 42) {
+        if (st == 14) {
+            this.playSound(SoundEvents.STONE_PLACE, 1.35F, 0.68F);
+        } else if (st == 24) {
+            Vec3 hitCenter = this.position().add(getForwardFlat().scale(2.6D));
+            this.playSound(SoundEvents.ANVIL_LAND, 1.45F, 0.72F);
+            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.15F, 0.85F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, hitCenter.add(0.0D, 1.35D, 0.0D), 2.55F);
+            dealAreaSkillDamage(hitCenter, 4.8D, scaledRatio(RATIO_CLAP), 0.52D);
+        } else if (st >= 48) {
             enterCoreExposureWindow();
         }
     }
 
     // 8. 陨石岩雨（Rain of Rocks，仅地面，70刻 = 3.5s）：
-    //    分 3 轮（第 16 / 32 / 48 刻）在目标及周围多个小区域落下持续碎石弹雨（25% ATK DoT）并周期性砸落特大岩块（75% ATK）。
+    //    分 3 轮（第 16 / 32 / 48 刻）在目标及周围多区域落下持续碎石弹雨（25% ATK DoT）并从高空砸落旋转 3D 特大巨岩块（75% ATK）。
     private void tickRainOfRocks(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
         if (target != null && st < 52) {
@@ -543,8 +543,8 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
                 Vec3 zonePos = new Vec3(rx, ry, rz);
                 HypostasisFxEntity.spawnHazardZone(this.level(), this, HypostasisElement.GEO,
                         zonePos, 2.35F, 45, scaledRatio(RATIO_RAIN_PEBBLE));
-                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.GEO,
-                        zonePos, 2.45F, scaledRatio(RATIO_RAIN_BOULDER));
+                HypostasisFxEntity.spawnFallingShellMeteor(this.level(), this, HypostasisElement.GEO,
+                        zonePos, 2.45F, 1.55F, scaledRatio(RATIO_RAIN_BOULDER), false);
             }
         } else if (st >= 70) {
             enterCoreExposureWindow();

@@ -133,20 +133,21 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
         int pick;
         boolean allowPrison = isEnragedPhase() || this.combatElapsedTicks >= 120;
         if (isEnragedPhase()) {
+            // 方案 A 权重分配：优先展示猜拳三连、旋转激光阵、雷电钻头、雷潮跳跃方块波与落雷囚笼，拍掌/雷晶作低频兜底
             int[] pool = {
-                    STATE_RPS_COMBO, STATE_CLAP, STATE_DRILL_CHARGE, STATE_LASER_ARRAY,
-                    STATE_THUNDER_PRISON, STATE_SHARD_BARRAGE, STATE_THUNDER_TIDE
+                    STATE_RPS_COMBO, STATE_LASER_ARRAY, STATE_DRILL_CHARGE, STATE_THUNDER_TIDE,
+                    STATE_THUNDER_PRISON, STATE_RPS_COMBO, STATE_CLAP, STATE_SHARD_BARRAGE
             };
             pick = pool[this.skillCursor % pool.length];
         } else if (distSqr <= 42.0D) {
             int[] pool = allowPrison
-                    ? new int[]{STATE_RPS_COMBO, STATE_CLAP, STATE_THUNDER_TIDE, STATE_DRILL_CHARGE, STATE_LASER_ARRAY, STATE_THUNDER_PRISON}
-                    : new int[]{STATE_RPS_COMBO, STATE_CLAP, STATE_THUNDER_TIDE, STATE_DRILL_CHARGE, STATE_LASER_ARRAY};
+                    ? new int[]{STATE_RPS_COMBO, STATE_THUNDER_TIDE, STATE_DRILL_CHARGE, STATE_LASER_ARRAY, STATE_THUNDER_PRISON, STATE_RPS_COMBO, STATE_CLAP}
+                    : new int[]{STATE_RPS_COMBO, STATE_THUNDER_TIDE, STATE_DRILL_CHARGE, STATE_LASER_ARRAY, STATE_RPS_COMBO, STATE_CLAP};
             pick = pool[this.skillCursor % pool.length];
         } else {
             int[] pool = allowPrison
-                    ? new int[]{STATE_SHARD_BARRAGE, STATE_DRILL_CHARGE, STATE_CLAP, STATE_THUNDER_PRISON, STATE_RPS_COMBO}
-                    : new int[]{STATE_SHARD_BARRAGE, STATE_DRILL_CHARGE, STATE_CLAP, STATE_RPS_COMBO};
+                    ? new int[]{STATE_DRILL_CHARGE, STATE_LASER_ARRAY, STATE_THUNDER_PRISON, STATE_RPS_COMBO, STATE_THUNDER_TIDE, STATE_SHARD_BARRAGE}
+                    : new int[]{STATE_DRILL_CHARGE, STATE_LASER_ARRAY, STATE_RPS_COMBO, STATE_THUNDER_TIDE, STATE_SHARD_BARRAGE};
             pick = pool[this.skillCursor % pool.length];
         }
         this.skillCursor++;
@@ -526,14 +527,14 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
         }
     }
 
-    // 雷潮波纹（Tremors，72 刻 = 3.6s）：贴地旋转穹顶阵精准对拍 4~5 次扩散雷潮波浪（75% ATK 雷伤）。
+    // 雷潮波纹（Tremors，72 刻 = 3.6s）：贴地旋转穹顶阵精准对拍 4~5 轮向外翻滚跃动的 3D 雷壳小方块波浪（75% ATK 雷伤）。
     private void tickThunderTide(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
         if (st == 10 || st == 21 || st == 32 || st == 43 || (isEnragedPhase() && st == 54)) {
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
             this.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.3F, 0.95F);
-            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.ELECTRO,
-                    new Vec3(this.getX(), gy, this.getZ()), 15.0F, scaledRatio(RATIO_TREMORS));
+            HypostasisFxEntity.spawnElectroCubeWave(this.level(), this,
+                    new Vec3(this.getX(), gy, this.getZ()), 15.0F, 12, scaledRatio(RATIO_TREMORS));
             if (target != null) {
                 Vec3 muzzle = this.position().add(0.0D, 1.6D, 0.0D);
                 Vec3 vel = target.getEyePosition().subtract(muzzle).normalize().scale(1.00D);

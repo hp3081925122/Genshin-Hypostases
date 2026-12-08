@@ -53,7 +53,6 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
     private static final double RATIO_BURST_WAVE = 1.00D;
 
     private final List<HypostasisElement> absorbedOrbElements = new ArrayList<>();
-    private final Vec3[] meteorDropPoints = new Vec3[3];
     private final Set<UUID> activeRevivalOrbIds = new HashSet<>();
     private final Set<UUID> countedRevivalOrbs = new HashSet<>();
     private int collectedRevivalOrbsTotal = 0;
@@ -92,15 +91,16 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
                 && (fieldOrbs.size() >= 2 || this.skillCursor % 2 == 1)) {
             pick = STATE_ORB_ABSORB_PULSE;
         } else if (distSqr <= 42.0D) {
+            // 方案 A 权重分配：优先展示风蝶俯冲、真空坍缩、狂风龙卷与天降风陨，拍掌/风弹作低频兜底
             int[] closePool = {
-                    STATE_CLAP, STATE_VACUUM_STORM, STATE_CRYSTALFLY,
-                    STATE_TORNADO_SUMMON, STATE_METEORS, STATE_MISSILES
+                    STATE_CRYSTALFLY, STATE_VACUUM_STORM, STATE_TORNADO_SUMMON,
+                    STATE_METEORS, STATE_CRYSTALFLY, STATE_CLAP, STATE_MISSILES
             };
             pick = closePool[this.skillCursor % closePool.length];
         } else {
             int[] farPool = {
-                    STATE_CRYSTALFLY, STATE_MISSILES, STATE_METEORS,
-                    STATE_TORNADO_SUMMON, STATE_VACUUM_STORM, STATE_CLAP
+                    STATE_CRYSTALFLY, STATE_METEORS, STATE_TORNADO_SUMMON,
+                    STATE_VACUUM_STORM, STATE_CRYSTALFLY, STATE_MISSILES, STATE_CLAP
             };
             pick = farPool[this.skillCursor % farPool.length];
         }
@@ -127,9 +127,6 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
                 switchState(STATE_CLAP, 42, "clap", false, false);
             }
             case STATE_METEORS -> {
-                for (int i = 0; i < this.meteorDropPoints.length; i++) {
-                    this.meteorDropPoints[i] = null;
-                }
                 faceEntitySmooth(target, 180.0F);
                 switchState(STATE_METEORS, 72, "meteors", false, false);
             }
@@ -234,25 +231,30 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
                 }
             }
         } else if (st == 39) {
-            this.playSound(SoundEvents.BREEZE_SHOOT, 1.5F, 0.82F);
+            this.playSound(SoundEvents.BREEZE_SHOOT, 1.5F, 0.80F);
+            this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.35F, 1.12F);
             float baseYaw = this.getYRot();
-            Vec3 muzzle = this.position().add(0.0D, 2.0D, 0.0D);
+            Vec3 muzzle = this.position().add(0.0D, 1.9D, 0.0D);
             HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO, muzzle, 5.8F, baseYaw, 8.0F, 170.0F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO, muzzle, 5.4F, baseYaw, -10.0F, 150.0F);
-            Vec3 aimDir = target != null
-                    ? target.getEyePosition().subtract(muzzle).normalize()
-                    : getForwardFlat();
+            Vec3 flatDir = target != null ? horizontalDirTo(target) : getForwardFlat();
             double bladeMult = scaledRatio(RATIO_CRYSTALFLY_BLADE);
-            for (int i = -2; i <= 2; i++) {
-                float yawOff = i * 9.5F * Mth.DEG_TO_RAD;
-                double c = Math.cos(yawOff);
-                double s = Math.sin(yawOff);
-                Vec3 dir = new Vec3(aimDir.x * c - aimDir.z * s, aimDir.y * 0.85D, aimDir.x * s + aimDir.z * c)
-                        .normalize().scale(1.25D);
-                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ANEMO,
-                        muzzle, dir, i == 0 ? target : null, bladeMult, i == 0 ? 1.55F : 1.25F);
+            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+            // 方案 A 专属视觉：发射一道贴地横推的巨型立式 3D 新月风刃墙（宽 5.4 格 × 高 4.4 格），彻底替代泛用弹球
+            HypostasisFxEntity.spawnWindBladeWall(this.level(), this,
+                    new Vec3(this.getX(), gy, this.getZ()).add(flatDir.scale(1.6D)),
+                    flatDir, 0.86D, 5.4F, 4.4F, 28, bladeMult);
+            if (isEnragedPhase()) {
+                for (float degOff : new float[]{-24.0F, 24.0F}) {
+                    float rad = degOff * Mth.DEG_TO_RAD;
+                    double c = Math.cos(rad);
+                    double s = Math.sin(rad);
+                    Vec3 sideDir = new Vec3(flatDir.x * c - flatDir.z * s, 0.0D, flatDir.x * s + flatDir.z * c);
+                    HypostasisFxEntity.spawnWindBladeWall(this.level(), this,
+                            new Vec3(this.getX(), gy, this.getZ()).add(sideDir.scale(1.6D)),
+                            sideDir, 0.80D, 3.8F, 3.6F, 24, bladeMult * 0.75D);
+                }
             }
-            dealAreaSkillDamage(this.position().add(getForwardFlat().scale(3.2D)), 4.6D, bladeMult, 0.42D);
+            dealAreaSkillDamage(this.position().add(flatDir.scale(3.2D)), 4.4D, bladeMult, 0.42D);
         } else if (st >= 64) {
             enterCoreExposureWindow();
         }
@@ -333,8 +335,8 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
     }
 
     // 4. 风陨坠落（Meteors，72刻 = 3.6s）：
-    //    第 6~57 刻【全程暴露核心】；分 3 波将外壳抛射上空并连续锁定玩家位置坠落 3 块风陨（100% ATK × 3），
-    //    每块落点留下上升风场；严格还原 Wiki：招式结束后外壳直接闭合，不进入额外露核窗口。
+    //    第 6~57 刻【全程暴露核心】；分 3 波将外壳抛射上空并连续砸落 3 块真实旋转下坠的 3D 巨型风壳方块（100% ATK × 3），
+    //    每块砸地崩碎并自动在陨坑留下一道上升风场；严格还原 Wiki：招式结束后外壳直接闭合，不进入额外露核窗口。
     private void tickMeteors(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
         if (target != null && st < 52) {
@@ -349,18 +351,9 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
             Vec3 drop = target != null
                     ? new Vec3(target.getX(), findGroundY(target.getX(), target.getY(), target.getZ()), target.getZ())
                     : this.position().add(getForwardFlat().scale(5.0D + wave * 2.5D));
-            this.meteorDropPoints[wave] = drop;
             this.playSound(SoundEvents.BREEZE_SHOOT, 1.25F, 0.9F + wave * 0.1F);
-            HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ANEMO,
-                    drop, 3.0F, scaledRatio(RATIO_METEOR));
-        }
-        if (st == 22 || st == 38 || st == 54) {
-            int wave = (st - 22) / 16;
-            Vec3 drop = this.meteorDropPoints[wave];
-            if (drop != null) {
-                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, drop.add(0.0D, 0.8D, 0.0D), 1.9F);
-                HypostasisFxEntity.spawnUpwardWindField(this.level(), drop, 200);
-            }
+            HypostasisFxEntity.spawnFallingShellMeteor(this.level(), this, HypostasisElement.ANEMO,
+                    drop, 3.1F, 2.05F, scaledRatio(RATIO_METEOR), true);
         }
         if (st == 58) {
             this.entityData.set(CORE_EXPOSED, false);

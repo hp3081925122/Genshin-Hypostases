@@ -51,11 +51,20 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_BLINK_TRAIL = 11;
     public static final int KIND_HAZARD_ZONE = 12;
     public static final int KIND_CRYO_ICE_SPIKE = 13;
+    public static final int KIND_ELECTRO_CUBE_WAVE = 14;
+    public static final int KIND_FALLING_SHELL_METEOR = 15;
+    public static final int KIND_WIND_BLADE_WALL = 16;
+    public static final int KIND_GEO_STONE_STELE = 17;
 
     public static final int STRIKE_WARN_TICKS = 14;
     public static final int STRIKE_TOTAL_TICKS = 25;
     public static final int CRYO_SPIKE_WARN_TICKS = 12;
     public static final int CRYO_SPIKE_TOTAL_TICKS = 28;
+    public static final int METEOR_FALL_TICKS = 14;
+    public static final int METEOR_TOTAL_TICKS = 24;
+    public static final int STELE_WARN_TICKS = 12;
+    public static final int STELE_TOTAL_TICKS = 34;
+    public static final int CUBE_WAVE_TOTAL_TICKS = 26;
     public static final int WAVE_TOTAL_TICKS = 22;
 
     private static final EntityDataAccessor<Integer> KIND =
@@ -249,6 +258,89 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
+    // 无相之雷专属：向外翻滚跃动的一圈 3D 雷壳小方块波浪（替代平面扩散环）
+    public static void spawnElectroCubeWave(Level level, AbstractHypostasisEntity owner, Vec3 centerGround,
+                                            float maxRadius, int cubeCount, double multiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(centerGround.x, centerGround.y, centerGround.z);
+        fx.entityData.set(KIND, KIND_ELECTRO_CUBE_WAVE);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.ELECTRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, maxRadius);
+        fx.entityData.set(AUX_A, (float) Math.max(6, cubeCount));
+        fx.entityData.set(AUX_B, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(MAX_LIFE, CUBE_WAVE_TOTAL_TICKS + 4);
+        fx.dmgMultiplier = multiplier;
+        level.addFreshEntity(fx);
+    }
+
+    // 无相之风「风陨坠落」与无相之岩「陨石岩雨」专属：高空旋转坠落的 3D 巨型外壳方块/陨石巨岩
+    public static void spawnFallingShellMeteor(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
+                                               Vec3 groundPos, float radius, float cubeSize,
+                                               double multiplier, boolean spawnUpdraftOnImpact) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(groundPos.x, groundPos.y, groundPos.z);
+        fx.entityData.set(KIND, KIND_FALLING_SHELL_METEOR);
+        fx.entityData.set(ELEMENT_ORD, el.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, radius);
+        fx.entityData.set(AUX_A, cubeSize);
+        fx.entityData.set(AUX_B, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(AUX_C, spawnUpdraftOnImpact ? 1.0F : 0.0F);
+        fx.entityData.set(MAX_LIFE, METEOR_TOTAL_TICKS);
+        fx.dmgMultiplier = multiplier;
+        level.addFreshEntity(fx);
+    }
+
+    // 无相之风「风蝶俯冲」二段专属：贴地横推的巨型立式 3D 新月风刃墙
+    public static void spawnWindBladeWall(Level level, AbstractHypostasisEntity owner, Vec3 startPos, Vec3 flatDir,
+                                          double speed, float width, float height, int lifeTicks, double multiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        Vec3 dir = new Vec3(flatDir.x, 0.0D, flatDir.z);
+        dir = dir.lengthSqr() < 1.0E-4D ? new Vec3(0.0D, 0.0D, 1.0D) : dir.normalize();
+        float yawDeg = (float) (Mth.atan2(dir.z, dir.x) * (180.0D / Math.PI)) - 90.0F;
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(startPos.x, startPos.y, startPos.z);
+        fx.setDeltaMovement(dir.scale(speed));
+        fx.entityData.set(KIND, KIND_WIND_BLADE_WALL);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.ANEMO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, width * 0.5F);
+        fx.entityData.set(AUX_A, yawDeg);
+        fx.entityData.set(AUX_B, width);
+        fx.entityData.set(AUX_C, height);
+        fx.entityData.set(MAX_LIFE, lifeTicks);
+        fx.dmgMultiplier = multiplier;
+        level.addFreshEntity(fx);
+    }
+
+    // 无相之岩「岩印镇压」与「重锤三叉岩波」专属：从地底破土顶出的 3D 立体金纹石碑岩柱
+    public static void spawnGeoStoneStele(Level level, AbstractHypostasisEntity owner, Vec3 groundPos,
+                                          float radius, float heightScale, double multiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(groundPos.x, groundPos.y, groundPos.z);
+        fx.entityData.set(KIND, KIND_GEO_STONE_STELE);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.GEO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, radius);
+        fx.entityData.set(AUX_A, heightScale);
+        fx.entityData.set(AUX_B, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(MAX_LIFE, STELE_TOTAL_TICKS);
+        fx.dmgMultiplier = multiplier;
+        level.addFreshEntity(fx);
+    }
+
     // 生成无相之冰专属 3D 立体晶簇冰锥破土特效（12 刻地面冰霜预警 → 第 12 刻爆刺破土造成寒冰穿刺伤害并持续伫立至第 28 刻崩碎）
     public static void spawnCryoIceSpike(Level level, AbstractHypostasisEntity owner, Vec3 groundPos,
                                          float radius, float heightScale, double multiplier) {
@@ -426,6 +518,10 @@ public final class HypostasisFxEntity extends Entity {
             case KIND_PLAYER_ELEMENT_BOLT -> tickPlayerElementBolt();
             case KIND_HAZARD_ZONE -> tickHazardZone();
             case KIND_CRYO_ICE_SPIKE -> tickCryoIceSpike();
+            case KIND_ELECTRO_CUBE_WAVE -> tickElectroCubeWave();
+            case KIND_FALLING_SHELL_METEOR -> tickFallingShellMeteor();
+            case KIND_WIND_BLADE_WALL -> tickWindBladeWall();
+            case KIND_GEO_STONE_STELE -> tickGeoStoneStele();
             default -> {
             }
         }
@@ -503,6 +599,133 @@ public final class HypostasisFxEntity extends Entity {
             }
         }
         this.setPos(cur.x + vel.x, cur.y + vel.y, cur.z + vel.z);
+    }
+
+    private void tickElectroCubeWave() {
+        if (this.level().isClientSide || this.tickCount > CUBE_WAVE_TOTAL_TICKS) {
+            return;
+        }
+        AbstractHypostasisEntity owner = resolveBossOwner();
+        if (owner == null) {
+            return;
+        }
+        float p = Mth.clamp(this.tickCount / (float) CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+        double curR = Mth.lerp(p, 1.4D, getParam());
+        double band = 1.10D;
+        AABB search = new AABB(getX() - curR - band, getY() - 0.8D, getZ() - curR - band,
+                getX() + curR + band, getY() + 1.85D, getZ() + curR + band);
+        float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+        for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, search, owner::isValidCombatTarget)) {
+            if (this.hitTargets.contains(v.getId()) || isProtectedByGeoShieldDome(this.level(), v)) {
+                continue;
+            }
+            double dx = v.getX() - getX();
+            double dz = v.getZ() - getZ();
+            double dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist >= curR - band && dist <= curR + band && v.getY() <= getY() + 1.65D) {
+                this.hitTargets.add(v.getId());
+                owner.inflictElementalHypostasisDamage(v, this, dmg, 0.36D, -dx, -dz, HypostasisElement.ELECTRO, false);
+            }
+        }
+    }
+
+    private void tickFallingShellMeteor() {
+        if (this.level().isClientSide) {
+            return;
+        }
+        if (this.tickCount == METEOR_FALL_TICKS) {
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            HypostasisElement el = getElement();
+            double r = getParam();
+            if (el == HypostasisElement.ANEMO) {
+                this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.4F, 0.82F);
+                this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.9F, 1.15F);
+            } else {
+                this.playSound(SoundEvents.ANVIL_LAND, 1.25F, 0.72F);
+                this.playSound(SoundEvents.DEEPSLATE_BREAK, 1.35F, 0.78F);
+            }
+            if (this.level() instanceof ServerLevel sl) {
+                sl.sendParticles(particleFor(el), getX(), getY() + 0.6D, getZ(), 32, r * 0.55D, 0.85D, r * 0.55D, 0.16D);
+                sl.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.5D, getZ(), 2, 0.4D, 0.3D, 0.4D, 0.02D);
+            }
+            if (owner != null) {
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                AABB box = new AABB(getX() - r, getY() - 1.0D, getZ() - r, getX() + r, getY() + 3.8D, getZ() + r);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
+                    double dx = v.getX() - getX();
+                    double dz = v.getZ() - getZ();
+                    if (dx * dx + dz * dz <= r * r && !isProtectedByGeoShieldDome(this.level(), v)) {
+                        owner.inflictElementalHypostasisDamage(v, this, dmg, 0.42D, -dx, -dz, el, false);
+                    }
+                }
+            }
+            if (getAuxC() > 0.5F) {
+                spawnUpwardWindField(this.level(), this.position(), 200);
+            }
+        }
+    }
+
+    private void tickWindBladeWall() {
+        Vec3 cur = this.position();
+        Vec3 vel = this.getDeltaMovement();
+        if (!this.level().isClientSide) {
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
+                sl.sendParticles(ParticleTypes.CLOUD, cur.x, cur.y + 1.4D, cur.z, 8, 1.3D, 1.1D, 1.3D, 0.06D);
+            }
+            if (owner != null) {
+                float halfW = Math.max(1.5F, getParam());
+                float h = Math.max(2.5F, getAuxC());
+                Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+                Vec3 right = new Vec3(-dir.z, 0.0D, dir.x);
+                AABB search = new AABB(cur.x - halfW - 1.0D, cur.y - 0.8D, cur.z - halfW - 1.0D,
+                        cur.x + halfW + 1.0D, cur.y + h + 0.6D, cur.z + halfW + 1.0D);
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, search, owner::isValidCombatTarget)) {
+                    if (this.hitTargets.contains(v.getId())) {
+                        continue;
+                    }
+                    Vec3 rel = v.position().subtract(cur);
+                    double fwd = Math.abs(rel.x * dir.x + rel.z * dir.z);
+                    double lat = Math.abs(rel.x * right.x + rel.z * right.z);
+                    if (fwd <= 1.25D && lat <= halfW + 0.45D && v.getY() >= cur.y - 1.0D && v.getY() <= cur.y + h) {
+                        this.hitTargets.add(v.getId());
+                        owner.inflictElementalHypostasisDamage(v, this, dmg, 0.44D, -dir.x, -dir.z, HypostasisElement.ANEMO, false);
+                    }
+                }
+            }
+        }
+        this.setPos(cur.x + vel.x, cur.y, cur.z + vel.z);
+    }
+
+    private void tickGeoStoneStele() {
+        if (this.level().isClientSide) {
+            return;
+        }
+        if (this.tickCount == STELE_WARN_TICKS) {
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            double r = getParam();
+            this.playSound(SoundEvents.DEEPSLATE_BREAK, 1.3F, 0.72F);
+            this.playSound(SoundEvents.ANVIL_LAND, 0.95F, 0.85F);
+            if (this.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 1.2D, getZ(), 24, r * 0.45D, 1.3D, r * 0.45D, 0.14D);
+                sl.sendParticles(ParticleTypes.CLOUD, getX(), getY() + 0.4D, getZ(), 10, r * 0.5D, 0.35D, r * 0.5D, 0.06D);
+            }
+            if (owner != null) {
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                AABB box = new AABB(getX() - r, getY() - 0.8D, getZ() - r, getX() + r, getY() + 4.2D, getZ() + r);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
+                    double dx = v.getX() - getX();
+                    double dz = v.getZ() - getZ();
+                    if (dx * dx + dz * dz <= r * r && !isProtectedByGeoShieldDome(this.level(), v)) {
+                        if (owner.inflictElementalHypostasisDamage(v, this, dmg, 0.36D, -dx, -dz, HypostasisElement.GEO, false)) {
+                            v.setDeltaMovement(v.getDeltaMovement().x, Math.max(v.getDeltaMovement().y, 0.38D), v.getDeltaMovement().z);
+                            v.hurtMarked = true;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private void tickCryoIceSpike() {

@@ -268,6 +268,31 @@ public final class HypostasisWorldVfxRenderer {
                         drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius * 1.15F, fx.getAuxB(), el.coreRgb, fade * 0.72F);
                     }
                 }
+                case HypostasisFxEntity.KIND_FALLING_SHELL_METEOR -> {
+                    float radius = fx.getParam() * 1.10F;
+                    if (age < HypostasisFxEntity.METEOR_FALL_TICKS) {
+                        float warnP = age / HypostasisFxEntity.METEOR_FALL_TICKS;
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius, age * 0.15F, el.midRgb, 0.85F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.08D, 0.0D),
+                                radius * (1.15F - warnP * 0.85F), -age * 0.22F, el.coreRgb, 0.95F);
+                    } else {
+                        float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.METEOR_FALL_TICKS) / 10.0F, 0.0F, 1.0F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.07D, 0.0D), radius * (1.05F + (1.0F - fade) * 0.35F),
+                                fx.getAuxB(), el.coreRgb, fade * 0.85F);
+                    }
+                }
+                case HypostasisFxEntity.KIND_GEO_STONE_STELE -> {
+                    float radius = fx.getParam() * 1.12F;
+                    if (age < HypostasisFxEntity.STELE_WARN_TICKS) {
+                        float warnP = age / HypostasisFxEntity.STELE_WARN_TICKS;
+                        drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius, age * 0.14F, el, 0.88F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.08D, 0.0D),
+                                radius * (1.12F - warnP * 0.78F), -age * 0.20F, el.coreRgb, 0.94F);
+                    } else {
+                        float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STELE_WARN_TICKS) / 22.0F, 0.0F, 1.0F);
+                        drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius * 1.15F, fx.getAuxB(), el, fade * 0.70F);
+                    }
+                }
                 case HypostasisFxEntity.KIND_HAZARD_ZONE -> {
                     float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 6.0F);
                     float pulse = 0.88F + 0.12F * Mth.sin(age * 0.35F);
@@ -548,6 +573,27 @@ public final class HypostasisWorldVfxRenderer {
                     drawHelicalStreamRibbon(mat, vc, pos.add(0.0D, 0.06D, 0.0D),
                             curR, curR * 0.96F, 0.62F, 1.0F, age * 0.05F, 0.32F, -age * 0.12F, el.midRgb, fade * 0.72F, 36);
                 }
+                case HypostasisFxEntity.KIND_WIND_BLADE_WALL -> {
+                    // 无相之风「风蝶俯冲」二段：贴地横推的巨型立式 3D 新月风刃墙（三层弧面风刃 + 底部气旋）
+                    float fade = progress > 0.80F ? (1.0F - progress) / 0.20F : Math.min(1.0F, age / 3.0F);
+                    float yawDeg = fx.getAuxA();
+                    float width = Math.max(3.5F, fx.getAuxB());
+                    float height = Math.max(3.0F, fx.getAuxC());
+                    Vec3 midCenter = pos.add(0.0D, height * 0.48D, 0.0D);
+                    drawCrescentSlashArc(mat, vc, midCenter, width * 0.56F, yawDeg, 86.0F, 155.0F, 0.45F, age, HypostasisElement.ANEMO);
+                    drawCrescentSlashArc(mat, vc, midCenter.add(0.0D, 0.45D, 0.0D), width * 0.50F, yawDeg, 72.0F, 140.0F, 0.42F, age + 2.0F, HypostasisElement.ANEMO);
+                    drawCrescentSlashArc(mat, vc, midCenter.add(0.0D, -0.45D, 0.0D), width * 0.50F, yawDeg, -72.0F, 140.0F, 0.42F, age + 4.0F, HypostasisElement.ANEMO);
+                    drawTiltedStreamOrbit(mat, vc, pos.add(0.0D, 0.25D, 0.0D), width * 0.38F, 0.26F,
+                            age * 0.32F, 0.18F, -age * 0.14F, HypostasisElement.ANEMO.coreRgb, 0.74F * fade);
+                }
+                case HypostasisFxEntity.KIND_FALLING_SHELL_METEOR -> {
+                    if (age < HypostasisFxEntity.METEOR_FALL_TICKS) {
+                        float fallP = Mth.clamp(age / HypostasisFxEntity.METEOR_FALL_TICKS, 0.0F, 1.0F);
+                        double yCur = Mth.lerp(fallP * fallP, 18.0D, 0.8D);
+                        drawFlowingBeamWithAlpha(mat, vc, pos.add(0.0D, yCur + 4.5D, 0.0D), pos.add(0.0D, yCur, 0.0D),
+                                fx.getAuxA() * 0.32F, -age * 0.28F, el, 0.72F);
+                    }
+                }
                 default -> {
                 }
             }
@@ -711,17 +757,99 @@ public final class HypostasisWorldVfxRenderer {
             switch (fx.getKind()) {
                 case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
                     float sc = Math.max(0.85F, fx.getParam());
-                    if (el == HypostasisElement.CRYO && fx.getKind() == HypostasisFxEntity.KIND_HOMING_SHARD) {
-                        // 无相之冰追踪冰刺专属：沿飞行方向拉长的 3D 锐利冰棱尖矛
-                        Vec3 vel = fx.getDeltaMovement();
-                        Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-                        Vec3 tail = pos.subtract(dir.scale(0.95D * sc));
-                        Vec3 tip = pos.add(dir.scale(0.85D * sc));
-                        drawCrystalConeSpike(mat, vc, tail, tip, 0.24F * sc, el.midRgb, 0.76F);
-                        drawCrystalConeSpike(mat, vc, tail.lerp(tip, 0.15D), tip, 0.12F * sc, el.coreRgb, 0.96F);
+                    if (fx.getKind() == HypostasisFxEntity.KIND_HOMING_SHARD) {
+                        if (el == HypostasisElement.CRYO) {
+                            // 无相之冰：沿飞行方向拉长的 3D 锐利冰棱尖矛
+                            Vec3 vel = fx.getDeltaMovement();
+                            Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+                            Vec3 tail = pos.subtract(dir.scale(0.95D * sc));
+                            Vec3 tip = pos.add(dir.scale(0.85D * sc));
+                            drawCrystalConeSpike(mat, vc, tail, tip, 0.24F * sc, el.midRgb, 0.76F);
+                            drawCrystalConeSpike(mat, vc, tail.lerp(tip, 0.15D), tip, 0.12F * sc, el.coreRgb, 0.96F);
+                        } else if (el == HypostasisElement.ELECTRO) {
+                            // 无相之雷：高频自旋雷壳棱方体 + 缠绕锯齿小电弧
+                            draw3DCubePrism(mat, vc, pos, 0.28F * sc, age * 0.42F, age * 0.28F, el.midRgb, el.coreRgb, 0.90F);
+                            Vec3 a1 = pos.add(Math.cos(age * 0.6F) * 0.42F * sc, 0.22F * sc, Math.sin(age * 0.6F) * 0.42F * sc);
+                            Vec3 a2 = pos.subtract(Math.cos(age * 0.6F) * 0.42F * sc, 0.22F * sc, Math.sin(age * 0.6F) * 0.42F * sc);
+                            drawJaggedLightning(mat, vc, a1, a2, 0.16F, boltStep * 17 + fx.getId(), 4, 0.032F, el, 0.88F);
+                        } else if (el == HypostasisElement.GEO) {
+                            // 无相之岩：翻滚的重型多面金褐玄岩块
+                            draw3DCubePrism(mat, vc, pos, 0.34F * sc, age * 0.26F, age * 0.36F, el.midRgb, el.coreRgb, 0.92F);
+                        } else if (el == HypostasisElement.ANEMO) {
+                            // 无相之风：高压缩风核配双层交叉疾风尖翼
+                            drawOctahedronCrystal(mat, vc, pos, 0.28F * sc, 0.28F * sc, age * 0.45F, el.coreRgb, 0.96F);
+                            drawCrystalConeSpike(mat, vc, pos.add(-0.45D * sc, 0.0D, 0.0D), pos.add(0.45D * sc, 0.0D, 0.0D), 0.14F * sc, el.midRgb, 0.72F);
+                            drawCrystalConeSpike(mat, vc, pos.add(0.0D, 0.0D, -0.45D * sc), pos.add(0.0D, 0.0D, 0.45D * sc), 0.14F * sc, el.midRgb, 0.72F);
+                        } else {
+                            drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
+                            drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
+                        }
                     } else {
                         drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
                         drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
+                    }
+                }
+                case HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE -> {
+                    // 无相之雷「雷潮波纹」：向外翻滚跳跃的一圈 3D 雷壳小方块波浪 + 邻块间跳动高压紫电！
+                    float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+                    float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
+                    float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
+                    int cubes = Math.max(6, Math.round(fx.getAuxA()));
+                    float rotBase = fx.getAuxB();
+                    Vec3[] centers = new Vec3[cubes];
+                    for (int i = 0; i < cubes; i++) {
+                        double ang = rotBase + (Math.PI * 2.0D * i) / cubes;
+                        double hopY = 0.42D + Math.abs(Math.sin(waveP * Math.PI * 4.0D + i * 0.55D)) * 1.15D;
+                        centers[i] = pos.add(Math.cos(ang) * curR, hopY, Math.sin(ang) * curR);
+                        draw3DCubePrism(mat, vc, centers[i], 0.42F, (float) ang + age * 0.35F, age * 0.48F,
+                                el.midRgb, el.coreRgb, 0.92F * fade);
+                    }
+                    for (int i = 0; i < cubes; i++) {
+                        if ((i + boltStep) % 2 == 0) {
+                            drawJaggedLightning(mat, vc, centers[i], centers[(i + 1) % cubes],
+                                    0.22F, boltStep * 29 + i * 13 + fx.getId(), 5, 0.036F * fade, el, 0.85F * fade);
+                        }
+                    }
+                }
+                case HypostasisFxEntity.KIND_FALLING_SHELL_METEOR -> {
+                    // 无相之风「风陨坠落」/ 无相之岩「陨石岩雨」：高空旋落砸地的 3D 巨型外壳方块/巨岩
+                    float cubeHalf = Math.max(0.55F, fx.getAuxA() * 0.5F);
+                    float baseYaw = fx.getAuxB();
+                    if (age < HypostasisFxEntity.METEOR_FALL_TICKS) {
+                        float fallP = Mth.clamp(age / HypostasisFxEntity.METEOR_FALL_TICKS, 0.0F, 1.0F);
+                        double yCur = Mth.lerp(fallP * fallP, 18.0D, cubeHalf);
+                        Vec3 meteorPos = pos.add(0.0D, yCur, 0.0D);
+                        draw3DCubePrism(mat, vc, meteorPos, cubeHalf, baseYaw + age * 0.24F, age * 0.32F,
+                                el.midRgb, el.coreRgb, 0.95F);
+                        draw3DCubePrism(mat, vc, meteorPos, cubeHalf * 0.55F, -(baseYaw + age * 0.30F), -age * 0.22F,
+                                el.coreRgb, el.coreRgb, 0.98F);
+                    } else {
+                        // 砸地碎裂飞溅的 6 块 3D 崩解方块碎屑
+                        float postP = Mth.clamp((age - HypostasisFxEntity.METEOR_FALL_TICKS) / 10.0F, 0.0F, 1.0F);
+                        float fade = 1.0F - postP;
+                        for (int k = 0; k < 6; k++) {
+                            double ang = baseYaw + (Math.PI * 2.0D * k) / 6.0D;
+                            double dist = 0.6D + postP * fx.getParam() * 1.15D;
+                            double fy = 0.35D + Math.sin(postP * Math.PI) * 1.65D;
+                            Vec3 fragPos = pos.add(Math.cos(ang) * dist, fy, Math.sin(ang) * dist);
+                            draw3DCubePrism(mat, vc, fragPos, cubeHalf * 0.38F * (0.45F + 0.55F * fade),
+                                    (float) ang + postP * 4.0F, postP * 5.0F, el.midRgb, el.coreRgb, 0.88F * fade);
+                        }
+                    }
+                }
+                case HypostasisFxEntity.KIND_GEO_STONE_STELE -> {
+                    // 无相之岩「岩印镇压」/「重锤线性岩波」：从地下轰然顶出的 3D 金纹巨石碑岩柱
+                    float hScale = Math.max(0.65F, fx.getAuxA());
+                    float baseYaw = fx.getAuxB();
+                    if (age < HypostasisFxEntity.STELE_WARN_TICKS) {
+                        float pre = Mth.clamp(age / HypostasisFxEntity.STELE_WARN_TICKS, 0.0F, 1.0F);
+                        drawGeoStoneSteleMonolith(mat, vc, pos, hScale * (0.14F + pre * 0.16F), baseYaw, el, 0.72F * pre);
+                    } else {
+                        float postAge = age - HypostasisFxEntity.STELE_WARN_TICKS;
+                        float pop = Mth.clamp(postAge / 3.2F, 0.0F, 1.0F);
+                        float popEase = 1.0F - (1.0F - pop) * (1.0F - pop);
+                        float fade = postAge > 14.0F ? (1.0F - Mth.clamp((postAge - 14.0F) / 8.0F, 0.0F, 1.0F)) : 1.0F;
+                        drawGeoStoneSteleMonolith(mat, vc, pos, hScale * popEase, baseYaw, el, fade);
                     }
                 }
                 case HypostasisFxEntity.KIND_CRYO_ICE_SPIKE -> {
@@ -1201,6 +1329,78 @@ public final class HypostasisWorldVfxRenderer {
             Vec3 subTip = subBase.add(ox * 0.88D * scale, 1.92D * scale, oz * 0.88D * scale);
             drawCrystalConeSpike(mat, vc, subBase, subTip, 0.30F * scale, el.midRgb, alpha * 0.68F);
             drawCrystalConeSpike(mat, vc, subBase, subBase.lerp(subTip, 0.88D), 0.14F * scale, el.coreRgb, alpha * 0.90F);
+        }
+    }
+
+    // 旋转 3D 实体感立方棱块（用于无相之雷跳跃雷潮方块、无相之风天降风陨方块、无相之岩陨石岩块与元素弹体）
+    private static void draw3DCubePrism(Matrix4f mat, VertexConsumer vc, Vec3 center, float halfSize,
+                                        float yawRad, float pitchRad, float[] outerRgb, float[] edgeRgb, float alpha) {
+        if (alpha <= 0.01F || halfSize <= 0.01F) {
+            return;
+        }
+        double cy = Math.cos(yawRad);
+        double sy = Math.sin(yawRad);
+        double cp = Math.cos(pitchRad);
+        double sp = Math.sin(pitchRad);
+        Vec3[] v = new Vec3[8];
+        int idx = 0;
+        for (int sx : new int[]{-1, 1}) {
+            for (int sySign : new int[]{-1, 1}) {
+                for (int sz : new int[]{-1, 1}) {
+                    double x0 = sx * halfSize;
+                    double y0 = sySign * halfSize;
+                    double z0 = sz * halfSize;
+                    double y1 = y0 * cp - z0 * sp;
+                    double z1 = y0 * sp + z0 * cp;
+                    double x2 = x0 * cy + z1 * sy;
+                    double z2 = -x0 * sy + z1 * cy;
+                    v[idx++] = center.add(x2, y1, z2);
+                }
+            }
+        }
+        int[][] faces = {
+                {0, 1, 3, 2}, {4, 6, 7, 5},
+                {0, 4, 5, 1}, {2, 3, 7, 6},
+                {0, 2, 6, 4}, {1, 5, 7, 3}
+        };
+        for (int f = 0; f < faces.length; f++) {
+            float shade = (f % 2 == 0) ? 0.96F : 0.78F;
+            float[] rgb = (f == 2 || f == 3) ? edgeRgb : outerRgb;
+            drawUvQuad(mat, vc, v[faces[f][0]], v[faces[f][1]], v[faces[f][2]], v[faces[f][3]],
+                    0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha * shade);
+        }
+    }
+
+    // 无相之岩专属：破土而出的 3D 立体金纹石碑岩柱（厚重四棱削顶巨碑 + 内芯熔金脉柱 + 4 块斜崩底座碎岩）
+    private static void drawGeoStoneSteleMonolith(Matrix4f mat, VertexConsumer vc, Vec3 groundPos,
+                                                  float scale, float yawRad, HypostasisElement el, float alpha) {
+        if (scale <= 0.02F || alpha <= 0.01F) {
+            return;
+        }
+        float baseR = 0.68F * scale;
+        float topR = 0.44F * scale;
+        float h = 3.65F * scale;
+        Vec3[] bot = new Vec3[4];
+        Vec3[] top = new Vec3[4];
+        Vec3 apex = groundPos.add(0.0D, h + 0.55D * scale, 0.0D);
+        for (int i = 0; i < 4; i++) {
+            double a = yawRad + i * (Math.PI * 0.5D);
+            bot[i] = groundPos.add(Math.cos(a) * baseR, 0.0D, Math.sin(a) * baseR);
+            top[i] = groundPos.add(Math.cos(a) * topR, h, Math.sin(a) * topR);
+        }
+        for (int i = 0; i < 4; i++) {
+            int n = (i + 1) % 4;
+            float shade = (i % 2 == 0) ? 0.92F : 0.76F;
+            drawUvQuad(mat, vc, bot[i], bot[n], top[n], top[i], 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.82F * shade);
+            drawUvQuad(mat, vc, apex, top[i], top[n], apex, 0.5F, 0.5F, 0.5F, 0.5F, el.coreRgb, alpha * 0.94F);
+        }
+        // 中央贯通熔金岩脉内柱
+        drawCrystalConeSpike(mat, vc, groundPos.add(0.0D, 0.05D, 0.0D), apex, 0.28F * scale, el.coreRgb, alpha * 0.96F);
+        // 底座四周 4 块崩裂翻起的玄岩石块
+        for (int k = 0; k < 4; k++) {
+            double a = yawRad + k * (Math.PI * 0.5D) + 0.45D;
+            Vec3 rockPos = groundPos.add(Math.cos(a) * 0.85D * scale, 0.28D * scale, Math.sin(a) * 0.85D * scale);
+            draw3DCubePrism(mat, vc, rockPos, 0.30F * scale, (float) a, 0.42F, el.midRgb, el.coreRgb, alpha * 0.84F);
         }
     }
 
