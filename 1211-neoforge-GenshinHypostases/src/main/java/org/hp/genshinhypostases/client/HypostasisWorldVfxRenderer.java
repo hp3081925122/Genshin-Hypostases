@@ -40,11 +40,12 @@ import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
 import org.hp.hpslib.camera.HpsCameraShake;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 // 七大无相世界 3D 像素风元素特效渲染器（Iris / Oculus 光影 100% 兼容多 Pass 架构）：
 // 在 AFTER_PARTICLES 阶段统一采用原版 getParticleShader + PARTICLES_TARGET + COLOR_WRITE，
-// 结合 7 张原生低分辨率 Minecraft 像素风零黑边纹理（全部关闭双线性模糊，强制最近邻锐利像素采样），
-// 配合分叉锯齿闪电链、立体双螺旋流光风带与专属像素几何技能体，呈现契合方块世界的首领战斗视觉。
+// 结合 8 张原生低分辨率 Minecraft 像素风零黑边纹理（全部关闭双线性模糊，强制最近邻锐利像素采样），
+// 并为无相之雷高能雷球与高压闪电引入 LIGHTNING_TRANSPARENCY 加法辉光管线，实现昼夜皆清晰炫酷的首领战斗视觉。
 public final class HypostasisWorldVfxRenderer {
     private static final ResourceLocation TEX_MAGIC_CIRCLE =
             ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_magic_circle.png");
@@ -60,6 +61,8 @@ public final class HypostasisWorldVfxRenderer {
             ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_bubble_shell.png");
     private static final ResourceLocation TEX_PIXEL_SOLIDS =
             ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_pixel_solids.png");
+    private static final ResourceLocation TEX_ELECTRO_ORB =
+            ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_electro_orb.png");
 
     // 全部关闭双线性模糊（blur=false），强制最近邻采样，保持 Minecraft 原生硬朗像素颗粒质感
     private static final RenderType RT_MAGIC_CIRCLE = createParticleVfxType("gh_vfx_circle", TEX_MAGIC_CIRCLE, false);
@@ -69,6 +72,17 @@ public final class HypostasisWorldVfxRenderer {
     private static final RenderType RT_HEX_SHIELD = createParticleVfxType("gh_vfx_hex", TEX_HEX_SHIELD, false);
     private static final RenderType RT_BUBBLE_SHELL = createParticleVfxType("gh_vfx_bubble", TEX_BUBBLE_SHELL, false);
     private static final RenderType RT_PIXEL_SOLIDS = createParticleVfxType("gh_vfx_solids", TEX_PIXEL_SOLIDS, false);
+    // 雷球实心电核压底层（常规 Alpha 混合，保证白天亮草地/沙地对比度饱满）
+    private static final RenderType RT_ELECTRO_ORB_SOLID = createParticleVfxType("gh_vfx_electro_solid", TEX_ELECTRO_ORB, false);
+    // 雷球外晕/沸腾电浆球壳/星芒与高压闪电加法辉光管线（LIGHTNING_TRANSPARENCY，光能叠加越密越炽白）
+    private static final RenderType RT_ELECTRO_ORB_ADDITIVE = createAdditiveParticleVfxType("gh_vfx_electro_add", TEX_ELECTRO_ORB, false);
+    private static final RenderType RT_LIGHTNING_ADDITIVE = createAdditiveParticleVfxType("gh_vfx_lightning_add", TEX_PIXEL_SOLIDS, false);
+
+    // 64x64 像素雷球 2x2 图集（每格 32x32）编号常量
+    private static final int ORB_TILE_CORE = 0;   // (0,0) 深紫-亮白实心像素电核
+    private static final int ORB_TILE_HALO = 1;   // (1,0) 霓虹外晕与脉冲电磁环
+    private static final int ORB_TILE_SHELL = 2;  // (0,1) 四边无缝 3D 沸腾电浆网纹
+    private static final int ORB_TILE_STAR = 3;   // (1,1) 像素四角电磁星芒耀斑
 
     // 64x64 像素 3D 实体特效图集（4x4 每格 16x16）的行列编号常量
     private static final int T_SHELL_CUBE = 0;       // (0,0) 无相外壳棱块面
@@ -101,6 +115,26 @@ public final class HypostasisWorldVfxRenderer {
                         .createCompositeState(false));
     }
 
+    // 加法自发光粒子渲染管线（用于炫酷高能雷球辉光、3D 电浆球壳、电磁星芒与高压闪电链，同样兼容光影）
+    private static RenderType createAdditiveParticleVfxType(String name, ResourceLocation tex, boolean blur) {
+        return RenderType.create(
+                name,
+                DefaultVertexFormat.PARTICLE,
+                VertexFormat.Mode.QUADS,
+                8192,
+                false,
+                true,
+                RenderType.CompositeState.builder()
+                        .setShaderState(new RenderStateShard.ShaderStateShard(GameRenderer::getParticleShader))
+                        .setTextureState(new RenderStateShard.TextureStateShard(tex, blur, false))
+                        .setTransparencyState(RenderStateShard.LIGHTNING_TRANSPARENCY)
+                        .setLightmapState(RenderStateShard.LIGHTMAP)
+                        .setCullState(RenderStateShard.NO_CULL)
+                        .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                        .setOutputState(RenderStateShard.PARTICLES_TARGET)
+                        .createCompositeState(false));
+    }
+
     private static final IntOpenHashSet SHAKEN_FX_IDS = new IntOpenHashSet();
     private static ClientLevel lastShakenLevel;
 
@@ -117,6 +151,12 @@ public final class HypostasisWorldVfxRenderer {
 
         float pt = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 cam = event.getCamera().getPosition();
+        Vector3f camLeftF = event.getCamera().getLeftVector();
+        Vector3f camUpF = event.getCamera().getUpVector();
+        Vector3f camLookF = event.getCamera().getLookVector();
+        Vec3 camRight = new Vec3(-camLeftF.x(), -camLeftF.y(), -camLeftF.z());
+        Vec3 camUp = new Vec3(camUpF.x(), camUpF.y(), camUpF.z());
+        Vec3 camLook = new Vec3(camLookF.x(), camLookF.y(), camLookF.z());
 
         List<AbstractHypostasisEntity> bosses = new ArrayList<>();
         List<HypostasisFxEntity> fxList = new ArrayList<>();
@@ -204,10 +244,25 @@ public final class HypostasisWorldVfxRenderer {
         renderSmoothBubbleShellsPass(mat, vcBubble, bosses, fxList, pt);
         buffers.endBatch(RT_BUBBLE_SHELL);
 
-        // Pass 5: 像素风 3D 专属实体几何（冰锥/荆棘/石碑/雷球/火蝶/海豚/翻滚方块）与像素锯齿闪电链
+        // Pass 5: 像素风 3D 专属实体几何（冰锥/荆棘/石碑/风岩陨块/火蝶/海豚等常规立体体）
         VertexConsumer vcCore = buffers.getBuffer(RT_PIXEL_SOLIDS);
-        renderCoresAndLightningPass(mat, vcCore, bosses, fxList, prisms, piths, electroPillarsByOwner, pt);
+        renderCoresAndSolidsPass(mat, vcCore, bosses, fxList, pt);
         buffers.endBatch(RT_PIXEL_SOLIDS);
+
+        // Pass 6A: 高能雷球实心暗紫电核压底层（保证白天亮草地/沙地体积对比度饱满不发虚）
+        VertexConsumer vcOrbSolid = buffers.getBuffer(RT_ELECTRO_ORB_SOLID);
+        renderElectroOrbSolidPass(mat, vcOrbSolid, fxList, camRight, camUp, pt);
+        buffers.endBatch(RT_ELECTRO_ORB_SOLID);
+
+        // Pass 6B: 高能雷球加法辉光层（霓虹电磁外晕 + 双向高速自旋 3D 沸腾电浆球壳 + 炽白像素星芒耀斑）
+        VertexConsumer vcOrbAdd = buffers.getBuffer(RT_ELECTRO_ORB_ADDITIVE);
+        renderElectroOrbAdditivePass(mat, vcOrbAdd, fxList, camRight, camUp, camLook, pt);
+        buffers.endBatch(RT_ELECTRO_ORB_ADDITIVE);
+
+        // Pass 6C: 全套高压像素闪电加法自发光层（雷球表面电蛇 + 雷潮高压铁索 + 激光/囚笼/天雷/闪现全套闪电）
+        VertexConsumer vcBoltAdd = buffers.getBuffer(RT_LIGHTNING_ADDITIVE);
+        renderAdditiveLightningPass(mat, vcBoltAdd, bosses, fxList, prisms, piths, electroPillarsByOwner, pt);
+        buffers.endBatch(RT_LIGHTNING_ADDITIVE);
 
         poseStack.popPose();
     }
@@ -613,6 +668,25 @@ public final class HypostasisWorldVfxRenderer {
                     Vec3 tail = pos.subtract(dir.scale(2.15D * sc));
                     Vec3 head = pos.add(dir.scale(0.35D * sc));
                     drawTaperedStreamTrail(mat, vc, tail, head, 0.34F * sc, -age * 0.20F, el);
+                    if (el == HypostasisElement.ELECTRO) {
+                        // 高能雷球双正交高速旋进像素电磁流光环带
+                        drawTiltedStreamOrbit(mat, vc, pos, 0.50F * sc, 0.095F * sc, age * 0.42F, 0.68F, -age * 0.26F, el.midRgb, 0.78F);
+                        drawTiltedStreamOrbit(mat, vc, pos, 0.44F * sc, 0.075F * sc, -age * 0.50F + 1.57F, -0.78F, age * 0.24F, el.coreRgb, 0.85F);
+                    }
+                }
+                case HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE -> {
+                    // 雷潮波纹 12 颗跃动高能雷球：每颗外绕一道倾斜高速旋进的像素紫电流光电磁环
+                    float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+                    float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
+                    float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
+                    int count = Math.max(6, Math.round(fx.getAuxA()));
+                    float rotBase = fx.getAuxB();
+                    for (int i = 0; i < count; i++) {
+                        Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
+                        float orbR = 0.46F * (0.94F + 0.08F * Mth.sin(age * 0.65F + i));
+                        drawTiltedStreamOrbit(mat, vc, orbPos, orbR * 1.48F, 0.095F,
+                                age * 0.38F + i * 0.8F, (i % 2 == 0 ? 0.62F : -0.62F), -age * 0.24F, el.midRgb, 0.76F * fade);
+                    }
                 }
                 case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
                     if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS) {
@@ -778,43 +852,14 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // ==================== Pass 5: 3D 分叉锯齿闪电链、立体晶核与爆破星芒射线 ====================
+    // ==================== Pass 5: 像素风 3D 专属实体几何（冰锥、荆棘、石碑、陨块、火蝶、海豚） ====================
 
-    private static void renderCoresAndLightningPass(Matrix4f mat, VertexConsumer vc,
-                                                    List<AbstractHypostasisEntity> bosses,
-                                                    List<HypostasisFxEntity> fxList,
-                                                    List<RevivalPrismEntity> prisms,
-                                                    List<DendroPithEntity> piths,
-                                                    Map<Integer, List<ElectroPrisonPillarEntity>> pillarGroups,
-                                                    float pt) {
+    private static void renderCoresAndSolidsPass(Matrix4f mat, VertexConsumer vc,
+                                                 List<AbstractHypostasisEntity> bosses,
+                                                 List<HypostasisFxEntity> fxList,
+                                                 float pt) {
         for (AbstractHypostasisEntity boss : bosses) {
-            HypostasisElement el = boss.getElement();
-            Vec3 c = lerpPos(boss, pt).add(0.0D, 1.25D, 0.0D);
-            int boltStep = boss.tickCount / 2;
-
-            // 无相之雷：常态狂暴与旋转激光阵缠绕实时跳动的 3D 分叉锯齿紫白闪电！
-            if (boss instanceof ElectroHypostasisEntity electro) {
-                if (electro.isFiringRotatingLasers()) {
-                    Vec3 origin = lerpPos(electro, pt).add(0.0D, 1.15D, 0.0D);
-                    float baseDeg = electro.getCurrentLaserAngleDegrees(pt);
-                    for (int arm = 0; arm < 4; arm++) {
-                        float rad = (baseDeg + arm * 90.0F) * Mth.DEG_TO_RAD;
-                        Vec3 dir = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad));
-                        drawJaggedLightning(mat, vc, origin.add(dir.scale(1.8D)), origin.add(dir.scale(16.0D)),
-                                0.45F, boltStep * 31 + arm * 17 + boss.getId(), 10, 0.065F, HypostasisElement.ELECTRO, 0.95F);
-                    }
-                }
-                if (electro.isEnragedPhase() && !electro.isInRevivalPhase()) {
-                    int arcs = electro.isOverdrivePhase() ? 5 : 3;
-                    for (int k = 0; k < arcs; k++) {
-                        double a1 = ((boltStep * 1.7D) + k * 2.1D);
-                        double a2 = a1 + 1.6D;
-                        Vec3 p1 = c.add(Math.cos(a1) * 1.1D, (k % 2 == 0 ? 0.7D : -0.6D), Math.sin(a1) * 1.1D);
-                        Vec3 p2 = c.add(Math.cos(a2) * 1.6D, (k % 2 == 0 ? -0.7D : 0.8D), Math.sin(a2) * 1.6D);
-                        drawJaggedLightning(mat, vc, p1, p2, 0.35F, boltStep * 19 + k * 7, 6, 0.045F, el, 0.90F);
-                    }
-                }
-            } else if (boss instanceof CryoHypostasisEntity cryo && cryo.getStateId() == CryoHypostasisEntity.STATE_PLUNGING_SHARDS
+            if (boss instanceof CryoHypostasisEntity cryo && cryo.getStateId() == CryoHypostasisEntity.STATE_PLUNGING_SHARDS
                     && cryo.getStateTick() >= 8 && cryo.getStateTick() <= 60) {
                 // 冰棱骤雨期间环绕本体的 8 枚 3D 外倾冰锥护障（清晰标示内圈安全区）
                 Vec3 base = lerpPos(cryo, pt);
@@ -854,59 +899,19 @@ public final class HypostasisWorldVfxRenderer {
             }
         }
 
-        // 落雷囚笼相邻存活雷柱顶端跳动高压闪电弧（破柱后缺口自动断开）
-        for (List<ElectroPrisonPillarEntity> group : pillarGroups.values()) {
-            if (group.size() >= 2) {
-                ElectroPrisonPillarEntity[] slots = new ElectroPrisonPillarEntity[8];
-                for (ElectroPrisonPillarEntity p : group) {
-                    int idx = p.getPillarIndex();
-                    if (idx >= 0 && idx < 8) {
-                        slots[idx] = p;
-                    }
-                }
-                int boltStep = group.getFirst().tickCount / 2;
-                for (int i = 0; i < 8; i++) {
-                    ElectroPrisonPillarEntity a = slots[i];
-                    ElectroPrisonPillarEntity b = slots[(i + 1) & 7];
-                    if (a != null && b != null) {
-                        Vec3 pa = lerpPos(a, pt).add(0.0D, 2.05D, 0.0D);
-                        Vec3 pb = lerpPos(b, pt).add(0.0D, 2.05D, 0.0D);
-                        drawJaggedLightning(mat, vc, pa, pb, 0.32F, boltStep * 23 + i * 13, 7, 0.05F, HypostasisElement.ELECTRO, 0.92F);
-                    }
-                }
-            }
-        }
-
-        for (RevivalPrismEntity prism : prisms) {
-            ElectroHypostasisEntity owner = prism.resolveOwner();
-            if (owner != null && owner.isAlive()) {
-                drawJaggedLightning(mat, vc, lerpPos(prism, pt).add(0.0D, 0.95D, 0.0D),
-                        lerpPos(owner, pt).add(0.0D, 1.15D, 0.0D),
-                        0.38F, (prism.tickCount / 2) * 29 + prism.getId(), 8, 0.055F, HypostasisElement.ELECTRO, 0.92F);
-            }
-        }
-
-        for (DendroPithEntity pith : piths) {
-            if (pith.getPithState() == DendroPithEntity.STATE_ACTIVATED) {
-                DendroHypostasisEntity owner = pith.resolveOwner();
-                if (owner != null && owner.isAlive()) {
-                    drawJaggedLightning(mat, vc, lerpPos(pith, pt).add(0.0D, 0.95D, 0.0D),
-                            lerpPos(owner, pt).add(0.0D, 1.2D, 0.0D),
-                            0.30F, (pith.tickCount / 2) * 17 + pith.getId(), 7, 0.045F, HypostasisElement.ELECTRO, 0.88F);
-                }
-            }
-        }
-
         for (HypostasisFxEntity fx : fxList) {
             HypostasisElement el = fx.getElement();
             Vec3 pos = lerpPos(fx, pt);
             float age = fx.getAge(pt);
             float maxLife = Math.max(1, fx.getMaxLife());
             float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
-            int boltStep = fx.tickCount / 2;
 
             switch (fx.getKind()) {
                 case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
+                    // 雷元素弹体全部交由 Pass 6 炫酷高能雷球专用管线渲染，此处仅绘制其余六元素立体弹体
+                    if (el == HypostasisElement.ELECTRO) {
+                        break;
+                    }
                     float sc = Math.max(0.85F, fx.getParam());
                     if (fx.getKind() == HypostasisFxEntity.KIND_HOMING_SHARD) {
                         if (el == HypostasisElement.CRYO) {
@@ -917,13 +922,6 @@ public final class HypostasisWorldVfxRenderer {
                             Vec3 tip = pos.add(dir.scale(0.85D * sc));
                             drawCrystalConeSpike(mat, vc, tail, tip, 0.24F * sc, el.midRgb, 0.76F);
                             drawCrystalConeSpike(mat, vc, tail.lerp(tip, 0.15D), tip, 0.12F * sc, el.coreRgb, 0.96F);
-                        } else if (el == HypostasisElement.ELECTRO) {
-                            // 无相之雷：像素雷壳棱方体 + 反向自旋雷晶内核 + 缠绕像素锯齿电弧
-                            draw3DCubePrism(mat, vc, pos, 0.28F * sc, age * 0.42F, age * 0.28F, el.midRgb, el.coreRgb, 0.90F);
-                            drawOctahedronCrystal(mat, vc, pos, 0.20F * sc, 0.20F * sc, -age * 0.55F, el.coreRgb, 0.98F);
-                            Vec3 a1 = pos.add(Math.cos(age * 0.6F) * 0.42F * sc, 0.22F * sc, Math.sin(age * 0.6F) * 0.42F * sc);
-                            Vec3 a2 = pos.subtract(Math.cos(age * 0.6F) * 0.42F * sc, 0.22F * sc, Math.sin(age * 0.6F) * 0.42F * sc);
-                            drawJaggedLightning(mat, vc, a1, a2, 0.16F, boltStep * 17 + fx.getId(), 4, 0.032F, el, 0.88F);
                         } else if (el == HypostasisElement.GEO) {
                             // 无相之岩：翻滚的重型多面金褐玄岩块
                             draw3DCubePrism(mat, vc, pos, 0.34F * sc, age * 0.26F, age * 0.36F, el.midRgb, el.coreRgb, 0.92F);
@@ -962,28 +960,6 @@ public final class HypostasisWorldVfxRenderer {
                     } else {
                         drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
                         drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
-                    }
-                }
-                case HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE -> {
-                    // 无相之雷「雷潮波纹」：向外翻滚跳跃的一圈 3D 雷壳小方块波浪 + 邻块间跳动高压紫电！
-                    float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
-                    float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
-                    float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
-                    int cubes = Math.max(6, Math.round(fx.getAuxA()));
-                    float rotBase = fx.getAuxB();
-                    Vec3[] centers = new Vec3[cubes];
-                    for (int i = 0; i < cubes; i++) {
-                        double ang = rotBase + (Math.PI * 2.0D * i) / cubes;
-                        double hopY = 0.42D + Math.abs(Math.sin(waveP * Math.PI * 4.0D + i * 0.55D)) * 1.15D;
-                        centers[i] = pos.add(Math.cos(ang) * curR, hopY, Math.sin(ang) * curR);
-                        draw3DCubePrism(mat, vc, centers[i], 0.42F, (float) ang + age * 0.35F, age * 0.48F,
-                                el.midRgb, el.coreRgb, 0.92F * fade);
-                    }
-                    for (int i = 0; i < cubes; i++) {
-                        if ((i + boltStep) % 2 == 0) {
-                            drawJaggedLightning(mat, vc, centers[i], centers[(i + 1) % cubes],
-                                    0.22F, boltStep * 29 + i * 13 + fx.getId(), 5, 0.036F * fade, el, 0.85F * fade);
-                        }
                     }
                 }
                 case HypostasisFxEntity.KIND_FALLING_SHELL_METEOR -> {
@@ -1068,42 +1044,19 @@ public final class HypostasisWorldVfxRenderer {
                     draw3DCubePrism(mat, vc, pos, Math.max(0.45F, fx.getParam()), fx.getAuxA() + age * 0.28F,
                             age * 0.36F, el.midRgb, el.coreRgb, 0.95F);
                 }
-                case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
-                    // 仅无相之雷闪现拉锯齿高压电弧，其他元素潜地/瞬移绝不乱拉闪电线
-                    if (el == HypostasisElement.ELECTRO) {
-                        Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
-                        float fade = 1.0F - progress;
-                        drawJaggedLightning(mat, vc, pos, end, 0.45F, boltStep * 37 + fx.getId(), 8, 0.055F * fade, el, fade);
-                    }
-                }
                 case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
-                    if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS) {
+                    if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS && el != HypostasisElement.ELECTRO) {
                         float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
-                        if (el == HypostasisElement.ELECTRO) {
-                            // 天雷劈落：双股通天分叉锯齿雷霆 + 地面迸射电蛇！
-                            drawJaggedLightning(mat, vc, pos.add(0.0D, 12.5D, 0.0D), pos,
-                                    0.75F, boltStep * 41 + fx.getId(), 12, 0.11F * fade, el, fade);
-                            drawJaggedLightning(mat, vc, pos.add(0.4D, 11.0D, -0.3D), pos,
-                                    0.60F, boltStep * 53 + fx.getId(), 10, 0.06F * fade, el, fade * 0.85F);
-                        } else {
-                            // 岩崩/冰刺/激流：地面冲天爆发立体八面体晶簇刺！
-                            drawOctahedronCrystal(mat, vc, pos.add(0.0D, 1.25D * fade, 0.0D),
-                                    fx.getParam() * 0.38F * fade, 2.4F * fade, age * 0.15F, el.coreRgb, fade * 0.92F);
-                        }
+                        // 岩崩/冰刺/激流：地面冲天爆发立体八面体晶簇刺！（雷天罚已迁移至 Pass 6C 加法闪电层）
+                        drawOctahedronCrystal(mat, vc, pos.add(0.0D, 1.25D * fade, 0.0D),
+                                fx.getParam() * 0.38F * fade, 2.4F * fade, age * 0.15F, el.coreRgb, fade * 0.92F);
                     }
                 }
                 case HypostasisFxEntity.KIND_BURST -> {
-                    // 按元素差异化精简爆破核（取消统一的 10 根海胆刺与蜂巢球，贴近原神清爽干净的元素爆发）
+                    // 按元素差异化精简爆破核（雷火花已迁移至 Pass 6C 加法高压闪电层）
                     float fade = (1.0F - progress);
                     float r = fx.getParam() * (0.30F + progress * 1.20F);
-                    if (el == HypostasisElement.ELECTRO) {
-                        for (int i = 0; i < 4; i++) {
-                            double theta = i * (Math.PI * 0.5D) + fx.getId() * 0.7D;
-                            Vec3 dir = new Vec3(Math.cos(theta), ((i % 2 == 0) ? 0.35D : -0.20D), Math.sin(theta)).normalize();
-                            drawJaggedLightning(mat, vc, pos, pos.add(dir.scale(r * 0.95D)),
-                                    0.20F, boltStep * 19 + i * 11 + fx.getId(), 4, 0.036F * fade, el, fade * 0.88F);
-                        }
-                    } else if (el == HypostasisElement.GEO || el == HypostasisElement.CRYO || el == HypostasisElement.DENDRO) {
+                    if (el == HypostasisElement.GEO || el == HypostasisElement.CRYO || el == HypostasisElement.DENDRO) {
                         for (int i = 0; i < 5; i++) {
                             double theta = i * 1.2566D + fx.getId();
                             double dist = r * (0.45D + 0.55D * progress);
@@ -1112,7 +1065,7 @@ public final class HypostasisWorldVfxRenderer {
                             draw3DCubePrism(mat, vc, chip, 0.14F * fx.getParam() * fade,
                                     (float) theta + age * 0.25F, age * 0.32F, el.midRgb, el.coreRgb, fade * 0.88F);
                         }
-                    } else {
+                    } else if (el != HypostasisElement.ELECTRO) {
                         drawOctahedronCrystal(mat, vc, pos, 0.42F * fx.getParam() * (0.5F + progress * 0.9F),
                                 0.42F * fx.getParam() * (0.5F + progress * 0.9F), age * 0.25F, el.coreRgb, fade * 0.62F);
                     }
@@ -1120,6 +1073,357 @@ public final class HypostasisWorldVfxRenderer {
                 default -> {
                 }
             }
+        }
+    }
+
+    // ==================== Pass 6A: 高能雷球实心电核压底层（常规 Alpha，昼间对比度护航） ====================
+
+    private static void renderElectroOrbSolidPass(Matrix4f mat, VertexConsumer vc,
+                                                  List<HypostasisFxEntity> fxList,
+                                                  Vec3 camRight, Vec3 camUp, float pt) {
+        HypostasisElement electro = HypostasisElement.ELECTRO;
+        for (HypostasisFxEntity fx : fxList) {
+            if (fx.getElement() != electro) {
+                continue;
+            }
+            Vec3 pos = lerpPos(fx, pt);
+            float age = fx.getAge(pt);
+            int kind = fx.getKind();
+            if (kind == HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE) {
+                float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+                float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
+                float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
+                int count = Math.max(6, Math.round(fx.getAuxA()));
+                float rotBase = fx.getAuxB();
+                for (int i = 0; i < count; i++) {
+                    Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
+                    float pulse = 0.94F + 0.08F * Mth.sin(age * 0.65F + i);
+                    float orbR = 0.46F * pulse;
+                    // 深紫压底电磁外环（让白天亮沙地/草地上也能呈现清晰浓郁的紫电光环）
+                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.68F, age * 0.22F + i, camRight, camUp,
+                            ORB_TILE_HALO, electro.haloRgb, 0.50F * fade);
+                    // 实心深紫-亮白像素电核
+                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.10F, -age * 0.14F + i * 0.5F, camRight, camUp,
+                            ORB_TILE_CORE, electro.midRgb, 0.96F * fade);
+                }
+            } else if (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT) {
+                float sc = Math.max(0.85F, fx.getParam());
+                float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
+                float orbR = 0.34F * sc * pulse;
+                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.65F, age * 0.28F, camRight, camUp,
+                        ORB_TILE_HALO, electro.haloRgb, 0.48F);
+                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.08F, -age * 0.18F, camRight, camUp,
+                        ORB_TILE_CORE, electro.midRgb, 0.96F);
+            }
+        }
+    }
+
+    // ==================== Pass 6B: 高能雷球加法辉光层（外晕 + 双向自旋 3D 电浆球壳 + 炽白星芒） ====================
+
+    private static void renderElectroOrbAdditivePass(Matrix4f mat, VertexConsumer vc,
+                                                     List<HypostasisFxEntity> fxList,
+                                                     Vec3 camRight, Vec3 camUp, Vec3 camLook, float pt) {
+        HypostasisElement electro = HypostasisElement.ELECTRO;
+        for (HypostasisFxEntity fx : fxList) {
+            if (fx.getElement() != electro) {
+                continue;
+            }
+            Vec3 pos = lerpPos(fx, pt);
+            float age = fx.getAge(pt);
+            int kind = fx.getKind();
+            if (kind == HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE) {
+                float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+                float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
+                float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
+                int count = Math.max(6, Math.round(fx.getAuxA()));
+                float rotBase = fx.getAuxB();
+                for (int i = 0; i < count; i++) {
+                    Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
+                    float pulse = 0.94F + 0.08F * Mth.sin(age * 0.65F + i);
+                    float orbR = 0.46F * pulse;
+                    drawElectroOrbAdditiveLayers(mat, vc, orbPos, orbR, age, i * 1.15F, fade, camRight, camUp, camLook, electro);
+                }
+            } else if (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT) {
+                float sc = Math.max(0.85F, fx.getParam());
+                float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
+                float orbR = 0.34F * sc * pulse;
+                drawElectroOrbAdditiveLayers(mat, vc, pos, orbR, age, fx.getId() * 0.7F, 1.0F, camRight, camUp, camLook, electro);
+            }
+        }
+    }
+
+    // 单颗炫酷高能雷球的 4 层加法发光组件（外晕电环 + 双反向高速自旋 3D 沸腾电浆球壳 + 炽白像素星芒）
+    private static void drawElectroOrbAdditiveLayers(Matrix4f mat, VertexConsumer vc, Vec3 center,
+                                                     float orbR, float age, float phase, float fade,
+                                                     Vec3 camRight, Vec3 camUp, Vec3 camLook,
+                                                     HypostasisElement electro) {
+        if (fade <= 0.01F) {
+            return;
+        }
+        // 1) 加法霓虹电磁外晕与旋转脉冲电环（背向微退，避免遮挡球面电浆）
+        Vec3 haloPos = center.add(camLook.scale(orbR * 0.25D));
+        drawOrbBillboardQuad(mat, vc, haloPos, orbR * 1.92F, -age * 0.26F - phase, camRight, camUp,
+                ORB_TILE_HALO, electro.midRgb, 0.76F * fade);
+        // 2) 外层顺时针高速自旋 3D 球面沸腾电浆壳
+        drawElectroPlasmaSphere(mat, vc, center, orbR * 1.18F, age * 0.28F + phase, 0.55F,
+                electro.midRgb, 0.72F * fade, 6, 12);
+        // 3) 内层逆时针高速自旋 3D 亮紫白电浆壳（正交倾斜，立体沸腾感极强）
+        drawElectroPlasmaSphere(mat, vc, center, orbR * 0.88F, -age * 0.38F - phase * 0.7F, -0.82F,
+                electro.coreRgb, 0.62F * fade, 5, 10);
+        // 4) 球心微微前推面向摄像机的高频闪烁像素四角电磁星芒
+        Vec3 starPos = center.subtract(camLook.scale(orbR * 0.32D));
+        float starScale = orbR * (1.32F + 0.22F * Mth.sin(age * 0.95F + phase));
+        drawOrbBillboardQuad(mat, vc, starPos, starScale, age * 0.16F + phase * 0.3F, camRight, camUp,
+                ORB_TILE_STAR, electro.coreRgb, 0.94F * fade);
+    }
+
+    // ==================== Pass 6C: 全套高压像素闪电加法自发光层 ====================
+
+    private static void renderAdditiveLightningPass(Matrix4f mat, VertexConsumer vc,
+                                                    List<AbstractHypostasisEntity> bosses,
+                                                    List<HypostasisFxEntity> fxList,
+                                                    List<RevivalPrismEntity> prisms,
+                                                    List<DendroPithEntity> piths,
+                                                    Map<Integer, List<ElectroPrisonPillarEntity>> pillarGroups,
+                                                    float pt) {
+        HypostasisElement electro = HypostasisElement.ELECTRO;
+        for (AbstractHypostasisEntity boss : bosses) {
+            if (boss instanceof ElectroHypostasisEntity electroBoss) {
+                Vec3 c = lerpPos(boss, pt).add(0.0D, 1.25D, 0.0D);
+                int boltStep = boss.tickCount / 2;
+                if (electroBoss.isFiringRotatingLasers()) {
+                    Vec3 origin = lerpPos(electroBoss, pt).add(0.0D, 1.15D, 0.0D);
+                    float baseDeg = electroBoss.getCurrentLaserAngleDegrees(pt);
+                    for (int arm = 0; arm < 4; arm++) {
+                        float rad = (baseDeg + arm * 90.0F) * Mth.DEG_TO_RAD;
+                        Vec3 dir = new Vec3(-Mth.sin(rad), 0.0D, Mth.cos(rad));
+                        drawJaggedLightning(mat, vc, origin.add(dir.scale(1.8D)), origin.add(dir.scale(16.0D)),
+                                0.45F, boltStep * 31 + arm * 17 + boss.getId(), 10, 0.068F, electro, 0.96F);
+                    }
+                }
+                if (electroBoss.isEnragedPhase() && !electroBoss.isInRevivalPhase()) {
+                    int arcs = electroBoss.isOverdrivePhase() ? 5 : 3;
+                    for (int k = 0; k < arcs; k++) {
+                        double a1 = ((boltStep * 1.7D) + k * 2.1D);
+                        double a2 = a1 + 1.6D;
+                        Vec3 p1 = c.add(Math.cos(a1) * 1.1D, (k % 2 == 0 ? 0.7D : -0.6D), Math.sin(a1) * 1.1D);
+                        Vec3 p2 = c.add(Math.cos(a2) * 1.6D, (k % 2 == 0 ? -0.7D : 0.8D), Math.sin(a2) * 1.6D);
+                        drawJaggedLightning(mat, vc, p1, p2, 0.35F, boltStep * 19 + k * 7, 6, 0.048F, electro, 0.92F);
+                    }
+                }
+            }
+        }
+
+        // 落雷囚笼相邻存活雷柱顶端跳动高压闪电弧（破柱后缺口自动断开）
+        for (List<ElectroPrisonPillarEntity> group : pillarGroups.values()) {
+            if (group.size() >= 2) {
+                ElectroPrisonPillarEntity[] slots = new ElectroPrisonPillarEntity[8];
+                for (ElectroPrisonPillarEntity p : group) {
+                    int idx = p.getPillarIndex();
+                    if (idx >= 0 && idx < 8) {
+                        slots[idx] = p;
+                    }
+                }
+                int boltStep = group.getFirst().tickCount / 2;
+                for (int i = 0; i < 8; i++) {
+                    ElectroPrisonPillarEntity a = slots[i];
+                    ElectroPrisonPillarEntity b = slots[(i + 1) & 7];
+                    if (a != null && b != null) {
+                        Vec3 pa = lerpPos(a, pt).add(0.0D, 2.05D, 0.0D);
+                        Vec3 pb = lerpPos(b, pt).add(0.0D, 2.05D, 0.0D);
+                        drawJaggedLightning(mat, vc, pa, pb, 0.32F, boltStep * 23 + i * 13, 7, 0.055F, electro, 0.94F);
+                    }
+                }
+            }
+        }
+
+        for (RevivalPrismEntity prism : prisms) {
+            ElectroHypostasisEntity owner = prism.resolveOwner();
+            if (owner != null && owner.isAlive()) {
+                drawJaggedLightning(mat, vc, lerpPos(prism, pt).add(0.0D, 0.95D, 0.0D),
+                        lerpPos(owner, pt).add(0.0D, 1.15D, 0.0D),
+                        0.38F, (prism.tickCount / 2) * 29 + prism.getId(), 8, 0.058F, electro, 0.94F);
+            }
+        }
+
+        for (DendroPithEntity pith : piths) {
+            if (pith.getPithState() == DendroPithEntity.STATE_ACTIVATED) {
+                DendroHypostasisEntity owner = pith.resolveOwner();
+                if (owner != null && owner.isAlive()) {
+                    drawJaggedLightning(mat, vc, lerpPos(pith, pt).add(0.0D, 0.95D, 0.0D),
+                            lerpPos(owner, pt).add(0.0D, 1.2D, 0.0D),
+                            0.30F, (pith.tickCount / 2) * 17 + pith.getId(), 7, 0.048F, electro, 0.90F);
+                }
+            }
+        }
+
+        for (HypostasisFxEntity fx : fxList) {
+            HypostasisElement el = fx.getElement();
+            if (el != electro) {
+                continue;
+            }
+            Vec3 pos = lerpPos(fx, pt);
+            float age = fx.getAge(pt);
+            float maxLife = Math.max(1, fx.getMaxLife());
+            float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
+            int boltStep = fx.tickCount / 2;
+
+            switch (fx.getKind()) {
+                case HypostasisFxEntity.KIND_ELECTRO_CUBE_WAVE -> {
+                    // 雷潮波纹 12 颗跃动炫酷雷球：每颗表面跳动 2 道锯齿电蛇 + 相邻雷球拉起完整高压雷电铁索！
+                    float waveP = Mth.clamp(age / HypostasisFxEntity.CUBE_WAVE_TOTAL_TICKS, 0.0F, 1.0F);
+                    float curR = Mth.lerp(waveP, 1.4F, fx.getParam());
+                    float fade = waveP > 0.80F ? (1.0F - waveP) / 0.20F : Math.min(1.0F, age / 2.5F);
+                    int count = Math.max(6, Math.round(fx.getAuxA()));
+                    float rotBase = fx.getAuxB();
+                    Vec3[] centers = new Vec3[count];
+                    for (int i = 0; i < count; i++) {
+                        centers[i] = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
+                        drawElectroOrbSurfaceArcs(mat, vc, centers[i], 0.50F, boltStep, fx.getId() * 31 + i * 17, 2, fade);
+                    }
+                    for (int i = 0; i < count; i++) {
+                        boolean surge = ((i + boltStep) & 1) == 0;
+                        float hw = (surge ? 0.052F : 0.036F) * fade;
+                        drawJaggedLightning(mat, vc, centers[i], centers[(i + 1) % count],
+                                surge ? 0.28F : 0.18F, boltStep * 29 + i * 13 + fx.getId(),
+                                surge ? 7 : 5, hw, electro, (surge ? 0.94F : 0.72F) * fade);
+                    }
+                }
+                case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
+                    float sc = Math.max(0.85F, fx.getParam());
+                    drawElectroOrbSurfaceArcs(mat, vc, pos, 0.40F * sc, boltStep, fx.getId() * 23, 3, 1.0F);
+                }
+                case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
+                    Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
+                    float fade = 1.0F - progress;
+                    drawJaggedLightning(mat, vc, pos, end, 0.45F, boltStep * 37 + fx.getId(), 8, 0.062F * fade, electro, fade);
+                }
+                case HypostasisFxEntity.KIND_DELAYED_STRIKE -> {
+                    if (age >= HypostasisFxEntity.STRIKE_WARN_TICKS) {
+                        float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
+                        drawJaggedLightning(mat, vc, pos.add(0.0D, 12.5D, 0.0D), pos,
+                                0.75F, boltStep * 41 + fx.getId(), 12, 0.115F * fade, electro, fade);
+                        drawJaggedLightning(mat, vc, pos.add(0.4D, 11.0D, -0.3D), pos,
+                                0.60F, boltStep * 53 + fx.getId(), 10, 0.068F * fade, electro, fade * 0.88F);
+                    }
+                }
+                case HypostasisFxEntity.KIND_BURST -> {
+                    float fade = 1.0F - progress;
+                    float r = fx.getParam() * (0.30F + progress * 1.20F);
+                    for (int i = 0; i < 4; i++) {
+                        double theta = i * (Math.PI * 0.5D) + fx.getId() * 0.7D;
+                        Vec3 dir = new Vec3(Math.cos(theta), ((i % 2 == 0) ? 0.35D : -0.20D), Math.sin(theta)).normalize();
+                        drawJaggedLightning(mat, vc, pos, pos.add(dir.scale(r * 0.95D)),
+                                0.22F, boltStep * 19 + i * 11 + fx.getId(), 5, 0.042F * fade, electro, fade * 0.92F);
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    // 统一计算雷潮波纹单颗跃动高能雷球的世界坐标（确保 Pass 3 / 6A / 6B / 6C 严丝合缝同帧对齐）
+    private static Vec3 computeElectroWaveOrbPos(Vec3 origin, float curR, float waveP, float rotBase, int i, int count) {
+        double ang = rotBase + (Math.PI * 2.0D * i) / count;
+        double hopY = 0.55D + Math.abs(Math.sin(waveP * Math.PI * 4.0D + i * 0.55D)) * 1.10D;
+        return origin.add(Math.cos(ang) * curR, hopY, Math.sin(ang) * curR);
+    }
+
+    // 绘制始终面向摄像机并支持绕视线轴自旋的 2x2 像素雷球图集 Billboard
+    private static void drawOrbBillboardQuad(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                             float rollRad, Vec3 camRight, Vec3 camUp,
+                                             int tileId, float[] rgb, float alpha) {
+        if (alpha <= 0.004F || radius <= 0.005F) {
+            return;
+        }
+        double cr = Math.cos(rollRad);
+        double sr = Math.sin(rollRad);
+        Vec3 rVec = camRight.scale(cr * radius).add(camUp.scale(sr * radius));
+        Vec3 uVec = camUp.scale(cr * radius).subtract(camRight.scale(sr * radius));
+        Vec3 p0 = center.subtract(rVec).add(uVec);
+        Vec3 p1 = center.add(rVec).add(uVec);
+        Vec3 p2 = center.add(rVec).subtract(uVec);
+        Vec3 p3 = center.subtract(rVec).subtract(uVec);
+
+        int col = tileId & 1;
+        int row = tileId >> 1;
+        float eps = 0.003F;
+        float u0 = col * 0.5F + eps;
+        float v0 = row * 0.5F + eps;
+        float u1 = (col + 1) * 0.5F - eps;
+        float v1 = (row + 1) * 0.5F - eps;
+        drawUvQuad(mat, vc, p0, p1, p2, p3, u0, v0, u1, v1, rgb, alpha);
+    }
+
+    // 绘制 3D 倾斜高速自旋的沸腾电浆球壳（旋转 3D 球面顶点，UV 严格锁在 (0,1) 格内杜绝串格渗边）
+    private static void drawElectroPlasmaSphere(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
+                                                float spinRad, float tiltRad, float[] rgb, float alpha,
+                                                int latSeg, int lonSeg) {
+        if (alpha <= 0.004F || radius <= 0.01F) {
+            return;
+        }
+        double ct = Math.cos(tiltRad);
+        double st = Math.sin(tiltRad);
+        float eps = 0.003F;
+        float tileU0 = eps;
+        float tileU1 = 0.5F - eps;
+        float tileV0 = 0.5F + eps;
+        float tileV1 = 1.0F - eps;
+
+        for (int i = 0; i < latSeg; i++) {
+            double p0 = Math.PI * ((double) i / latSeg - 0.5D);
+            double p1 = Math.PI * ((double) (i + 1) / latSeg - 0.5D);
+            float v0 = Mth.lerp((float) i / latSeg, tileV0, tileV1);
+            float v1 = Mth.lerp((float) (i + 1) / latSeg, tileV0, tileV1);
+            for (int j = 0; j < lonSeg; j++) {
+                double t0 = spinRad + (Math.PI * 2.0D * j) / lonSeg;
+                double t1 = spinRad + (Math.PI * 2.0D * (j + 1)) / lonSeg;
+                // 绕球一周精确平铺 2 圈电浆网纹（每半圈独立从 0..1 映射，零跨格跳变）
+                float seg0 = (float) ((j * 2) % lonSeg) / lonSeg;
+                float seg1 = seg0 + 2.0F / lonSeg;
+                if (seg1 > 1.001F) {
+                    seg0 = 0.0F;
+                    seg1 = 2.0F / lonSeg;
+                }
+                float u0 = Mth.lerp(seg0, tileU0, tileU1);
+                float u1 = Mth.lerp(seg1, tileU0, tileU1);
+                drawUvQuad(mat, vc,
+                        tiltedSpherePt(center, radius, p0, t0, ct, st),
+                        tiltedSpherePt(center, radius, p0, t1, ct, st),
+                        tiltedSpherePt(center, radius, p1, t1, ct, st),
+                        tiltedSpherePt(center, radius, p1, t0, ct, st),
+                        u0, v0, u1, v1, rgb, alpha);
+            }
+        }
+    }
+
+    private static Vec3 tiltedSpherePt(Vec3 center, float r, double pitch, double theta, double ct, double st) {
+        double cp = Math.cos(pitch);
+        double lx = Math.cos(theta) * cp * r;
+        double ly = Math.sin(pitch) * r;
+        double lz = Math.sin(theta) * cp * r;
+        double ry = ly * ct - lz * st;
+        double rz = ly * st + lz * ct;
+        return center.add(lx, ry, rz);
+    }
+
+    // 在单颗高能雷球表面生成实时高频跳动的 3D 锯齿环绕电蛇
+    private static void drawElectroOrbSurfaceArcs(Matrix4f mat, VertexConsumer vc, Vec3 center,
+                                                  float radius, int boltStep, int seedBase, int arcCount, float fade) {
+        if (fade <= 0.02F) {
+            return;
+        }
+        HypostasisElement electro = HypostasisElement.ELECTRO;
+        for (int k = 0; k < arcCount; k++) {
+            int s = boltStep * 37 + seedBase + k * 29;
+            double a1 = hashSigned(s) * Math.PI;
+            double p1 = hashSigned(s + 11) * 1.15D;
+            double a2 = a1 + 1.55D + hashSigned(s + 23) * 0.75D;
+            double p2 = -p1 * 0.85D + hashSigned(s + 37) * 0.45D;
+            Vec3 start = spherePt(center, radius * 1.05F, p1, a1);
+            Vec3 end = spherePt(center, radius * 1.18F, p2, a2);
+            drawJaggedLightning(mat, vc, start, end, radius * 0.42F, s, 4, 0.030F * fade, electro, 0.90F * fade);
         }
     }
 
