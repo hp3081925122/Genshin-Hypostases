@@ -427,6 +427,11 @@ public final class HypostasisFxEntity extends Entity {
 
     public static void spawnExpandingWave(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
                                           Vec3 centerGround, float maxRadius, double multiplier) {
+        spawnExpandingWave(level, owner, el, centerGround, maxRadius, multiplier, false);
+    }
+
+    public static void spawnExpandingWave(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
+                                          Vec3 centerGround, float maxRadius, double multiplier, boolean unjumpable) {
         if (level.isClientSide) {
             return;
         }
@@ -436,6 +441,7 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(ELEMENT_ORD, el.ordinal());
         fx.entityData.set(OWNER_ID, owner.getId());
         fx.entityData.set(PARAM, maxRadius);
+        fx.entityData.set(AUX_B, unjumpable ? 1.0F : 0.0F);
         fx.entityData.set(MAX_LIFE, WAVE_TOTAL_TICKS + 4);
         fx.dmgMultiplier = multiplier;
         level.addFreshEntity(fx);
@@ -1018,9 +1024,12 @@ public final class HypostasisFxEntity extends Entity {
         }
         float p = Mth.clamp(this.tickCount / (float) WAVE_TOTAL_TICKS, 0.0F, 1.0F);
         double curR = Mth.lerp(p, 1.2D, getParam());
-        double band = 0.95D;
+        boolean unjumpable = getAuxB() > 0.5F;
+        // 常规贴地震荡波压低至 0.72 格高、0.75 格半宽，原版普通跳跃可留出约 7 刻稳定跳躲窗口；全屏机制波保持高判定
+        double band = unjumpable ? 0.95D : 0.75D;
+        double maxHitHeight = unjumpable ? 2.60D : 0.72D;
         AABB search = new AABB(getX() - curR - band, getY() - 0.9D, getZ() - curR - band,
-                getX() + curR + band, getY() + 1.25D, getZ() + curR + band);
+                getX() + curR + band, getY() + maxHitHeight + 0.15D, getZ() + curR + band);
         float dmg = owner.computeSkillDamage(this.dmgMultiplier);
         for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, search, owner::isValidCombatTarget)) {
             if (this.hitTargets.contains(v.getId()) || isProtectedByGeoShieldDome(this.level(), v)) {
@@ -1029,8 +1038,10 @@ public final class HypostasisFxEntity extends Entity {
             double dx = v.getX() - getX();
             double dz = v.getZ() - getZ();
             double dist = Math.sqrt(dx * dx + dz * dz);
-            if (dist >= curR - band && dist <= curR + band && v.getY() <= getY() + 1.18D) {
+            if (dist >= curR - band && dist <= curR + band && v.getY() <= getY() + maxHitHeight) {
                 this.hitTargets.add(v.getId());
+                LOGGER.debug("Expanding wave ({}, unjumpable={}) hit {} at dy={}",
+                        getElement().id, unjumpable, v.getScoreboardName(), v.getY() - getY());
                 owner.inflictElementalHypostasisDamage(v, this, dmg, 0.38D, -dx, -dz, getElement(), false);
             }
         }

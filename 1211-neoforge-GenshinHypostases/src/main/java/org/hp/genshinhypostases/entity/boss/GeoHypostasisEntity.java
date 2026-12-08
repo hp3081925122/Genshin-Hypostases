@@ -438,12 +438,12 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             for (BasaltPillarEntity p : pillars) {
                 HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, p.position().add(0.0D, 0.9D, 0.0D), 2.2F);
                 HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
-                        p.position(), 13.5F, scaledRatio(RATIO_TREMORS * 0.45D));
+                        p.position(), 13.5F, scaledRatio(RATIO_TREMORS * 0.45D), true);
             }
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, this.position().add(0.0D, 1.2D, 0.0D), 2.8F);
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
-                    new Vec3(this.getX(), gy, this.getZ()), 17.5F, scaledRatio(RATIO_TREMORS * 0.45D));
+                    new Vec3(this.getX(), gy, this.getZ()), 17.5F, scaledRatio(RATIO_TREMORS * 0.45D), true);
 
             float dmg = computeSkillDamage(scaledRatio(RATIO_TREMORS));
             AABB arena = this.getBoundingBox().inflate(18.5D, 6.0D, 18.5D);
