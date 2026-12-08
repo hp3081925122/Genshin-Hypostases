@@ -1,6 +1,11 @@
 package org.hp.genshinhypostases.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -19,9 +24,11 @@ import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
-import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
+import software.bernie.geckolib.renderer.GeoRenderer;
+import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 
 // 七大无相与全部机制子实体的 GeckoLib 模型与自发光半透明渲染器集合：
 // 支持半透明外壳/水体渲染、_glowmask 自发光层，以及双环元素晶球/双生水滴/三态愈疗草芯的运行时动态贴图切换。
@@ -59,7 +66,42 @@ public final class HypostasisGeoRenderers {
         }
     }
 
-    // 七大无相 Boss 通用渲染器（禁用死亡侧翻 90 度、扩大全屏技能视锥剔除包围盒、启用半透明与自发光贴图层）
+    // 无挖空自发光叠加层：直接以 entityTranslucentEmissive 全亮叠加 *_glowmask.png，
+    // 彻底避免 GeckoLib 默认 AutoGlowingTexture 对底图执行像素挖空导致半透明符文/金边出现透天窟窿与发灰的问题。
+    private static final class HypostasisEmissiveLayer<T extends Entity & GeoEntity> extends GeoRenderLayer<T> {
+        private static final Map<ResourceLocation, ResourceLocation> GLOW_TEX_CACHE = new ConcurrentHashMap<>();
+
+        HypostasisEmissiveLayer(GeoRenderer<T> renderer) {
+            super(renderer);
+        }
+
+        private static ResourceLocation resolveGlowTexture(ResourceLocation baseTex) {
+            return GLOW_TEX_CACHE.computeIfAbsent(baseTex, loc -> {
+                String path = loc.getPath();
+                String glowPath = path.endsWith(".png")
+                        ? path.substring(0, path.length() - 4) + "_glowmask.png"
+                        : path + "_glowmask";
+                return ResourceLocation.fromNamespaceAndPath(loc.getNamespace(), glowPath);
+            });
+        }
+
+        @Override
+        public void render(PoseStack poseStack, T animatable, BakedGeoModel bakedModel,
+                           @Nullable RenderType renderType, MultiBufferSource bufferSource,
+                           @Nullable VertexConsumer buffer, float partialTick, int packedLight, int packedOverlay) {
+            if (animatable.isInvisible()) {
+                return;
+            }
+            ResourceLocation glowTex = resolveGlowTexture(getTextureResource(animatable));
+            RenderType glowRt = RenderType.entityTranslucentEmissive(glowTex, false);
+            VertexConsumer glowVc = bufferSource.getBuffer(glowRt);
+            int color = getRenderer().getRenderColor(animatable, partialTick, packedLight).argbInt();
+            getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowRt, glowVc,
+                    partialTick, LightTexture.FULL_BRIGHT, packedOverlay, color);
+        }
+    }
+
+    // 七大无相 Boss 通用渲染器（禁用死亡侧翻 90 度、扩大全屏技能视锥剔除包围盒、启用背面剔除与无挖空自发光叠加层）
     public static final class BossRenderer<T extends AbstractHypostasisEntity> extends GeoEntityRenderer<T> {
         public BossRenderer(EntityRendererProvider.Context ctx, String modelId) {
             this(ctx, modelId, e -> rl("textures/entity/" + modelId + ".png"));
@@ -68,13 +110,13 @@ public final class HypostasisGeoRenderers {
         public BossRenderer(EntityRendererProvider.Context ctx, String modelId, Function<T, ResourceLocation> texResolver) {
             super(ctx, new DynamicGeoModel<>(modelId, modelId, texResolver));
             this.shadowRadius = 0.95F;
-            this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
+            this.addRenderLayer(new HypostasisEmissiveLayer<>(this));
         }
 
         @Override
         public RenderType getRenderType(T animatable, ResourceLocation texture,
                                         @Nullable MultiBufferSource bufferSource, float partialTick) {
-            return RenderType.entityTranslucent(texture);
+            return RenderType.entityTranslucentCull(texture);
         }
 
         @Override
@@ -91,19 +133,19 @@ public final class HypostasisGeoRenderers {
         }
     }
 
-    // 通用子实体渲染器
+    // 通用子实体渲染器（启用背面剔除与无挖空自发光叠加层）
     public static class SubEntityRenderer<T extends Entity & GeoEntity> extends GeoEntityRenderer<T> {
         public SubEntityRenderer(EntityRendererProvider.Context ctx, String geoName, String animName,
                                  Function<T, ResourceLocation> texResolver, float shadow) {
             super(ctx, new DynamicGeoModel<>(geoName, animName, texResolver));
             this.shadowRadius = shadow;
-            this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
+            this.addRenderLayer(new HypostasisEmissiveLayer<>(this));
         }
 
         @Override
         public RenderType getRenderType(T animatable, ResourceLocation texture,
                                         @Nullable MultiBufferSource bufferSource, float partialTick) {
-            return RenderType.entityTranslucent(texture);
+            return RenderType.entityTranslucentCull(texture);
         }
     }
 
