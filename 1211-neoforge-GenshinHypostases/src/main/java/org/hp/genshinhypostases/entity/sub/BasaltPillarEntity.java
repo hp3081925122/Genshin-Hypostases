@@ -10,6 +10,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -55,7 +57,9 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
             SynchedEntityData.defineId(BasaltPillarEntity.class, EntityDataSerializers.FLOAT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
-    private float maxDurability = 36.0F;
+    private float maxDurability = 72.0F;
+    @Nullable
+    private LivingEntity lastBreaker = null;
 
     public BasaltPillarEntity(EntityType<? extends BasaltPillarEntity> type, Level level) {
         super(type, level);
@@ -137,6 +141,9 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
         }
 
         float durCost = heavyBreaker ? Math.max(12.5F, amount * 2.2F) : Math.max(1.0F, amount * 0.28F);
+        if (source.getEntity() instanceof LivingEntity attacker) {
+            this.lastBreaker = attacker;
+        }
         if (!heavyBreaker && source.getEntity() instanceof ServerPlayer sp) {
             sp.displayClientMessage(Component.translatable("message.genshin_hypostases.geo_pillar_hint")
                     .withStyle(HypostasisElement.GEO.chatColor), true);
@@ -154,6 +161,20 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
         return true;
     }
 
+    // 还原 Wiki：无相之岩的岩弹齐射命中玄岩柱时会对其造成轻微钝击削韧，引导柱体挡弹也可消耗耐久。
+    public void applyPelletChipDamage(float chip) {
+        if (this.level().isClientSide || !this.isAlive() || chip <= 0.0F) {
+            return;
+        }
+        float rem = Math.max(0.0F, this.entityData.get(DURABILITY) - chip);
+        this.entityData.set(DURABILITY, rem);
+        this.hurtTime = 4;
+        updateTitle();
+        if (rem <= 0.01F) {
+            collapsePillar();
+        }
+    }
+
     private void updateTitle() {
         int pct = Math.round(Mth.clamp(this.entityData.get(DURABILITY) / Math.max(1.0F, this.maxDurability), 0.0F, 1.0F) * 100.0F);
         String key = isRevivalPillar()
@@ -169,6 +190,10 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
         }
         this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.9F, 0.9F);
         HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, this.position().add(0.0D, 1.3D, 0.0D), 1.6F);
+        if (this.lastBreaker != null && this.lastBreaker.isAlive()) {
+            // 拆毁岩柱后产出岩晶护盾反馈（短时伤害吸收），对应原版拆柱产岩球与结晶增益
+            this.lastBreaker.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 160, 0, true, false));
+        }
         GeoHypostasisEntity owner = resolveOwner();
         if (owner != null) {
             owner.onBasaltPillarCollapsed(this);

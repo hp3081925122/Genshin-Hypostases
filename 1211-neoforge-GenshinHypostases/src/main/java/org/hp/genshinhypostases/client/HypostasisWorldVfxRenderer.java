@@ -377,10 +377,17 @@ public final class HypostasisWorldVfxRenderer {
                     Vec3 end = origin.add(dir.scale(16.0D));
                     drawFlowingBeam(mat, vc, start, end, 0.44F, uScroll, HypostasisElement.ELECTRO);
                 }
-            } else if (boss instanceof GeoHypostasisEntity geo && geo.getStateId() == GeoHypostasisEntity.STATE_HIGH_RESONANCE) {
+            } else if (boss instanceof GeoHypostasisEntity geo && (geo.getStateId() == GeoHypostasisEntity.STATE_HIGH_RESONANCE
+                    || geo.getStateId() == GeoHypostasisEntity.STATE_SHOCKWAVE
+                    || geo.isInRevivalPhase())) {
                 for (BasaltPillarEntity p : level.getEntitiesOfClass(BasaltPillarEntity.class, geo.getBoundingBox().inflate(24.0D))) {
-                    if (p.isAlive()) {
-                        drawFlowingBeam(mat, vc, c, lerpPos(p, pt).add(0.0D, 2.25D, 0.0D), 0.24F, -t * 0.12F, HypostasisElement.GEO);
+                    if (p.isAlive() && p.isRevivalPillar() == geo.isInRevivalPhase()) {
+                        Vec3 pillarTop = lerpPos(p, pt).add(0.0D, 2.25D, 0.0D);
+                        if (geo.isInRevivalPhase()) {
+                            drawFlowingBeam(mat, vc, pillarTop, c, 0.26F, -t * 0.14F, HypostasisElement.GEO);
+                        } else {
+                            drawFlowingBeam(mat, vc, c, pillarTop, 0.24F, -t * 0.12F, HypostasisElement.GEO);
+                        }
                     }
                 }
             } else if (boss instanceof PyroHypostasisEntity pyro && pyro.isIgnited() && !pyro.isInRevivalPhase()) {
