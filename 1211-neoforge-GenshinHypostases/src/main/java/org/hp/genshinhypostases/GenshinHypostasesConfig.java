@@ -30,6 +30,7 @@ public final class GenshinHypostasesConfig {
     public static final ModConfigSpec.IntValue POST_EXPOSE_CRUISE_TICKS;
     public static final ModConfigSpec.IntValue CORE_EXPOSE_TICKS;
     public static final ModConfigSpec.BooleanValue ENABLE_REVIVAL_MECHANISM;
+    public static final ModConfigSpec.DoubleValue REVIVAL_TRIGGER_HEALTH_RATIO;
     public static final ModConfigSpec.IntValue REVIVAL_DURATION_TICKS;
     public static final ModConfigSpec.BooleanValue ARENA_INITIAL_GUARDIAN_SPAWN;
     public static final ModConfigSpec.IntValue ARENA_RESPAWN_COOLDOWN_SECONDS;
@@ -40,6 +41,7 @@ public final class GenshinHypostasesConfig {
     public static final ModConfigSpec.DoubleValue HEAVY_SKILL_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue ULTIMATE_SKILL_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue PROJECTILE_SKILL_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue ELECTRO_WIKI_DAMAGE_SCALE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -94,9 +96,12 @@ public final class GenshinHypostasesConfig {
         ENABLE_REVIVAL_MECHANISM = builder
                 .comment("是否启用各无相濒死复苏/净化阶段机制")
                 .define("enable_revival_mechanism", true);
+        REVIVAL_TRIGGER_HEALTH_RATIO = builder
+                .comment("触发濒死复苏/净化阶段的生命值百分比阈值（0.05 表示 5% 生命值锁血转入复苏阶段）")
+                .defineInRange("revival_trigger_health_ratio", 0.05D, 0.01D, 0.25D);
         REVIVAL_DURATION_TICKS = builder
-                .comment("濒死复苏阶段标准持续时间（单位：刻，默认 250 刻 = 12.5 秒）")
-                .defineInRange("revival_duration_ticks", 250, 80, 1_200);
+                .comment("濒死复苏阶段标准持续时间（单位：刻，默认 300 刻 = 15 秒，与原神标准一致）")
+                .defineInRange("revival_duration_ticks", 300, 80, 1_200);
         ARENA_INITIAL_GUARDIAN_SPAWN = builder
                 .comment("自然生成的无相场地在玩家首次靠近祭坛时是否自动唤醒首只镇守无相")
                 .define("arena_initial_guardian_spawn", true);
@@ -122,6 +127,9 @@ public final class GenshinHypostasesConfig {
         ULTIMATE_SKILL_MULTIPLIER = builder
                 .comment("蓄力大招/高频地脉共振爆破/真空风暴爆发/荆棘收拢绞杀伤害倍率")
                 .defineInRange("ultimate_skill_multiplier", 2.55D, 0.1D, 100.0D);
+        ELECTRO_WIKI_DAMAGE_SCALE = builder
+                .comment("无相之雷精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.35）")
+                .defineInRange("electro_wiki_damage_scale", 1.35D, 0.2D, 20.0D);
         builder.pop();
 
         SPEC = builder.build();

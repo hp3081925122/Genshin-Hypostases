@@ -396,15 +396,26 @@ public final class HypostasisWorldVfxRenderer {
             }
         }
 
-        // 划地为牢八边形流动雷电光幕与顶梁等离子束
+        // 落雷囚笼八边形流动雷电光幕与顶梁等离子束（仅连接索引相邻且均存活的雷柱，击碎柱子后真实呈现逃生缺口）
         for (List<ElectroPrisonPillarEntity> group : pillarGroups.values()) {
             if (group.size() >= 2) {
+                ElectroPrisonPillarEntity[] slots = new ElectroPrisonPillarEntity[8];
+                for (ElectroPrisonPillarEntity p : group) {
+                    int idx = p.getPillarIndex();
+                    if (idx >= 0 && idx < 8) {
+                        slots[idx] = p;
+                    }
+                }
                 float uScroll = -(group.getFirst().tickCount + pt) * 0.09F;
-                for (int i = 0; i < group.size(); i++) {
-                    Vec3 pa = lerpPos(group.get(i), pt);
-                    Vec3 pb = lerpPos(group.get((i + 1) % group.size()), pt);
-                    drawFlowingCurtain(mat, vc, pa, pb, 0.20F, 2.20F, uScroll, HypostasisElement.ELECTRO.midRgb, 0.48F);
-                    drawFlowingBeam(mat, vc, pa.add(0.0D, 1.95D, 0.0D), pb.add(0.0D, 1.95D, 0.0D), 0.18F, uScroll * 1.5F, HypostasisElement.ELECTRO);
+                for (int i = 0; i < 8; i++) {
+                    ElectroPrisonPillarEntity a = slots[i];
+                    ElectroPrisonPillarEntity b = slots[(i + 1) & 7];
+                    if (a != null && b != null) {
+                        Vec3 pa = lerpPos(a, pt);
+                        Vec3 pb = lerpPos(b, pt);
+                        drawFlowingCurtain(mat, vc, pa, pb, 0.20F, 2.20F, uScroll, HypostasisElement.ELECTRO.midRgb, 0.48F);
+                        drawFlowingBeam(mat, vc, pa.add(0.0D, 1.95D, 0.0D), pb.add(0.0D, 1.95D, 0.0D), 0.18F, uScroll * 1.5F, HypostasisElement.ELECTRO);
+                    }
                 }
             }
         }
@@ -593,14 +604,25 @@ public final class HypostasisWorldVfxRenderer {
             }
         }
 
-        // 划地为牢相邻雷柱顶端跳动高压闪电弧
+        // 落雷囚笼相邻存活雷柱顶端跳动高压闪电弧（破柱后缺口自动断开）
         for (List<ElectroPrisonPillarEntity> group : pillarGroups.values()) {
             if (group.size() >= 2) {
+                ElectroPrisonPillarEntity[] slots = new ElectroPrisonPillarEntity[8];
+                for (ElectroPrisonPillarEntity p : group) {
+                    int idx = p.getPillarIndex();
+                    if (idx >= 0 && idx < 8) {
+                        slots[idx] = p;
+                    }
+                }
                 int boltStep = group.getFirst().tickCount / 2;
-                for (int i = 0; i < group.size(); i++) {
-                    Vec3 pa = lerpPos(group.get(i), pt).add(0.0D, 2.05D, 0.0D);
-                    Vec3 pb = lerpPos(group.get((i + 1) % group.size()), pt).add(0.0D, 2.05D, 0.0D);
-                    drawJaggedLightning(mat, vc, pa, pb, 0.32F, boltStep * 23 + i * 13, 7, 0.05F, HypostasisElement.ELECTRO, 0.92F);
+                for (int i = 0; i < 8; i++) {
+                    ElectroPrisonPillarEntity a = slots[i];
+                    ElectroPrisonPillarEntity b = slots[(i + 1) & 7];
+                    if (a != null && b != null) {
+                        Vec3 pa = lerpPos(a, pt).add(0.0D, 2.05D, 0.0D);
+                        Vec3 pb = lerpPos(b, pt).add(0.0D, 2.05D, 0.0D);
+                        drawJaggedLightning(mat, vc, pa, pb, 0.32F, boltStep * 23 + i * 13, 7, 0.05F, HypostasisElement.ELECTRO, 0.92F);
+                    }
                 }
             }
         }

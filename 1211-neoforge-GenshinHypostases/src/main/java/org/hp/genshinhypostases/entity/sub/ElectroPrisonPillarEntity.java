@@ -1,14 +1,30 @@
 package org.hp.genshinhypostases.entity.sub;
 
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import org.hp.genshinhypostases.GenshinHypostasesConfig;
+import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.ElectroHypostasisEntity;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -16,8 +32,10 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-// 无相之雷「划地为牢」八方创生雷柱子实体。
+// 无相之雷「落雷囚笼」八方创生雷柱子实体：
+// 落地砸击造成 100% ATK 雷伤；携带等价 4.4 GU 雷元素护盾，玩家可用火/冰/草等元素反应击碎柱子破开逃生缺口。
 public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity {
+    private static final float MAX_SHIELD_GAUGE = 44.0F;
     private static final RawAnimation ANIM_SEQ = RawAnimation.begin()
             .thenPlay("animation.electro_pillar.emerge")
             .thenLoop("animation.electro_pillar.idle");
@@ -28,8 +46,11 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
             SynchedEntityData.defineId(ElectroPrisonPillarEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> MAX_LIFE =
             SynchedEntityData.defineId(ElectroPrisonPillarEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> SHIELD_GAUGE =
+            SynchedEntityData.defineId(ElectroPrisonPillarEntity.class, EntityDataSerializers.FLOAT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
+    private double impactSkillMultiplier = 1.0D;
 
     public ElectroPrisonPillarEntity(EntityType<? extends ElectroPrisonPillarEntity> type, Level level) {
         super(type, level);
@@ -41,12 +62,19 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
         builder.define(OWNER_ID, -1);
         builder.define(PILLAR_INDEX, 0);
         builder.define(MAX_LIFE, 100);
+        builder.define(SHIELD_GAUGE, MAX_SHIELD_GAUGE);
     }
 
     public void setup(int ownerId, int index, int lifeTicks) {
+        setup(ownerId, index, lifeTicks, 1.0D);
+    }
+
+    public void setup(int ownerId, int index, int lifeTicks, double impactMultiplier) {
         this.entityData.set(OWNER_ID, ownerId);
         this.entityData.set(PILLAR_INDEX, index);
         this.entityData.set(MAX_LIFE, lifeTicks);
+        this.entityData.set(SHIELD_GAUGE, MAX_SHIELD_GAUGE);
+        this.impactSkillMultiplier = impactMultiplier;
     }
 
     public int getOwnerId() {
@@ -57,14 +85,105 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
         return this.entityData.get(PILLAR_INDEX);
     }
 
+    public float getShieldRatio() {
+        return Mth.clamp(this.entityData.get(SHIELD_GAUGE) / MAX_SHIELD_GAUGE, 0.0F, 1.0F);
+    }
+
+    @Override
+    public boolean isPickable() {
+        return !this.isRemoved();
+    }
+
+    @Override
+    public InteractionResult interact(Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE)
+                || stack.is(Items.ICE) || stack.is(Items.PACKED_ICE) || stack.is(Items.BLUE_ICE)
+                || stack.is(Items.SNOWBALL) || stack.is(Items.BONE_MEAL) || stack.is(Items.MOSS_BLOCK)) {
+            if (!this.level().isClientSide) {
+                if (stack.is(Items.FLINT_AND_STEEL)) {
+                    stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+                } else if (!player.getAbilities().instabuild) {
+                    stack.shrink(1);
+                }
+                consumeShield(16.0F, true);
+            }
+            return InteractionResult.sidedSuccess(this.level().isClientSide);
+        }
+        return super.interact(player, hand);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (this.isInvulnerableTo(source) || this.isRemoved()) {
+            return false;
+        }
+        if (this.level().isClientSide) {
+            return true;
+        }
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            shatterPillar();
+            return true;
+        }
+        HypostasisElement el = AbstractHypostasisEntity.detectIncomingElement(this.level(), source);
+        if (el == HypostasisElement.ELECTRO) {
+            return false;
+        }
+        float delta;
+        boolean reaction;
+        if (el == HypostasisElement.PYRO || el == HypostasisElement.CRYO || el == HypostasisElement.DENDRO) {
+            delta = 16.0F;
+            reaction = true;
+        } else if (el != null || source.is(DamageTypeTags.WITCH_RESISTANT_TO)) {
+            delta = 10.0F;
+            reaction = true;
+        } else {
+            delta = amount * 0.12F;
+            reaction = false;
+            if (source.getEntity() instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.translatable("message.genshin_hypostases.electro_pillar_hint")
+                        .withStyle(HypostasisElement.ELECTRO.chatColor), true);
+            }
+        }
+        consumeShield(delta, reaction);
+        return true;
+    }
+
+    private void consumeShield(float delta, boolean reaction) {
+        float left = Math.max(0.0F, this.entityData.get(SHIELD_GAUGE) - delta);
+        this.entityData.set(SHIELD_GAUGE, left);
+        this.playSound(reaction ? SoundEvents.AMETHYST_CLUSTER_BREAK : SoundEvents.AMETHYST_BLOCK_HIT, 1.0F, 1.25F);
+        if (this.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, this.getX(), this.getY() + 1.1D, this.getZ(),
+                    reaction ? 12 : 4, 0.35D, 0.65D, 0.35D, 0.08D);
+        }
+        if (left <= 0.01F) {
+            shatterPillar();
+        }
+    }
+
+    private void shatterPillar() {
+        if (this.isRemoved()) {
+            return;
+        }
+        this.playSound(SoundEvents.GLASS_BREAK, 1.1F, 0.85F);
+        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, this.position().add(0.0D, 1.1D, 0.0D), 1.25F);
+        this.discard();
+    }
+
     @Override
     public void tick() {
         super.tick();
-        if (this.tickCount == 7 && !this.level().isClientSide) {
-            this.playSound(SoundEvents.ANVIL_LAND, 0.55F, 0.75F);
-        }
         if (!this.level().isClientSide) {
             Entity owner = this.level().getEntity(getOwnerId());
+            if (this.tickCount == 5) {
+                this.playSound(SoundEvents.ANVIL_LAND, 0.65F, 0.78F);
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, this.position().add(0.0D, 0.45D, 0.0D), 0.95F);
+                if (owner instanceof ElectroHypostasisEntity electro && electro.isAlive()) {
+                    double mult = this.impactSkillMultiplier * GenshinHypostasesConfig.ELECTRO_WIKI_DAMAGE_SCALE.get();
+                    electro.dealAreaSkillDamage(this.position(), 2.15D, mult, 0.36D);
+                }
+            }
             if (this.tickCount >= this.entityData.get(MAX_LIFE) || !(owner instanceof AbstractHypostasisEntity b) || !b.isAlive()) {
                 this.discard();
             }
@@ -75,12 +194,16 @@ public final class ElectroPrisonPillarEntity extends Entity implements GeoEntity
     protected void readAdditionalSaveData(CompoundTag compound) {
         this.entityData.set(OWNER_ID, compound.getInt("OwnerId"));
         this.entityData.set(PILLAR_INDEX, compound.getInt("PillarIndex"));
+        if (compound.contains("ShieldGauge")) {
+            this.entityData.set(SHIELD_GAUGE, compound.getFloat("ShieldGauge"));
+        }
     }
 
     @Override
     protected void addAdditionalSaveData(CompoundTag compound) {
         compound.putInt("OwnerId", getOwnerId());
         compound.putInt("PillarIndex", getPillarIndex());
+        compound.putFloat("ShieldGauge", this.entityData.get(SHIELD_GAUGE));
     }
 
     @Override

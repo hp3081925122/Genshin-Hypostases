@@ -108,7 +108,9 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE)
-                || stack.is(Items.ICE) || stack.is(Items.PACKED_ICE) || stack.is(Items.BLUE_ICE) || stack.is(Items.SNOWBALL)) {
+                || stack.is(Items.ICE) || stack.is(Items.PACKED_ICE) || stack.is(Items.BLUE_ICE)
+                || stack.is(Items.SNOWBALL) || stack.is(Items.BONE_MEAL) || stack.is(Items.MOSS_BLOCK)
+                || stack.is(Items.VINE) || stack.is(Items.OAK_SAPLING)) {
             if (!this.level().isClientSide) {
                 if (stack.is(Items.FLINT_AND_STEEL)) {
                     stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
@@ -116,7 +118,7 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
                 } else if (!player.getAbilities().instabuild) {
                     stack.shrink(1);
                 }
-                consumeEnergy(10.5F, true);
+                consumeEnergy(12.0F, true);
             }
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
@@ -139,8 +141,16 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
         if (el == HypostasisElement.ELECTRO) {
             return false;
         }
+        // 对齐 Wiki 3 GU 雷元素盾：火/冰/草反应破盾效率最高，风/岩/水/魔法次之，纯物理极难伤及棱晶。
         boolean reaction = (el != null) || source.is(DamageTypeTags.WITCH_RESISTANT_TO);
-        float delta = reaction ? 10.5F : amount * 0.15F;
+        float delta;
+        if (el == HypostasisElement.PYRO || el == HypostasisElement.CRYO || el == HypostasisElement.DENDRO) {
+            delta = 12.0F;
+        } else if (reaction) {
+            delta = 8.5F;
+        } else {
+            delta = amount * 0.10F;
+        }
         if (!reaction && source.getEntity() instanceof ServerPlayer sp) {
             sp.displayClientMessage(Component.translatable("message.genshin_hypostases.electro_prism_hint")
                     .withStyle(HypostasisElement.ELECTRO.chatColor), true);

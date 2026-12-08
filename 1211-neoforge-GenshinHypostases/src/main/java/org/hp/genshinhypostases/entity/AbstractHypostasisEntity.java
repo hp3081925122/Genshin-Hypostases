@@ -280,6 +280,32 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         return false;
     }
 
+    // 显式按指定物理与元素伤害值分别结算（用于无相之雷钻头突进 50% 雷伤 + 25% 物理伤等混合招式）。
+    public boolean inflictSplitElementalAndPhysicalDamage(LivingEntity victim, @Nullable Entity directSource,
+                                                          float elemDamage, float physDamage,
+                                                          double knockbackStrength, double rx, double rz) {
+        DamageSource physSrc = directSource != null && directSource != this
+                ? this.damageSources().mobProjectile(directSource, this)
+                : this.damageSources().mobAttack(this);
+        boolean hitPhys = physDamage > 0.05F && victim.hurt(physSrc, physDamage);
+
+        boolean hitElem = false;
+        if (elemDamage > 0.05F && victim.isAlive()) {
+            int prevInvul = victim.invulnerableTime;
+            victim.invulnerableTime = 0;
+            DamageSource magicSrc = this.damageSources().indirectMagic(directSource != null ? directSource : this, this);
+            hitElem = victim.hurt(magicSrc, elemDamage);
+            victim.invulnerableTime = Math.max(prevInvul, 10);
+        }
+
+        if (hitPhys || hitElem) {
+            applyControlledKnockback(victim, knockbackStrength, rx, rz);
+            applyElementalAffliction(victim);
+            return true;
+        }
+        return false;
+    }
+
     protected void applyElementalAffliction(LivingEntity victim) {
         switch (getElement()) {
             case ELECTRO -> victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 25, 0, true, true));
@@ -626,11 +652,13 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
             }
         }
 
+        float revivalTriggerHp = Math.max(1.0F,
+                this.getMaxHealth() * GenshinHypostasesConfig.REVIVAL_TRIGGER_HEALTH_RATIO.get().floatValue());
         if (GenshinHypostasesConfig.ENABLE_REVIVAL_MECHANISM.get()
                 && !this.defeatedPermanently
                 && canTriggerRevivalPhase()
-                && (this.getHealth() - effective) <= 0.5F) {
-            this.setHealth(1.0F);
+                && (this.getHealth() - effective) <= revivalTriggerHp) {
+            this.setHealth(revivalTriggerHp);
             startRevivalPhase();
             return true;
         }
