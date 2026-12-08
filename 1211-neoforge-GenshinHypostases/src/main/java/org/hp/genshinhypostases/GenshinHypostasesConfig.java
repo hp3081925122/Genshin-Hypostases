@@ -85,8 +85,8 @@ public final class GenshinHypostasesConfig {
                 .comment("技能总伤害中转化为穿透普通护甲的元素魔法伤害占比（总伤害仍严格由基础攻击力*倍率决定）")
                 .defineInRange("elemental_pierce_ratio", 0.36D, 0.0D, 1.0D);
         SHELL_DAMAGE_REDUCTION = builder
-                .comment("超质壳闭合保护核心期间的减伤比例（1.0 为完全免疫常规攻击）")
-                .defineInRange("shell_damage_reduction", 1.0D, 0.0D, 1.0D);
+                .comment("超质壳闭合保护核心期间的减伤比例（默认 0.75，即闭合时受 25% 伤害；设为 1.0 为完全免疫）")
+                .defineInRange("shell_damage_reduction", 0.75D, 0.0D, 1.0D);
         COMBO_SKILLS_BEFORE_EXPOSE = builder
                 .comment("一阶段每次暴露核心前连续施放的技能连段数（狂暴态自动+1，超载态自动+2）")
                 .defineInRange("combo_skills_before_expose", 2, 1, 8);

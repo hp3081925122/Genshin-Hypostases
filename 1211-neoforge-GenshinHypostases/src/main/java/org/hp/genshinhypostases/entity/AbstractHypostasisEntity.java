@@ -577,7 +577,8 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
             if (held.is(Items.WATER_BUCKET) || held.is(Items.WET_SPONGE) || held.is(Items.POTION)) {
                 return HypostasisElement.HYDRO;
             }
-            if (held.is(Items.ICE) || held.is(Items.PACKED_ICE) || held.is(Items.BLUE_ICE) || held.is(Items.POWDER_SNOW_BUCKET)) {
+            if (held.is(Items.ICE) || held.is(Items.PACKED_ICE) || held.is(Items.BLUE_ICE)
+                    || held.is(Items.POWDER_SNOW_BUCKET) || held.is(Items.SNOWBALL)) {
                 return HypostasisElement.CRYO;
             }
             if (held.is(Items.FLINT_AND_STEEL) || held.is(Items.FIRE_CHARGE) || held.is(Items.BLAZE_ROD) || held.is(Items.LAVA_BUCKET)) {
@@ -643,14 +644,11 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         if (!isCoreExposed()) {
             float red = GenshinHypostasesConfig.SHELL_DAMAGE_REDUCTION.get().floatValue();
             effective = amount * (1.0F - red);
+            this.playSound(SoundEvents.AMETHYST_BLOCK_HIT, 0.9F, 0.78F);
             if (effective <= 0.01F) {
-                this.playSound(SoundEvents.AMETHYST_BLOCK_HIT, 1.0F, 0.78F);
                 if (this.level() instanceof ServerLevel sl) {
                     sl.sendParticles(ParticleTypes.CRIT, this.getX(), this.getY() + 1.3D, this.getZ(),
                             6, 0.6D, 0.6D, 0.6D, 0.06D);
-                }
-                if (source.getEntity() instanceof ServerPlayer sp) {
-                    sendThrottledCombatHint(sp, "message.genshin_hypostases.shell_guarded", getElement().chatColor);
                 }
                 return false;
             }

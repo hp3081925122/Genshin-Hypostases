@@ -19,6 +19,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -40,7 +41,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 // 无相之雷「落雷囚笼」八方创生雷柱子实体：
 // 落地砸击造成 100% ATK 雷伤；携带等价 4.4 GU 雷元素护盾（映射为真实实体血量），玩家可用火/冰/草等元素反应击碎柱子破开逃生缺口。
 public final class ElectroPrisonPillarEntity extends PathfinderMob implements GeoEntity {
-    private static final float MAX_SHIELD_GAUGE = 44.0F;
+    private static final float DEFAULT_SHIELD_HP = 25.0F;
     private static final RawAnimation ANIM_SEQ = RawAnimation.begin()
             .thenPlay("animation.electro_pillar.emerge")
             .thenLoop("animation.electro_pillar.idle");
@@ -64,7 +65,7 @@ public final class ElectroPrisonPillarEntity extends PathfinderMob implements Ge
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, MAX_SHIELD_GAUGE)
+                .add(Attributes.MAX_HEALTH, DEFAULT_SHIELD_HP)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.0D);
     }
@@ -85,7 +86,16 @@ public final class ElectroPrisonPillarEntity extends PathfinderMob implements Ge
         this.entityData.set(OWNER_ID, ownerId);
         this.entityData.set(PILLAR_INDEX, index);
         this.entityData.set(MAX_LIFE, lifeTicks);
-        this.setHealth(this.getMaxHealth());
+        // 雷柱血量与 Boss 最大生命值挂钩，兼顾原版与高数值环境
+        Entity owner = this.level().getEntity(ownerId);
+        float scaledHp = owner instanceof LivingEntity liv
+                ? Math.max(16.0F, liv.getMaxHealth() * 0.050F)
+                : DEFAULT_SHIELD_HP;
+        AttributeInstance maxHpAttr = this.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHpAttr != null) {
+            maxHpAttr.setBaseValue(scaledHp);
+        }
+        this.setHealth(scaledHp);
         this.impactSkillMultiplier = impactMultiplier;
     }
 
@@ -102,6 +112,16 @@ public final class ElectroPrisonPillarEntity extends PathfinderMob implements Ge
     }
 
     @Override
+    public boolean isSensitiveToWater() {
+        return true;
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return source.is(DamageTypeTags.IS_DROWNING) || super.isInvulnerableTo(source);
+    }
+
+    @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE)
@@ -113,7 +133,7 @@ public final class ElectroPrisonPillarEntity extends PathfinderMob implements Ge
                 } else if (!player.getAbilities().instabuild) {
                     stack.shrink(1);
                 }
-                consumeShield(16.0F, true);
+                consumeShield(this.getMaxHealth() * 0.42F, true);
             }
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
@@ -136,21 +156,18 @@ public final class ElectroPrisonPillarEntity extends PathfinderMob implements Ge
         if (el == HypostasisElement.ELECTRO) {
             return false;
         }
+        float maxHp = Math.max(1.0F, this.getMaxHealth());
         float delta;
         boolean reaction;
         if (el == HypostasisElement.PYRO || el == HypostasisElement.CRYO || el == HypostasisElement.DENDRO) {
-            delta = 16.0F;
+            delta = Math.max(amount, maxHp * 0.42F);
             reaction = true;
         } else if (el != null || source.is(DamageTypeTags.WITCH_RESISTANT_TO)) {
-            delta = 10.0F;
+            delta = Math.max(amount, maxHp * 0.30F);
             reaction = true;
         } else {
-            delta = amount * 0.12F;
+            delta = amount * 0.25F;
             reaction = false;
-            if (source.getEntity() instanceof ServerPlayer sp) {
-                AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.electro_pillar_hint",
-                        HypostasisElement.ELECTRO.chatColor);
-            }
         }
         consumeShield(delta, reaction);
         this.hurtTime = 8;

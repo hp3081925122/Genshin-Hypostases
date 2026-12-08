@@ -8,6 +8,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -98,8 +99,9 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         e.entityData.set(CONSTRUCT_TYPE, TYPE_PYRO_TINDER);
         e.entityData.set(OWNER_ID, owner.getId());
         e.maxLife = lifeTicks;
-        // 原神标准 2 GU 火盾映射为 20 点实体生命值：水元素 1 次附着即刻秒灭
-        e.applyExactMaxHealth(20.0F);
+        // 炽焰火种血量与无相之火最大生命值挂钩（默认约 13 血），水元素 1 次即刻秒灭
+        float scaledHp = Math.max(10.0F, owner.getMaxHealth() * 0.025F);
+        e.applyExactMaxHealth(scaledHp);
         e.setCustomName(Component.translatable("entity.genshin_hypostases.pyro_tinder").withStyle(HypostasisElement.PYRO.chatColor));
         e.setCustomNameVisible(false);
         level.addFreshEntity(e);
@@ -175,12 +177,23 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
                 this.discard();
             }
         } else if (getConstructType() == TYPE_PYRO_TINDER && this.isInWaterRainOrBubble() && this.tickCount % 5 == 0) {
-            float rem = Math.max(0.0F, this.getHealth() - 7.0F);
+            float rem = Math.max(0.0F, this.getHealth() - this.getMaxHealth() * 0.35F);
             this.setHealth(Math.max(0.01F, rem));
             if (rem <= 0.01F) {
                 extinguishTinder();
             }
         }
+    }
+
+    @Override
+    public boolean isSensitiveToWater() {
+        return getConstructType() == TYPE_PYRO_TINDER;
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return (getConstructType() == TYPE_PYRO_TINDER && source.is(DamageTypeTags.IS_DROWNING))
+                || super.isInvulnerableTo(source);
     }
 
     @Override
@@ -228,25 +241,25 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         }
 
         if (cType == TYPE_PYRO_TINDER) {
+            if (this.isInvulnerableTo(source)) {
+                return false;
+            }
             HypostasisElement el = AbstractHypostasisEntity.detectIncomingElement(this.level(), source);
             if (el == HypostasisElement.PYRO) {
                 return false;
             }
-            // 2 GU 火种（20 HP）：水元素 1 次直接秒灭，雷元素 2 次，冰风岩 3 次，常规攻击亦能缓慢削灭防止卡死
+            // 水元素一击秒灭；其余克制元素取正常伤害与百分比最大血量高值；非克制固定 75% 减伤（受 25% 伤害）
+            float maxHp = Math.max(1.0F, this.getMaxHealth());
             float hpCost;
             if (el == HypostasisElement.HYDRO) {
                 extinguishTinder();
                 return true;
             } else if (el == HypostasisElement.ELECTRO) {
-                hpCost = 10.5F;
+                hpCost = Math.max(amount, maxHp * 0.55F);
             } else if (el == HypostasisElement.CRYO || el == HypostasisElement.ANEMO || el == HypostasisElement.GEO) {
-                hpCost = 7.2F;
+                hpCost = Math.max(amount, maxHp * 0.36F);
             } else {
-                hpCost = 4.2F;
-                if (source.getEntity() instanceof ServerPlayer sp) {
-                    AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.pyro_tinder_hint",
-                            HypostasisElement.HYDRO.chatColor);
-                }
+                hpCost = amount * 0.25F;
             }
             float rem = Math.max(0.0F, this.getHealth() - hpCost);
             this.setHealth(Math.max(0.01F, rem));

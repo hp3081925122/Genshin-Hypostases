@@ -51,9 +51,9 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
     private static final double RATIO_RAIN_PEBBLE = 0.25D;
     private static final double RATIO_RAIN_BOULDER = 0.75D;
 
-    // 战斗玄岩柱 24 GU（72 耐久）与复苏岩柱 8 GU（24 耐久），严格保持 3:1 破柱强度比例
-    private static final float COMBAT_PILLAR_DURABILITY = 72.0F;
-    private static final float REVIVAL_PILLAR_DURABILITY = 24.0F;
+    // 战斗玄岩柱与复苏岩柱血量按无相之岩最大生命值比例缩放，适配原版与高数值整合包
+    private static final float COMBAT_PILLAR_HP_RATIO = 0.085F;
+    private static final float REVIVAL_PILLAR_HP_RATIO = 0.032F;
     private static final int GROUND_SKILLS_BEFORE_RESUMMON = 5;
 
     private int perchedPillarId = -1;
@@ -321,7 +321,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
                 double py = findGroundY(px, refY, pz);
                 BasaltPillarEntity p = new BasaltPillarEntity(ModRegistry.GEO_BASALT_PILLAR.get(), this.level());
                 p.moveTo(px, py, pz, 0.0F, 0.0F);
-                p.bindOwner(this, false, COMBAT_PILLAR_DURABILITY);
+                p.bindOwner(this, false, Math.max(24.0F, this.getMaxHealth() * COMBAT_PILLAR_HP_RATIO));
                 this.level().addFreshEntity(p);
                 HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, new Vec3(px, py + 0.8D, pz), 1.4F);
             }
@@ -575,7 +575,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             double py = findGroundY(px, gy, pz);
             BasaltPillarEntity rp = new BasaltPillarEntity(ModRegistry.GEO_BASALT_PILLAR.get(), this.level());
             rp.moveTo(px, py, pz, 0.0F, 0.0F);
-            rp.bindOwner(this, true, REVIVAL_PILLAR_DURABILITY);
+            rp.bindOwner(this, true, Math.max(12.0F, this.getMaxHealth() * REVIVAL_PILLAR_HP_RATIO));
             this.level().addFreshEntity(rp);
         }
     }

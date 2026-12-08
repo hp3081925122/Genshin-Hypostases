@@ -8,6 +8,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -50,15 +52,16 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     private static final double RATIO_ICICLE_BARRAGE = 1.00D;
     private static final double RATIO_FROST_FRUIT_SPLASH = 0.25D;
 
-    private static final float SHIELD_MAX_GU = 88.0F;
-    private static final float FROST_FRUIT_SHIELD_BREAK_GU = 40.0F;
+    // 复苏冰护盾上限按无相之冰最大生命值缩放，每颗弹回霜之实固定削减 42% 冰盾
+    private static final float REVIVAL_SHIELD_HP_RATIO = 0.110F;
+    private static final float FROST_FRUIT_SHIELD_BREAK_RATIO = 0.42F;
     private static final double PLUNGING_SAFE_INNER_RADIUS = 4.2D;
 
     private Vec3 wheelDir = Vec3.ZERO;
     private int wheelDashesPlanned = 3;
     private final Set<Integer> wheelHitIds = new HashSet<>();
 
-    private float cryoShieldGu = SHIELD_MAX_GU;
+    private float cryoShieldRatio = 1.0F;
     private int revivalCyclesTriggered = 0;
     private int revivalHealTimer = 0;
     private float revivalTargetHealth = 0.0F;
@@ -438,17 +441,46 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
 
     // ==================== 濒死复苏阶段：凛冬之棱（Sternfrost Prism，88 GU 冰盾 + 霜之实） ====================
 
+    private float getMaxRevivalShield() {
+        return Math.max(36.0F, this.getMaxHealth() * REVIVAL_SHIELD_HP_RATIO);
+    }
+
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (isInRevivalPhase()) {
+            ItemStack s = player.getItemInHand(hand);
+            if (s.is(Items.FLINT_AND_STEEL) || s.is(Items.FIRE_CHARGE) || s.is(Items.LAVA_BUCKET)
+                    || s.is(ModRegistry.SMOLDERING_PEARL.get())) {
+                if (!this.level().isClientSide) {
+                    if (s.is(Items.FLINT_AND_STEEL)) {
+                        s.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+                    } else if (!player.getAbilities().instabuild && s.is(Items.FIRE_CHARGE)) {
+                        s.shrink(1);
+                    }
+                    damageRevivalIceShieldRatio(0.18F);
+                    player.getCooldowns().addCooldown(s.getItem(), 12);
+                }
+                return InteractionResult.sidedSuccess(this.level().isClientSide);
+            }
+        }
+        return super.mobInteract(player, hand);
+    }
+
     @Override
     protected boolean handleSpecialElementalHit(DamageSource source, float amount, @Nullable HypostasisElement incomingElement) {
         if (isInRevivalPhase()) {
+            // 复苏冰护盾破盾前不穿伤本体；火/雷/岩按正常伤害与百分比破盾取高值，非克制攻击按 25% 伤害削盾
+            float maxShield = getMaxRevivalShield();
+            float shieldDmg;
             if (incomingElement == HypostasisElement.PYRO) {
-                damageRevivalIceShield(10.0F);
-                return true;
+                shieldDmg = Math.max(amount, maxShield * 0.18F);
+            } else if (incomingElement == HypostasisElement.ELECTRO || incomingElement == HypostasisElement.GEO) {
+                shieldDmg = Math.max(amount, maxShield * 0.11F);
+            } else {
+                shieldDmg = amount * 0.25F;
             }
-            if (incomingElement == HypostasisElement.ELECTRO || incomingElement == HypostasisElement.GEO) {
-                damageRevivalIceShield(5.0F);
-                return true;
-            }
+            damageRevivalIceShieldRatio(shieldDmg / maxShield);
+            return true;
         }
         return false;
     }
@@ -475,7 +507,7 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     protected void startRevivalPhase() {
         this.revivalCyclesTriggered++;
         teleportToArenaCenter();
-        this.cryoShieldGu = SHIELD_MAX_GU;
+        this.cryoShieldRatio = 1.0F;
         this.revivalHealTimer = 0;
         this.revivalFruitCooldown = 40;
         this.revivalAttackCooldown = 95;
@@ -503,15 +535,19 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
         if (!isInRevivalPhase()) {
             return;
         }
-        // 每颗击回的霜之实削减 40 GU 冰护盾（3 颗击破 88 GU 护盾）
-        damageRevivalIceShield(FROST_FRUIT_SHIELD_BREAK_GU);
+        // 每颗击回的霜之实削减 42% 复苏冰护盾（3 颗必破盾）
+        damageRevivalIceShieldRatio(FROST_FRUIT_SHIELD_BREAK_RATIO);
     }
 
-    private void damageRevivalIceShield(float guDelta) {
-        this.cryoShieldGu = Math.max(0.0F, this.cryoShieldGu - guDelta);
-        this.entityData.set(MECHANISM_BAR_RATIO, Mth.clamp(this.cryoShieldGu / SHIELD_MAX_GU, 0.0F, 1.0F));
+    private void damageRevivalIceShieldRatio(float ratioDelta) {
+        if (ratioDelta <= 0.0F) {
+            return;
+        }
+        this.cryoShieldRatio = Math.max(0.0F, this.cryoShieldRatio - ratioDelta);
+        this.entityData.set(MECHANISM_BAR_RATIO, Mth.clamp(this.cryoShieldRatio, 0.0F, 1.0F));
+        this.playSound(SoundEvents.GLASS_HIT, 1.0F, 1.15F);
         this.hurtTime = 8;
-        if (this.cryoShieldGu <= 0.05F) {
+        if (this.cryoShieldRatio <= 0.001F) {
             shatterRevivalShieldAndStagger();
         }
     }

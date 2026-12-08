@@ -13,6 +13,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -52,13 +53,14 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     public static final int STATE_CLAP = 17;
     public static final int STATE_TINDERS = 18;
 
-    private static final float IGNITED_SHIELD_MAX_GU = 28.0F;
+    // 燃素护盾上限与无相之火最大生命值挂钩，确保高数值环境下护盾强度同步缩放
+    private static final float IGNITED_SHIELD_HP_RATIO = 0.090F;
     private static final double MAX_ARENA_RADIUS = 15.5D;
 
     private static final EntityDataAccessor<Boolean> IGNITED =
             SynchedEntityData.defineId(PyroHypostasisEntity.class, EntityDataSerializers.BOOLEAN);
 
-    private float ignitedShieldGu = IGNITED_SHIELD_MAX_GU;
+    private float ignitedShieldRatio = 1.0F;
     private float reigniteFury = 0.0F;
     private int ignitedSkillCount = 0;
     private int extinguishedCycleStep = 0;
@@ -107,16 +109,20 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
         return wikiRatio * GenshinHypostasesConfig.PYRO_WIKI_DAMAGE_SCALE.get();
     }
 
-    private void setIgnitedShieldGu(float gu) {
-        this.ignitedShieldGu = Mth.clamp(gu, 0.0F, IGNITED_SHIELD_MAX_GU);
-        boolean lit = this.ignitedShieldGu > 0.01F;
+    private float getMaxIgnitedShield() {
+        return Math.max(24.0F, this.getMaxHealth() * IGNITED_SHIELD_HP_RATIO);
+    }
+
+    private void setIgnitedShieldRatio(float ratio) {
+        this.ignitedShieldRatio = Mth.clamp(ratio, 0.0F, 1.0F);
+        boolean lit = this.ignitedShieldRatio > 0.001F;
         this.entityData.set(IGNITED, lit);
         syncMechanismBar();
     }
 
     private void syncMechanismBar() {
         if (isIgnited()) {
-            this.entityData.set(MECHANISM_BAR_RATIO, Mth.clamp(this.ignitedShieldGu / IGNITED_SHIELD_MAX_GU, 0.0F, 1.0F));
+            this.entityData.set(MECHANISM_BAR_RATIO, Mth.clamp(this.ignitedShieldRatio, 0.0F, 1.0F));
         } else if (getStateId() == STATE_TINDERS) {
             this.entityData.set(MECHANISM_BAR_RATIO, Mth.clamp(this.reigniteFury, 0.0F, 1.0F));
         } else {
@@ -128,7 +134,7 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     protected void updateServerBossBar() {
         syncMechanismBar();
         if (isIgnited()) {
-            this.bossEvent.setProgress(Mth.clamp(this.ignitedShieldGu / IGNITED_SHIELD_MAX_GU, 0.0F, 1.0F));
+            this.bossEvent.setProgress(Mth.clamp(this.ignitedShieldRatio, 0.0F, 1.0F));
             this.bossEvent.setName(Component.translatable("bossbar.genshin_hypostases.pyro_shield", this.getDisplayName()));
         } else if (getStateId() == STATE_TINDERS) {
             int pct = Math.round(Mth.clamp(this.reigniteFury, 0.0F, 1.0F) * 100.0F);
@@ -155,11 +161,21 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             }
             if (isIgnited()) {
                 if (this.isInWaterRainOrBubble() && this.tickCount % 5 == 0) {
-                    damagePyroShieldGu(1.25F);
+                    damagePyroShieldRatio(0.05F);
                 }
             }
         }
         super.tick();
+    }
+
+    @Override
+    public boolean isSensitiveToWater() {
+        return isIgnited();
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return source.is(DamageTypeTags.IS_DROWNING) || super.isInvulnerableTo(source);
     }
 
     @Override
@@ -169,14 +185,18 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             if (s.is(Items.WATER_BUCKET) || s.is(Items.POTION) || s.is(Items.WET_SPONGE)
                     || s.is(ModRegistry.DEW_OF_REPUDIATION.get())) {
                 if (!this.level().isClientSide) {
-                    damagePyroShieldGu(6.4F);
+                    damagePyroShieldRatio(0.25F);
                     player.getCooldowns().addCooldown(s.getItem(), 12);
                 }
                 return InteractionResult.sidedSuccess(this.level().isClientSide);
             }
-            if (s.is(Items.ICE) || s.is(Items.PACKED_ICE) || s.is(Items.BLUE_ICE) || s.is(Items.POWDER_SNOW_BUCKET)) {
+            if (s.is(Items.ICE) || s.is(Items.PACKED_ICE) || s.is(Items.BLUE_ICE)
+                    || s.is(Items.POWDER_SNOW_BUCKET) || s.is(Items.SNOWBALL)) {
                 if (!this.level().isClientSide) {
-                    damagePyroShieldGu(2.8F);
+                    if (!player.getAbilities().instabuild && s.is(Items.SNOWBALL)) {
+                        s.shrink(1);
+                    }
+                    damagePyroShieldRatio(0.14F);
                     player.getCooldowns().addCooldown(s.getItem(), 12);
                 }
                 return InteractionResult.sidedSuccess(this.level().isClientSide);
@@ -188,38 +208,36 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     protected boolean handleSpecialElementalHit(DamageSource source, float amount, @Nullable HypostasisElement incomingElement) {
         if (isIgnited()) {
-            // 严格保持 28 GU 燃素护盾克制比例（水 2 倍 > 雷 1 倍 > 冰风岩 0.5 倍），非元素攻击仅极微弱削盾并提示
-            float guLoss;
+            // 燃素护盾破盾前不穿伤本体；克制元素按正常伤害与百分比破盾取高值，非克制攻击按 25% 伤害削盾
+            float maxShield = getMaxIgnitedShield();
+            float shieldDmg;
             if (incomingElement == HypostasisElement.HYDRO) {
-                guLoss = 5.6F;
+                shieldDmg = Math.max(amount, maxShield * 0.25F);
             } else if (incomingElement == HypostasisElement.ELECTRO) {
-                guLoss = 2.8F;
+                shieldDmg = Math.max(amount, maxShield * 0.14F);
             } else if (incomingElement == HypostasisElement.CRYO
                     || incomingElement == HypostasisElement.ANEMO
                     || incomingElement == HypostasisElement.GEO) {
-                guLoss = 1.4F;
+                shieldDmg = Math.max(amount, maxShield * 0.12F);
             } else {
-                guLoss = 0.55F;
-                if (source.getEntity() instanceof ServerPlayer sp) {
-                    sendThrottledCombatHint(sp, "message.genshin_hypostases.pyro_shield_hint", HypostasisElement.HYDRO.chatColor);
-                }
+                shieldDmg = amount * 0.25F;
             }
-            damagePyroShieldGu(guLoss);
+            damagePyroShieldRatio(shieldDmg / maxShield);
             return true;
         }
         return false;
     }
 
-    private void damagePyroShieldGu(float guLoss) {
-        if (!isIgnited()) {
+    private void damagePyroShieldRatio(float ratioLoss) {
+        if (!isIgnited() || ratioLoss <= 0.0F) {
             return;
         }
-        float next = Math.max(0.0F, this.ignitedShieldGu - guLoss);
+        float next = Math.max(0.0F, this.ignitedShieldRatio - ratioLoss);
         this.playSound(SoundEvents.FIRE_EXTINGUISH, 1.15F, 1.12F);
         this.hurtTime = 7;
-        setIgnitedShieldGu(next);
-        if (next <= 0.01F) {
-            // 扑灭 28 GU 燃素护盾：立即打断当前燃素招式，清零怒气并转入熄灭态长窗口露核！
+        setIgnitedShieldRatio(next);
+        if (next <= 0.001F) {
+            // 扑灭燃素护盾：立即打断当前燃素招式，清零怒气并转入熄灭态长窗口露核！
             this.reigniteFury = 0.0F;
             this.extinguishedCycleStep = 0;
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 1.3D, 0.0D), 2.4F);
@@ -701,10 +719,10 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
         }
 
         if (this.reigniteFury >= 0.999F) {
-            // 怒气满 100%：立即重燃回到 28 GU 燃素态！
+            // 怒气满 100%：立即重燃回到燃素护盾态！
             this.reigniteFury = 0.0F;
             this.ignitedSkillCount = 0;
-            setIgnitedShieldGu(IGNITED_SHIELD_MAX_GU);
+            setIgnitedShieldRatio(1.0F);
             this.playSound(SoundEvents.WITHER_SPAWN, 0.90F, 1.15F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.4D, 0.0D), 3.0F);
             enterGuardCruise(10);
@@ -773,7 +791,7 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
-        compound.putFloat("IgnitedShieldGu", this.ignitedShieldGu);
+        compound.putFloat("IgnitedShieldRatio", this.ignitedShieldRatio);
         compound.putFloat("ReigniteFury", this.reigniteFury);
         compound.putInt("ExtinguishedCycleStep", this.extinguishedCycleStep);
     }
@@ -781,10 +799,12 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     public void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
-        if (compound.contains("IgnitedShieldGu")) {
-            setIgnitedShieldGu(compound.getFloat("IgnitedShieldGu"));
+        if (compound.contains("IgnitedShieldRatio")) {
+            setIgnitedShieldRatio(compound.getFloat("IgnitedShieldRatio"));
+        } else if (compound.contains("IgnitedShieldGu")) {
+            setIgnitedShieldRatio(compound.getFloat("IgnitedShieldGu") / 28.0F);
         } else if (compound.contains("IgnitedShield")) {
-            setIgnitedShieldGu(compound.getFloat("IgnitedShield") * IGNITED_SHIELD_MAX_GU);
+            setIgnitedShieldRatio(compound.getFloat("IgnitedShield"));
         }
         if (compound.contains("ReigniteFury")) {
             this.reigniteFury = Mth.clamp(compound.getFloat("ReigniteFury"), 0.0F, 1.0F);

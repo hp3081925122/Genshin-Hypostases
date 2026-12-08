@@ -65,7 +65,7 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 72.0D)
+                .add(Attributes.MAX_HEALTH, 48.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.0D);
     }
@@ -136,7 +136,7 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
             return true;
         }
 
-        // 镐子、斧头、重锤、爆炸、下落暴击或岩元素享受高额破岩倍率（还原 BWIKI 大剑/岩/爆炸拆柱机制）
+        // 镐子、斧头、重锤、爆炸、下落暴击或岩元素享受正常伤害与百分比保底破岩；其余攻击固定 75% 减伤（受 25% 伤害）
         boolean heavyBreaker = source.is(DamageTypeTags.IS_EXPLOSION)
                 || AbstractHypostasisEntity.detectIncomingElement(this.level(), source) == HypostasisElement.GEO;
         if (!heavyBreaker && source.getEntity() instanceof LivingEntity attacker) {
@@ -147,13 +147,11 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
             }
         }
 
-        float durCost = heavyBreaker ? Math.max(12.5F, amount * 2.2F) : Math.max(1.0F, amount * 0.28F);
+        float maxHp = Math.max(1.0F, this.getMaxHealth());
+        float heavyFloor = isRevivalPillar() ? (maxHp * 0.40F) : (maxHp * 0.22F);
+        float durCost = heavyBreaker ? Math.max(amount, heavyFloor) : (amount * 0.25F);
         if (source.getEntity() instanceof LivingEntity attacker) {
             this.lastBreaker = attacker;
-        }
-        if (!heavyBreaker && source.getEntity() instanceof ServerPlayer sp) {
-            AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.geo_pillar_hint",
-                    HypostasisElement.GEO.chatColor);
         }
 
         float rem = Math.max(0.0F, this.getHealth() - durCost);
@@ -167,11 +165,12 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
         return true;
     }
 
-    // 还原 Wiki：无相之岩的岩弹齐射命中玄岩柱时会对其造成轻微钝击削韧，引导柱体挡弹也可消耗耐久。
-    public void applyPelletChipDamage(float chip) {
-        if (this.level().isClientSide || !this.isAlive() || chip <= 0.0F) {
+    // 还原 Wiki：无相之岩的岩弹齐射命中玄岩柱时会对其造成轻微百分比削韧，引导柱体挡弹也可消耗耐久。
+    public void applyPelletChipDamage(float ratio) {
+        if (this.level().isClientSide || !this.isAlive() || ratio <= 0.0F) {
             return;
         }
+        float chip = Math.max(0.8F, this.getMaxHealth() * ratio);
         float rem = Math.max(0.0F, this.getHealth() - chip);
         this.setHealth(Math.max(0.01F, rem));
         this.hurtTime = 4;

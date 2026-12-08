@@ -17,6 +17,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -53,7 +54,7 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 30.0D)
+                .add(Attributes.MAX_HEALTH, 18.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.0D);
     }
@@ -66,7 +67,13 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
 
     public void bindOwner(ElectroHypostasisEntity owner, int durationTicks) {
         this.entityData.set(OWNER_ID, owner.getId());
-        this.setHealth(this.getMaxHealth());
+        // 棱镜血量与 Boss 最大生命值挂钩，适配原版与高数值环境
+        float scaledHp = Math.max(12.0F, owner.getMaxHealth() * 0.036F);
+        AttributeInstance maxHpAttr = this.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHpAttr != null) {
+            maxHpAttr.setBaseValue(scaledHp);
+        }
+        this.setHealth(scaledHp);
         this.maxLifeTicks = durationTicks + 20;
     }
 
@@ -95,9 +102,19 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
                 return;
             }
             if (this.getRemainingFireTicks() > 0 && this.tickCount % 15 == 0) {
-                consumeEnergy(5.0F, true);
+                consumeEnergy(this.getMaxHealth() * 0.20F, true);
             }
         }
+    }
+
+    @Override
+    public boolean isSensitiveToWater() {
+        return true;
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return source.is(DamageTypeTags.IS_DROWNING) || super.isInvulnerableTo(source);
     }
 
     @Override
@@ -114,7 +131,7 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
                 } else if (!player.getAbilities().instabuild) {
                     stack.shrink(1);
                 }
-                consumeEnergy(12.0F, true);
+                consumeEnergy(this.getMaxHealth() * 0.45F, true);
             }
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
@@ -137,19 +154,16 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
         if (el == HypostasisElement.ELECTRO) {
             return false;
         }
-        // 对齐 Wiki 3 GU 雷元素盾：火/冰/草反应破盾效率最高，风/岩/水/魔法次之，纯物理极难伤及棱晶。
+        // 克制元素按正常伤害与百分比最大血量取高值，非元素攻击固定 75% 减伤（受 25% 伤害）
         boolean reaction = (el != null) || source.is(DamageTypeTags.WITCH_RESISTANT_TO);
+        float maxHp = Math.max(1.0F, this.getMaxHealth());
         float delta;
         if (el == HypostasisElement.PYRO || el == HypostasisElement.CRYO || el == HypostasisElement.DENDRO) {
-            delta = 12.0F;
+            delta = Math.max(amount, maxHp * 0.45F);
         } else if (reaction) {
-            delta = 8.5F;
+            delta = Math.max(amount, maxHp * 0.34F);
         } else {
-            delta = amount * 0.10F;
-        }
-        if (!reaction && source.getEntity() instanceof ServerPlayer sp) {
-            AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.electro_prism_hint",
-                    HypostasisElement.ELECTRO.chatColor);
+            delta = amount * 0.25F;
         }
         consumeEnergy(delta, reaction);
         this.hurtTime = 10;

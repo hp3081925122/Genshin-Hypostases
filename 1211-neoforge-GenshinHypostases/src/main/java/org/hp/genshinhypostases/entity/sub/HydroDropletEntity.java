@@ -8,6 +8,8 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -16,10 +18,14 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.hp.genshinhypostases.GenshinHypostasesConfig;
 import org.hp.genshinhypostases.HypostasisElement;
+import org.hp.genshinhypostases.ModRegistry;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.HydroHypostasisEntity;
 import org.jetbrains.annotations.Nullable;
@@ -47,7 +53,6 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
             SynchedEntityData.defineId(HydroDropletEntity.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
-    private float hydroShieldGu = 2.0F;
     private boolean exploded = false;
 
     public HydroDropletEntity(EntityType<? extends HydroDropletEntity> type, Level level) {
@@ -57,7 +62,7 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
 
     public static AttributeSupplier.Builder createAttributes() {
         return PathfinderMob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 24.0D)
+                .add(Attributes.MAX_HEALTH, 18.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.26D)
                 // 较低击退抗性：允许玩家用重击或技能击退复苏水滴延缓其靠近核心
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.15D);
@@ -73,9 +78,10 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
     public void setup(HydroHypostasisEntity owner, int role) {
         this.entityData.set(OWNER_ID, owner.getId());
         this.entityData.set(ROLE, role);
-        // 治愈水滴 1 GU 水盾（12 HP），爆裂水滴与复苏水滴均为 2 GU 水盾（24 HP）
-        this.hydroShieldGu = (role == ROLE_HEALER) ? 1.0F : 2.0F;
-        double maxHp = (role == ROLE_HEALER) ? 12.0D : 24.0D;
+        // 水滴血量按无相之水最大生命值缩放，治愈水滴略低于爆裂/复苏水滴
+        double maxHp = (role == ROLE_HEALER)
+                ? Math.max(8.0D, owner.getMaxHealth() * 0.020D)
+                : Math.max(12.0D, owner.getMaxHealth() * 0.032D);
         AttributeInstance maxHpAttr = this.getAttribute(Attributes.MAX_HEALTH);
         if (maxHpAttr != null) {
             maxHpAttr.setBaseValue(maxHp);
@@ -185,9 +191,47 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
     }
 
     @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        ItemStack s = player.getItemInHand(hand);
+        boolean isDendro = s.is(Items.BONE_MEAL) || s.is(Items.MOSS_BLOCK) || s.is(Items.VINE)
+                || s.is(Items.OAK_SAPLING) || s.is(ModRegistry.QUELLED_CREEPER.get());
+        boolean isCryo = s.is(Items.ICE) || s.is(Items.PACKED_ICE) || s.is(Items.BLUE_ICE)
+                || s.is(Items.SNOWBALL) || s.is(ModRegistry.CRYSTALLINE_BLOOM.get());
+        boolean isPyro = s.is(Items.FLINT_AND_STEEL) || s.is(Items.FIRE_CHARGE)
+                || s.is(ModRegistry.SMOLDERING_PEARL.get());
+        if (isDendro || isCryo || isPyro) {
+            if (!this.level().isClientSide) {
+                if (s.is(Items.FLINT_AND_STEEL)) {
+                    s.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+                } else if (!player.getAbilities().instabuild
+                        && (s.is(Items.BONE_MEAL) || s.is(Items.SNOWBALL) || s.is(Items.FIRE_CHARGE))) {
+                    s.shrink(1);
+                }
+                float maxHp = Math.max(1.0F, this.getMaxHealth());
+                float dmg;
+                if (isDendro) {
+                    dmg = maxHp * 2.0F;
+                } else if (isCryo) {
+                    this.setTicksFrozen(140);
+                    dmg = maxHp * 0.65F;
+                } else {
+                    dmg = maxHp * 0.52F;
+                }
+                applyResolvedDamage(player.damageSources().playerAttack(player), dmg);
+                player.getCooldowns().addCooldown(s.getItem(), 8);
+            }
+            return InteractionResult.sidedSuccess(this.level().isClientSide);
+        }
+        return super.mobInteract(player, hand);
+    }
+
+    @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (source.is(DamageTypeTags.IS_DROWNING)) {
+        if (this.isInvulnerableTo(source) || source.is(DamageTypeTags.IS_DROWNING)) {
             return false;
+        }
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return super.hurt(source, amount);
         }
         HypostasisElement el = AbstractHypostasisEntity.detectIncomingElement(this.level(), source);
         if (el == HypostasisElement.HYDRO) {
@@ -197,31 +241,31 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
             return true;
         }
 
-        // 还原 1 GU / 2 GU 水盾反应破盾效率：草(绽放)与冰(冻结)最快，火/雷次之，纯物理缓慢削盾并保留击退效果
-        float guLoss;
+        // 克制元素取正常伤害与百分比最大血量高值；非对应攻击固定 75% 减伤（受 25% 伤害）并保留击退效果
+        float maxHp = Math.max(1.0F, this.getMaxHealth());
+        float dmg;
         if (el == HypostasisElement.DENDRO) {
-            guLoss = 2.1F;
+            dmg = Math.max(amount, maxHp);
         } else if (el == HypostasisElement.CRYO) {
             this.setTicksFrozen(140);
-            guLoss = 1.25F;
+            dmg = Math.max(amount, maxHp * 0.65F);
         } else if (el == HypostasisElement.PYRO || el == HypostasisElement.ELECTRO) {
-            guLoss = 1.05F;
+            dmg = Math.max(amount, maxHp * 0.52F);
         } else if (el == HypostasisElement.ANEMO || el == HypostasisElement.GEO) {
-            guLoss = 0.70F;
+            dmg = Math.max(amount, maxHp * 0.36F);
         } else {
-            guLoss = 0.42F;
+            dmg = amount * 0.25F;
         }
+        return applyResolvedDamage(source, dmg);
+    }
 
-        this.hydroShieldGu = Math.max(0.0F, this.hydroShieldGu - guLoss);
-        boolean broken = this.hydroShieldGu <= 0.01F;
-        float maxGu = (getRole() == ROLE_HEALER) ? 1.0F : 2.0F;
-        float targetHp = Mth.clamp((this.hydroShieldGu / maxGu) * this.getMaxHealth(), 0.01F, this.getMaxHealth());
-        float hpLoss = broken ? this.getMaxHealth() * 2.0F : Math.max(0.5F, this.getHealth() - targetHp);
-        boolean res = super.hurt(source, hpLoss);
-        if (!broken && this.isAlive()) {
-            this.setHealth(targetHp);
+    private boolean applyResolvedDamage(DamageSource source, float dmg) {
+        if (dmg <= 0.0F) {
+            return false;
         }
-        if (broken || !this.isAlive()) {
+        boolean broken = (this.getHealth() - dmg) <= 0.01F;
+        boolean res = super.hurt(source, broken ? this.getMaxHealth() * 2.0F : dmg);
+        if (res && (broken || !this.isAlive())) {
             HydroHypostasisEntity owner = resolveOwner();
             if (getRole() == ROLE_BLASTER && owner != null) {
                 detonateBlaster(owner);
@@ -240,7 +284,6 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
         compound.putInt("Role", getRole());
-        compound.putFloat("HydroShieldGu", this.hydroShieldGu);
     }
 
     @Override
@@ -248,9 +291,6 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
         super.readAdditionalSaveData(compound);
         if (compound.contains("Role")) {
             this.entityData.set(ROLE, compound.getInt("Role"));
-        }
-        if (compound.contains("HydroShieldGu")) {
-            this.hydroShieldGu = compound.getFloat("HydroShieldGu");
         }
     }
 

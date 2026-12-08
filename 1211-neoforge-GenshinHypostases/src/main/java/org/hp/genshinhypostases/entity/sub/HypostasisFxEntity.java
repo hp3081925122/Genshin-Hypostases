@@ -721,7 +721,7 @@ public final class HypostasisFxEntity extends Entity {
             if (!blockingPillars.isEmpty()) {
                 this.playSound(SoundEvents.STONE_HIT, 0.85F, 1.1F);
                 if (getElement() == HypostasisElement.GEO) {
-                    blockingPillars.getFirst().applyPelletChipDamage(1.4F);
+                    blockingPillars.getFirst().applyPelletChipDamage(0.04F);
                 }
                 spawnBurst(this.level(), getElement(), cur, 0.65F);
                 this.discard();
