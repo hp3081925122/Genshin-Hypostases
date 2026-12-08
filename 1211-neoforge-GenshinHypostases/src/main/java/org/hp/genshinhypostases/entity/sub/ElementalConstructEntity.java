@@ -97,7 +97,8 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         e.entityData.set(CONSTRUCT_TYPE, TYPE_PYRO_TINDER);
         e.entityData.set(OWNER_ID, owner.getId());
         e.maxLife = lifeTicks;
-        e.durability = 10.0F;
+        // 原神标准 2 GU 火盾：水元素 1 次附着即刻秒灭
+        e.durability = 2.0F;
         e.setCustomName(Component.translatable("entity.genshin_hypostases.pyro_tinder").withStyle(HypostasisElement.PYRO.chatColor));
         e.setCustomNameVisible(true);
         level.addFreshEntity(e);
@@ -164,6 +165,11 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
                 }
                 this.discard();
             }
+        } else if (getConstructType() == TYPE_PYRO_TINDER && this.isInWaterRainOrBubble() && this.tickCount % 5 == 0) {
+            this.durability -= 0.70F;
+            if (this.durability <= 0.0F) {
+                extinguishTinder();
+            }
         }
     }
 
@@ -216,17 +222,22 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
             if (el == HypostasisElement.PYRO) {
                 return false;
             }
-            if (el == HypostasisElement.HYDRO || el == HypostasisElement.CRYO || el == HypostasisElement.ELECTRO) {
+            // 2 GU 火种：水元素 1 次直接秒灭，雷元素 2 次，冰风岩 3 次，常规攻击亦能缓慢削灭防止卡死
+            if (el == HypostasisElement.HYDRO) {
                 extinguishTinder();
+            } else if (el == HypostasisElement.ELECTRO) {
+                this.durability -= 1.05F;
+            } else if (el == HypostasisElement.CRYO || el == HypostasisElement.ANEMO || el == HypostasisElement.GEO) {
+                this.durability -= 0.72F;
             } else {
-                this.durability -= 3.5F;
+                this.durability -= 0.42F;
                 if (source.getEntity() instanceof ServerPlayer sp) {
                     sp.displayClientMessage(Component.translatable("message.genshin_hypostases.pyro_tinder_hint")
                             .withStyle(HypostasisElement.HYDRO.chatColor), true);
                 }
-                if (this.durability <= 0.0F) {
-                    extinguishTinder();
-                }
+            }
+            if (this.isAlive() && this.durability <= 0.0F) {
+                extinguishTinder();
             }
             return true;
         }

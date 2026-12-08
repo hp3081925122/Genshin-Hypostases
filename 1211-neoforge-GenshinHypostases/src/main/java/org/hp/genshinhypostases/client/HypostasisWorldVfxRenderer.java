@@ -219,6 +219,16 @@ public final class HypostasisWorldVfxRenderer {
             } else if (boss instanceof CryoHypostasisEntity cryo && cryo.getStateId() == CryoHypostasisEntity.STATE_CRYSTALLINE_SKIRT) {
                 float pulse = 0.5F + 0.5F * Mth.sin((boss.tickCount + pt) * 0.4F);
                 drawDualMagicCircle(mat, vc, base, 3.6F + pulse * 1.2F, -t * 1.8F, HypostasisElement.CRYO, 0.76F);
+            } else if (boss instanceof PyroHypostasisEntity pyro && pyro.getStateId() == PyroHypostasisEntity.STATE_NUKE
+                    && pyro.getStateTick() < 52) {
+                // 核爆新星全场地倒计时预警法阵（外圈覆盖 16 格全场范围，内圈向核心极速收缩）
+                float p = Mth.clamp((pyro.getStateTick() + pt) / 52.0F, 0.0F, 1.0F);
+                drawDualMagicCircle(mat, vc, base, 16.0F, t * 1.8F, HypostasisElement.PYRO, 0.65F + 0.25F * p);
+                drawMagicCircleQuad(mat, vc, base.add(0.0D, 0.05D, 0.0D),
+                        Mth.lerp(p, 16.0F, 1.8F), -t * 2.6F, HypostasisElement.PYRO.coreRgb, 0.92F);
+            } else if (boss instanceof PyroHypostasisEntity pyro && pyro.getStateId() == PyroHypostasisEntity.STATE_MOLTEN_PILLARS) {
+                // 熔火之柱贴身安全环提示（火柱不锁定本体近身 4.8 格以内）
+                drawDualMagicCircle(mat, vc, base, 4.6F, t * 1.2F, HypostasisElement.PYRO, 0.72F);
             }
         }
 
@@ -440,6 +450,24 @@ public final class HypostasisWorldVfxRenderer {
                         -t * 0.42F, 1.48F, -t * 0.18F, HypostasisElement.CRYO.coreRgb, 0.86F);
                 drawTiltedStreamOrbit(mat, vc, c.add(0.0D, 0.25D, 0.0D), 1.85F, 0.22F,
                         -t * 0.48F, 1.48F, -t * 0.20F, HypostasisElement.CRYO.midRgb, 0.72F);
+            } else if (boss instanceof PyroHypostasisEntity pyro && pyro.getStateId() == PyroHypostasisEntity.STATE_NUKE
+                    && pyro.getStateTick() < 52) {
+                // 核爆新星向心汇聚的高能等离子烈焰流带
+                float p = Mth.clamp((pyro.getStateTick() + pt) / 52.0F, 0.0F, 1.0F);
+                float r = Mth.lerp(p, 5.2F, 1.6F);
+                for (int s = 0; s < 3; s++) {
+                    float phase = t * 0.28F + (float) (Math.PI * 2.0D * s / 3.0D);
+                    drawHelicalStreamRibbon(mat, vc, lerpPos(pyro, pt).add(0.0D, 0.2D, 0.0D),
+                            r, r * 0.45F, 3.6F, 1.6F, phase, 0.36F, -t * 0.16F,
+                            s == 0 ? HypostasisElement.PYRO.coreRgb : HypostasisElement.PYRO.midRgb, 0.88F, 22);
+                }
+            } else if (boss instanceof PyroHypostasisEntity pyro && pyro.getStateId() == PyroHypostasisEntity.STATE_FIRE_BALL
+                    && pyro.getStateTick() >= 14 && pyro.getStateTick() <= 58) {
+                // 烈焰滚球高速翻滚时的竖直炽焰轮环流光
+                drawTiltedStreamOrbit(mat, vc, c.add(0.0D, 0.20D, 0.0D), 2.35F, 0.40F,
+                        -t * 0.45F, 1.48F, -t * 0.20F, HypostasisElement.PYRO.coreRgb, 0.90F);
+                drawTiltedStreamOrbit(mat, vc, c.add(0.0D, 0.20D, 0.0D), 2.10F, 0.30F,
+                        -t * 0.50F, 1.48F, -t * 0.22F, HypostasisElement.PYRO.midRgb, 0.80F);
             } else if (boss instanceof PyroHypostasisEntity pyro && pyro.isIgnited() && !pyro.isInRevivalPhase()) {
                 drawTiltedStreamOrbit(mat, vc, c, 1.85F, 0.32F, t * 0.15F, 0.48F, -t * 0.09F, HypostasisElement.PYRO.midRgb, 0.82F);
                 drawTiltedStreamOrbit(mat, vc, c, 1.72F, 0.24F, -t * 0.18F, -0.54F, -t * 0.11F, HypostasisElement.PYRO.coreRgb, 0.76F);
@@ -611,6 +639,14 @@ public final class HypostasisWorldVfxRenderer {
                 Vec3 c = lerpPos(cryo, pt).add(0.0D, 1.25D, 0.0D);
                 drawTexturedSphereShell(mat, vc, c, 2.05F, (cryo.tickCount + pt) * 0.02F,
                         HypostasisElement.CRYO.coreRgb, 0.52F, 10, 18, 2.0F);
+            } else if (boss instanceof PyroHypostasisEntity pyro && pyro.getStateId() == PyroHypostasisEntity.STATE_NUKE
+                    && pyro.getStateTick() < 52) {
+                // 核爆新星膨胀龟裂的超高热熔岩日冕球壳
+                float p = Mth.clamp((pyro.getStateTick() + pt) / 52.0F, 0.0F, 1.0F);
+                float r = Mth.lerp(p, 1.65F, 3.65F) + Mth.sin((pyro.tickCount + pt) * 1.1F) * 0.12F * p;
+                Vec3 c = lerpPos(pyro, pt).add(0.0D, 1.85D, 0.0D);
+                drawTexturedSphereShell(mat, vc, c, r, (pyro.tickCount + pt) * 0.07F,
+                        HypostasisElement.PYRO.coreRgb, 0.42F + 0.36F * p, 10, 18, 2.5F);
             } else if (boss instanceof PyroHypostasisEntity pyro && pyro.isIgnited() && !pyro.isInRevivalPhase()) {
                 Vec3 c = lerpPos(pyro, pt).add(0.0D, 1.25D, 0.0D);
                 drawTexturedSphereShell(mat, vc, c, 1.72F, (pyro.tickCount + pt) * 0.03F,
@@ -780,6 +816,13 @@ public final class HypostasisWorldVfxRenderer {
                             drawOctahedronCrystal(mat, vc, pos, 0.28F * sc, 0.28F * sc, age * 0.45F, el.coreRgb, 0.96F);
                             drawCrystalConeSpike(mat, vc, pos.add(-0.45D * sc, 0.0D, 0.0D), pos.add(0.45D * sc, 0.0D, 0.0D), 0.14F * sc, el.midRgb, 0.72F);
                             drawCrystalConeSpike(mat, vc, pos.add(0.0D, 0.0D, -0.45D * sc), pos.add(0.0D, 0.0D, 0.45D * sc), 0.14F * sc, el.midRgb, 0.72F);
+                        } else if (el == HypostasisElement.PYRO) {
+                            // 无相之火：炽烈多面熔岩火球（白金内核 + 反向自旋熔岩外壳 + 逆向烈焰尾锥）
+                            Vec3 vel = fx.getDeltaMovement();
+                            Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+                            drawOctahedronCrystal(mat, vc, pos, 0.26F * sc, 0.26F * sc, age * 0.48F, el.coreRgb, 0.98F);
+                            draw3DCubePrism(mat, vc, pos, 0.24F * sc, -age * 0.38F, age * 0.32F, el.midRgb, el.coreRgb, 0.86F);
+                            drawCrystalConeSpike(mat, vc, pos, pos.subtract(dir.scale(0.95D * sc)), 0.24F * sc, el.midRgb, 0.76F);
                         } else {
                             drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
                             drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
@@ -866,6 +909,12 @@ public final class HypostasisWorldVfxRenderer {
                         float fade = postAge > 10.0F ? (1.0F - Mth.clamp((postAge - 10.0F) / 6.0F, 0.0F, 1.0F)) : 1.0F;
                         drawCrystalIceSpikeCluster(mat, vc, pos, hScale * popEase, baseYaw, el, fade);
                     }
+                }
+                case HypostasisFxEntity.KIND_PYRO_BUTTERFLY -> {
+                    // 无相之火「熔火三连」三段专属：翩跹振翅的 3D 立体炽焰火蝶
+                    float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
+                    drawPyroButterfly3D(mat, vc, pos, Math.max(0.55F, fx.getParam()), fx.getAuxA(),
+                            age * 0.88F + fx.getAuxB(), el, fade);
                 }
                 case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
                     Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
@@ -1401,6 +1450,47 @@ public final class HypostasisWorldVfxRenderer {
             double a = yawRad + k * (Math.PI * 0.5D) + 0.45D;
             Vec3 rockPos = groundPos.add(Math.cos(a) * 0.85D * scale, 0.28D * scale, Math.sin(a) * 0.85D * scale);
             draw3DCubePrism(mat, vc, rockPos, 0.30F * scale, (float) a, 0.42F, el.midRgb, el.coreRgb, alpha * 0.84F);
+        }
+    }
+
+    // 无相之火专属：3D 振翅炽焰火蝶（流光蝶身 + 动态扇动的左右双对熔金前翅与后翅）
+    private static void drawPyroButterfly3D(Matrix4f mat, VertexConsumer vc, Vec3 center, float scale,
+                                            float yawDeg, float flapPhase, HypostasisElement el, float alpha) {
+        if (alpha <= 0.01F || scale <= 0.02F) {
+            return;
+        }
+        float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
+
+        // 炽白发光蝶身
+        drawCrystalConeSpike(mat, vc, center.subtract(fwd.scale(0.32D * scale)),
+                center.add(fwd.scale(0.38D * scale)), 0.09F * scale, el.coreRgb, alpha * 0.96F);
+
+        float flapRad = Mth.sin(flapPhase) * 0.78F;
+        double cf = Math.cos(flapRad);
+        double sf = Math.sin(flapRad);
+
+        for (int side : new int[]{-1, 1}) {
+            Vec3 wingAxis = right.scale(side * cf).add(up.scale(sf));
+            // 上前翅（宽大炽金主翅）
+            Vec3 fBase1 = center.add(fwd.scale(0.24D * scale));
+            Vec3 fBase2 = center.subtract(fwd.scale(0.04D * scale));
+            Vec3 fTip1 = center.add(fwd.scale(0.46D * scale)).add(wingAxis.scale(0.88D * scale));
+            Vec3 fTip2 = center.subtract(fwd.scale(0.10D * scale)).add(wingAxis.scale(0.66D * scale));
+            drawUvQuad(mat, vc, fBase1, fTip1, fTip2, fBase2, 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.86F);
+            // 前翅内缘耀金高光脉
+            Vec3 fGlow1 = fBase1.lerp(fTip1, 0.62D);
+            Vec3 fGlow2 = fBase2.lerp(fTip2, 0.58D);
+            drawUvQuad(mat, vc, fBase1, fGlow1, fGlow2, fBase2, 0.5F, 0.5F, 0.5F, 0.5F, el.coreRgb, alpha * 0.95F);
+
+            // 下后翅（尾翼窄长火羽）
+            Vec3 hBase1 = center.subtract(fwd.scale(0.04D * scale));
+            Vec3 hBase2 = center.subtract(fwd.scale(0.34D * scale));
+            Vec3 hTip1 = center.subtract(fwd.scale(0.14D * scale)).add(wingAxis.scale(0.56D * scale));
+            Vec3 hTip2 = center.subtract(fwd.scale(0.54D * scale)).add(wingAxis.scale(0.38D * scale));
+            drawUvQuad(mat, vc, hBase1, hTip1, hTip2, hBase2, 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.80F);
         }
     }
 

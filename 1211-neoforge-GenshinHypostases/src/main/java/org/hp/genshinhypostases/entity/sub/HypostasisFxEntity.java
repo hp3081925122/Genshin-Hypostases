@@ -55,6 +55,7 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_FALLING_SHELL_METEOR = 15;
     public static final int KIND_WIND_BLADE_WALL = 16;
     public static final int KIND_GEO_STONE_STELE = 17;
+    public static final int KIND_PYRO_BUTTERFLY = 18;
 
     public static final int STRIKE_WARN_TICKS = 14;
     public static final int STRIKE_TOTAL_TICKS = 25;
@@ -277,10 +278,24 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
-    // 无相之风「风陨坠落」与无相之岩「陨石岩雨」专属：高空旋转坠落的 3D 巨型外壳方块/陨石巨岩
+    // 无相之风「风陨坠落」、无相之岩「陨石岩雨」与无相之火「熔火之柱」专属：高空旋转坠落的 3D 巨型外壳方块/熔岩柱
     public static void spawnFallingShellMeteor(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
                                                Vec3 groundPos, float radius, float cubeSize,
                                                double multiplier, boolean spawnUpdraftOnImpact) {
+        spawnFallingShellMeteorInternal(level, owner, el, groundPos, radius, cubeSize, multiplier,
+                spawnUpdraftOnImpact ? 1.0F : 0.0F);
+    }
+
+    // 无相之火「熔火之柱」专属：高空砸落并在落点留下持续燃火地面领域
+    public static void spawnFallingPyroPillar(Level level, AbstractHypostasisEntity owner, Vec3 groundPos,
+                                              float radius, float cubeSize, double multiplier) {
+        spawnFallingShellMeteorInternal(level, owner, HypostasisElement.PYRO, groundPos, radius, cubeSize,
+                multiplier, -1.0F);
+    }
+
+    private static void spawnFallingShellMeteorInternal(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
+                                                        Vec3 groundPos, float radius, float cubeSize,
+                                                        double multiplier, float impactEffectMode) {
         if (level.isClientSide) {
             return;
         }
@@ -292,8 +307,33 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(PARAM, radius);
         fx.entityData.set(AUX_A, cubeSize);
         fx.entityData.set(AUX_B, level.random.nextFloat() * Mth.TWO_PI);
-        fx.entityData.set(AUX_C, spawnUpdraftOnImpact ? 1.0F : 0.0F);
+        fx.entityData.set(AUX_C, impactEffectMode);
         fx.entityData.set(MAX_LIFE, METEOR_TOTAL_TICKS);
+        fx.dmgMultiplier = multiplier;
+        level.addFreshEntity(fx);
+    }
+
+    // 无相之火「熔火三连」第三段专属：破土炸散并翩跹环绕飞舞的 3D 振翅炽焰火蝶（触碰造成 33% ATK 火伤）
+    public static void spawnPyroButterfly(Level level, AbstractHypostasisEntity owner, Vec3 startPos,
+                                          Vec3 horizontalVel, int lifeTicks, double multiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        Vec3 flat = new Vec3(horizontalVel.x, 0.0D, horizontalVel.z);
+        float yawDeg = flat.lengthSqr() > 1.0E-5D
+                ? (float) (Mth.atan2(flat.z, flat.x) * (180.0D / Math.PI)) - 90.0F
+                : level.random.nextFloat() * 360.0F;
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(startPos.x, startPos.y, startPos.z);
+        fx.setDeltaMovement(flat);
+        fx.entityData.set(KIND, KIND_PYRO_BUTTERFLY);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.PYRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, 0.72F);
+        fx.entityData.set(AUX_A, yawDeg);
+        fx.entityData.set(AUX_B, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(AUX_C, (float) startPos.y);
+        fx.entityData.set(MAX_LIFE, lifeTicks);
         fx.dmgMultiplier = multiplier;
         level.addFreshEntity(fx);
     }
@@ -522,6 +562,7 @@ public final class HypostasisFxEntity extends Entity {
             case KIND_FALLING_SHELL_METEOR -> tickFallingShellMeteor();
             case KIND_WIND_BLADE_WALL -> tickWindBladeWall();
             case KIND_GEO_STONE_STELE -> tickGeoStoneStele();
+            case KIND_PYRO_BUTTERFLY -> tickPyroButterfly();
             default -> {
             }
         }
@@ -640,6 +681,9 @@ public final class HypostasisFxEntity extends Entity {
             if (el == HypostasisElement.ANEMO) {
                 this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.4F, 0.82F);
                 this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.9F, 1.15F);
+            } else if (el == HypostasisElement.PYRO) {
+                this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.25F, 0.92F);
+                this.playSound(SoundEvents.FIRECHARGE_USE, 1.30F, 0.86F);
             } else {
                 this.playSound(SoundEvents.ANVIL_LAND, 1.25F, 0.72F);
                 this.playSound(SoundEvents.DEEPSLATE_BREAK, 1.35F, 0.78F);
@@ -661,8 +705,52 @@ public final class HypostasisFxEntity extends Entity {
             }
             if (getAuxC() > 0.5F) {
                 spawnUpwardWindField(this.level(), this.position(), 200);
+            } else if (getAuxC() < -0.5F && owner != null) {
+                // 熔火之柱落点残留灼烧火海领域
+                spawnHazardZone(this.level(), owner, HypostasisElement.PYRO, this.position(),
+                        Math.max(2.6F, (float) r * 0.88F), 85, this.dmgMultiplier * 0.25D);
             }
         }
+    }
+
+    // 炽焰火蝶翩跹飘飞与触碰燃爆判定
+    private void tickPyroButterfly() {
+        Vec3 cur = this.position();
+        Vec3 vel = this.getDeltaMovement();
+        float phase = getAuxB();
+        float baseY = getAuxC();
+        // 振翅水平轻度螺旋偏航与上下起伏飘舞
+        double turnRad = Math.sin(this.tickCount * 0.16D + phase) * 0.055D;
+        double ct = Math.cos(turnRad);
+        double st = Math.sin(turnRad);
+        double vx = (vel.x * ct - vel.z * st) * 0.985D;
+        double vz = (vel.x * st + vel.z * ct) * 0.985D;
+        this.setDeltaMovement(vx, 0.0D, vz);
+        double nextY = baseY + 0.90D + Math.sin(this.tickCount * 0.32D + phase) * 0.48D;
+        if (!this.level().isClientSide) {
+            if (vx * vx + vz * vz > 1.0E-5D) {
+                float yaw = (float) (Mth.atan2(vz, vx) * (180.0D / Math.PI)) - 90.0F;
+                this.entityData.set(AUX_A, yaw);
+            }
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 3 == 0) {
+                sl.sendParticles(ParticleTypes.FLAME, cur.x, cur.y, cur.z, 2, 0.16D, 0.12D, 0.16D, 0.015D);
+            }
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            if (owner != null && this.tickCount >= 4) {
+                List<LivingEntity> victims = this.level().getEntitiesOfClass(LivingEntity.class,
+                        this.getBoundingBox().inflate(0.92D), owner::isValidCombatTarget);
+                if (!victims.isEmpty()) {
+                    LivingEntity v = victims.getFirst();
+                    float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                    owner.inflictElementalHypostasisDamage(v, this, dmg, 0.22D, -vx, -vz, HypostasisElement.PYRO, false);
+                    this.playSound(SoundEvents.FIRECHARGE_USE, 0.85F, 1.35F);
+                    spawnBurst(this.level(), HypostasisElement.PYRO, cur, 0.72F);
+                    this.discard();
+                    return;
+                }
+            }
+        }
+        this.setPos(cur.x + vx, nextY, cur.z + vz);
     }
 
     private void tickWindBladeWall() {
