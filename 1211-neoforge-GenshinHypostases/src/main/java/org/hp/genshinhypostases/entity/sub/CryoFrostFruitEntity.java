@@ -37,6 +37,7 @@ public final class CryoFrostFruitEntity extends PathfinderMob implements GeoEnti
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     private Vec3 launchVel = Vec3.ZERO;
+    private boolean splashTriggered = false;
 
     public CryoFrostFruitEntity(EntityType<? extends CryoFrostFruitEntity> type, Level level) {
         super(type, level);
@@ -93,6 +94,12 @@ public final class CryoFrostFruitEntity extends PathfinderMob implements GeoEnti
                 owner.onStruckByReturnedFrostFruit();
                 this.discard();
             }
+        } else if (!this.splashTriggered && (this.onGround() || this.tickCount >= 12)) {
+            // 还原 Wiki：霜之实抛掷落地时造成 25% ATK 寒冰溅射伤害
+            this.splashTriggered = true;
+            this.playSound(SoundEvents.SNOW_BREAK, 1.1F, 0.95F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO, this.position().add(0.0D, 0.35D, 0.0D), 1.15F);
+            owner.dealFrostFruitLandingSplash(this.position());
         }
     }
 

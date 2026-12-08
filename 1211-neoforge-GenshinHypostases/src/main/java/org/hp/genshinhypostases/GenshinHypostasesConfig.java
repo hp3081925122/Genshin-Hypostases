@@ -44,6 +44,7 @@ public final class GenshinHypostasesConfig {
     public static final ModConfigSpec.DoubleValue ELECTRO_WIKI_DAMAGE_SCALE;
     public static final ModConfigSpec.DoubleValue ANEMO_WIKI_DAMAGE_SCALE;
     public static final ModConfigSpec.DoubleValue GEO_WIKI_DAMAGE_SCALE;
+    public static final ModConfigSpec.DoubleValue CRYO_WIKI_DAMAGE_SCALE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -138,6 +139,9 @@ public final class GenshinHypostasesConfig {
         GEO_WIKI_DAMAGE_SCALE = builder
                 .comment("无相之岩精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
                 .defineInRange("geo_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
+        CRYO_WIKI_DAMAGE_SCALE = builder
+                .comment("无相之冰精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
+                .defineInRange("cryo_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
         builder.pop();
 
         SPEC = builder.build();

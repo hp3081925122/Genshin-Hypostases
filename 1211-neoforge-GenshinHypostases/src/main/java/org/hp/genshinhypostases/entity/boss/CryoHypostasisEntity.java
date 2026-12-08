@@ -30,17 +30,42 @@ import org.hp.genshinhypostases.entity.sub.CryoFrostFruitEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.jetbrains.annotations.Nullable;
 
-// 无相之冰（代号：达勒特 Daleth）：高密度压制版 BWIKI 严寒冰雾、三段高速冰轮折返、25连浮游追猎冰棱与「击回霜之实破冰盾」机制。
+// 无相之冰（代号：塔勒特 Daleth）：完整还原原神 6 大标准/复苏招式、严寒加速被动、3D 立体晶簇冰锥与凛冬之棱 88 GU 冰盾机制。
+// 招式重心偏向冰系专属招牌招（方案 A 差异化调权）：冰轮华尔兹（1~3 段滚撞折返）、晶冰礼裙（3 圈递增 3D 冰锥 + 残余冰霜环）、
+// 冰棱骤雨（外围 3D 冰锥护障内圈安全 + 追踪破土冰锥），辅以低权重兜底招式（追踪冰刺全程露核、近身拍掌）与复苏期近战冰锥齐射。
 public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     public static final int STATE_FROST_WHEEL = 10;
-    public static final int STATE_ICICLE_FOUNTAIN = 11;
-    public static final int STATE_TRACKING_NEEDLES = 12;
-    public static final int STATE_FROST_RING_RAIN = 13;
+    public static final int STATE_CRYSTALLINE_SKIRT = 11;
+    public static final int STATE_PLUNGING_SHARDS = 12;
+    public static final int STATE_ICESPIKE_SHOT = 13;
+    public static final int STATE_CLAP = 14;
+
+    // 严格对照《无相系列全招式与动画设计参考》无相之冰原版 % ATK 倍率与 88 GU / 40 GU 冰盾常数
+    private static final double RATIO_PLUNGING_SHARD = 0.50D;
+    private static final double RATIO_ICE_WHEEL = 0.50D;
+    private static final double RATIO_ICESPIKE_SHOT = 0.50D;
+    private static final double RATIO_SKIRT_RING = 1.00D;
+    private static final double RATIO_SKIRT_FROST = 0.30D;
+    private static final double RATIO_CLAP = 1.00D;
+    private static final double RATIO_ICICLE_BARRAGE = 1.00D;
+    private static final double RATIO_FROST_FRUIT_SPLASH = 0.25D;
+
+    private static final float SHIELD_MAX_GU = 88.0F;
+    private static final float FROST_FRUIT_SHIELD_BREAK_GU = 40.0F;
+    private static final double PLUNGING_SAFE_INNER_RADIUS = 4.2D;
 
     private Vec3 wheelDir = Vec3.ZERO;
+    private int wheelDashesPlanned = 3;
     private final Set<Integer> wheelHitIds = new HashSet<>();
-    private float cryoRevivalShield = 1.0F;
+
+    private float cryoShieldGu = SHIELD_MAX_GU;
     private int revivalCyclesTriggered = 0;
+    private int revivalHealTimer = 0;
+    private float revivalTargetHealth = 0.0F;
+    private int revivalFruitCooldown = 40;
+    private int revivalAttackCooldown = 60;
+    private int revivalBarrageAnimTicks = 0;
+    private int shieldBreakStaggerTicks = 0;
 
     public CryoHypostasisEntity(EntityType<? extends CryoHypostasisEntity> type, Level level) {
         super(type, level, HypostasisElement.CRYO);
@@ -61,6 +86,11 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
         return ModRegistry.CRYSTALLINE_BLOOM.get();
     }
 
+    // 按 Wiki 原版倍率 × 无相之冰配置倍率缩放系数换算为统一技能倍率，最终再乘以实体当前基础攻击力与阶段增幅。
+    private double scaledRatio(double wikiRatio) {
+        return wikiRatio * GenshinHypostasesConfig.CRYO_WIKI_DAMAGE_SCALE.get();
+    }
+
     @Override
     protected Component getCustomMechanismBossBarTitle() {
         return Component.translatable("bossbar.genshin_hypostases.cryo_shield", this.getDisplayName());
@@ -69,15 +99,29 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     public void tick() {
         super.tick();
-        // 强化严寒压迫气场：未靠近雪山「遗迹之烛」火盆或未持火源时快速积累严寒并在满冻时持续造成冻伤！
-        if (!this.level().isClientSide && this.isAlive() && this.getTarget() != null && this.tickCount % 10 == 0) {
+        if (this.level().isClientSide || !this.isAlive()) {
+            return;
+        }
+        if (this.shieldBreakStaggerTicks > 0) {
+            this.shieldBreakStaggerTicks--;
+            float execThreshold = Math.max(1.0F,
+                    this.getMaxHealth() * GenshinHypostasesConfig.REVIVAL_TRIGGER_HEALTH_RATIO.get().floatValue());
+            if (!this.defeatedPermanently && this.getHealth() <= execThreshold) {
+                finishPermanentDefeat();
+                return;
+            }
+        }
+
+        // 被动：严寒加速（未靠近篝火/火源/热源或未持有炽暖物品时，以高倍率积累严寒冻伤）
+        if (this.getTarget() != null && this.tickCount % 10 == 0) {
             AABB chillBox = this.getBoundingBox().inflate(16.0D, 5.0D, 16.0D);
             for (Player p : this.level().getEntitiesOfClass(Player.class, chillBox, this::isValidCombatTarget)) {
                 if (isHoldingWarmItem(p) || p.isOnFire() || isNearWarmHeatSource(p)) {
-                    p.setTicksFrozen(Math.max(0, p.getTicksFrozen() - 32));
+                    p.setTicksFrozen(Math.max(0, p.getTicksFrozen() - 34));
                 } else {
                     int req = p.getTicksRequiredToFreeze();
-                    int nextFrozen = Math.min(req + 30, p.getTicksFrozen() + (isEnragedPhase() ? 14 : 10));
+                    int step = isEnragedPhase() ? 16 : 12;
+                    int nextFrozen = Math.min(req + 35, p.getTicksFrozen() + step);
                     p.setTicksFrozen(nextFrozen);
                     if (nextFrozen >= req && this.tickCount % 20 == 0) {
                         p.hurt(this.damageSources().freeze(), isEnragedPhase() ? 3.5F : 2.0F);
@@ -112,23 +156,69 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
         return false;
     }
 
+    private void teleportToArenaCenter() {
+        if (this.arenaHomePos == null) {
+            return;
+        }
+        double cx = this.arenaHomePos.getX() + 0.5D;
+        double cz = this.arenaHomePos.getZ() + 0.5D;
+        double cy = findGroundY(cx, this.arenaHomePos.getY(), cz);
+        if (this.distanceToSqr(cx, cy, cz) > 4.0D) {
+            Vec3 oldPos = this.position().add(0.0D, 1.2D, 0.0D);
+            HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.CRYO, oldPos, new Vec3(cx, cy + 1.2D, cz));
+            this.moveTo(cx, cy, cz, this.getYRot(), 0.0F);
+            this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.15F, 1.3F);
+        }
+    }
+
     @Override
     protected void selectAndStartNextSkill(LivingEntity target, double distSqr) {
-        int[] pool = distSqr > 40.0D
-                ? new int[]{STATE_FROST_WHEEL, STATE_TRACKING_NEEDLES, STATE_FROST_RING_RAIN, STATE_ICICLE_FOUNTAIN}
-                : new int[]{STATE_FROST_WHEEL, STATE_ICICLE_FOUNTAIN, STATE_TRACKING_NEEDLES, STATE_FROST_RING_RAIN};
-        int pick = pool[this.skillCursor % pool.length];
+        // 方案 A 权重分配：将舞台重心集中在无相之冰 3 大招牌招式（冰轮华尔兹、晶冰礼裙、冰棱骤雨），拍掌与追踪冰刺作低权重兜底
+        int pick;
+        if (distSqr <= 42.0D) {
+            int[] closePool = {
+                    STATE_CRYSTALLINE_SKIRT, STATE_FROST_WHEEL, STATE_PLUNGING_SHARDS,
+                    STATE_CRYSTALLINE_SKIRT, STATE_CLAP, STATE_FROST_WHEEL
+            };
+            pick = closePool[this.skillCursor % closePool.length];
+        } else if (distSqr <= 150.0D) {
+            int[] midPool = {
+                    STATE_FROST_WHEEL, STATE_PLUNGING_SHARDS, STATE_CRYSTALLINE_SKIRT,
+                    STATE_ICESPIKE_SHOT, STATE_FROST_WHEEL, STATE_PLUNGING_SHARDS
+            };
+            pick = midPool[this.skillCursor % midPool.length];
+        } else {
+            int[] farPool = {
+                    STATE_FROST_WHEEL, STATE_CRYSTALLINE_SKIRT, STATE_PLUNGING_SHARDS, STATE_ICESPIKE_SHOT
+            };
+            pick = farPool[this.skillCursor % farPool.length];
+        }
         this.skillCursor++;
 
         switch (pick) {
             case STATE_FROST_WHEEL -> {
                 this.wheelDir = horizontalDirTo(target);
                 this.wheelHitIds.clear();
-                switchState(STATE_FROST_WHEEL, 64, "frost_wheel", false, false);
+                this.wheelDashesPlanned = isEnragedPhase() ? 3 : (1 + this.random.nextInt(3));
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_FROST_WHEEL, 72, "ice_wheel_waltz", false, false);
             }
-            case STATE_ICICLE_FOUNTAIN -> switchState(STATE_ICICLE_FOUNTAIN, 52, "icicle_fountain", false, false);
-            case STATE_TRACKING_NEEDLES -> switchState(STATE_TRACKING_NEEDLES, 54, "tracking_needles", false, false);
-            default -> switchState(STATE_FROST_RING_RAIN, 66, "frost_ring_rain", false, false);
+            case STATE_CRYSTALLINE_SKIRT -> {
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_CRYSTALLINE_SKIRT, 70, "crystalline_skirt", false, false);
+            }
+            case STATE_PLUNGING_SHARDS -> {
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_PLUNGING_SHARDS, 68, "plunging_shards", false, false);
+            }
+            case STATE_ICESPIKE_SHOT -> {
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_ICESPIKE_SHOT, 56, "icespike_shot", false, false);
+            }
+            default -> {
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_CLAP, 42, "clap", false, false);
+            }
         }
     }
 
@@ -136,14 +226,16 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     protected void tickActiveSkill(int stateId, int st, @Nullable LivingEntity target) {
         switch (stateId) {
             case STATE_FROST_WHEEL -> tickFrostWheel(st, target);
-            case STATE_ICICLE_FOUNTAIN -> tickIcicleFountain(st, target);
-            case STATE_TRACKING_NEEDLES -> tickTrackingNeedles(st, target);
-            case STATE_FROST_RING_RAIN -> tickFrostRingRain(st, target);
+            case STATE_CRYSTALLINE_SKIRT -> tickCrystallineSkirt(st, target);
+            case STATE_PLUNGING_SHARDS -> tickPlungingShards(st, target);
+            case STATE_ICESPIKE_SHOT -> tickIcespikeShot(st, target);
+            case STATE_CLAP -> tickClap(st, target);
             default -> enterCoreExposureWindow();
         }
     }
 
-    // 寒冰战轮三段高速折返急袭：高速锯齿冰轮连续三次急停折返，每次转向甩出竖直冰刃月牙弧与侧翼冰刺！
+    // 1. 冰轮华尔兹（Ice Ring Waltz，72刻 = 3.6s）：
+    //    变形为 3 格高竖立高速旋转巨型八角冰轮，连续直线滚撞折返 1~3 次（每次 50% ATK），严格约束在场地边界内防止脱战。
     private void tickFrostWheel(int st, @Nullable LivingEntity target) {
         if (st <= 8) {
             if (target != null) {
@@ -152,140 +244,211 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
             }
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
             if (st == 8) {
-                this.playSound(SoundEvents.GLASS_BREAK, 1.2F, 1.3F);
+                this.playSound(SoundEvents.GLASS_BREAK, 1.25F, 1.25F);
             }
-        } else if ((st >= 9 && st <= 24) || (st >= 27 && st <= 42) || (st >= 45 && st <= 58)) {
-            if (st == 9 || st == 27 || st == 45) {
+            return;
+        }
+
+        int dashIdx = -1;
+        if (st >= 9 && st <= 26) {
+            dashIdx = 1;
+        } else if (st >= 29 && st <= 46 && this.wheelDashesPlanned >= 2) {
+            dashIdx = 2;
+        } else if (st >= 49 && st <= 64 && this.wheelDashesPlanned >= 3) {
+            dashIdx = 3;
+        }
+
+        if (dashIdx > 0) {
+            if (st == 9 || st == 29 || st == 49) {
                 this.wheelHitIds.clear();
                 if (st > 9) {
                     if (target != null) {
-                        faceEntitySmooth(target, 140.0F);
+                        faceEntitySmooth(target, 180.0F);
                         this.wheelDir = horizontalDirTo(target);
                     } else {
                         this.wheelDir = this.wheelDir.scale(-1.0D);
                     }
-                    this.playSound(SoundEvents.TRIDENT_RIPTIDE_2.value(), 1.2F, 1.2F);
+                    this.playSound(SoundEvents.TRIDENT_RIPTIDE_2.value(), 1.2F, 1.25F);
                 }
-                HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.CRYO, this.position().add(0.0D, 1.2D, 0.0D),
-                        3.3F, this.getYRot(), 86.0F, 180.0F);
-                if (isEnragedPhase()) {
-                    Vec3 side = this.wheelDir.cross(new Vec3(0.0D, 1.0D, 0.0D)).normalize();
-                    for (int s : new int[]{-1, 1}) {
-                        HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.CRYO,
-                                this.position().add(0.0D, 1.1D, 0.0D),
-                                this.wheelDir.scale(0.55D).add(side.scale(s * 0.65D)),
-                                null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
-                    }
+                HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.CRYO,
+                        this.position().add(0.0D, 1.25D, 0.0D), 3.6F, this.getYRot(), 88.0F, 180.0F);
+            }
+
+            // 场地半径安全回弹，防止冰轮高速翻滚冲出雪山场地引发脱战
+            if (this.arenaHomePos != null) {
+                Vec3 fromHome = new Vec3(this.getX() - (this.arenaHomePos.getX() + 0.5D), 0.0D,
+                        this.getZ() - (this.arenaHomePos.getZ() + 0.5D));
+                if (fromHome.lengthSqr() > 15.5D * 15.5D && fromHome.dot(this.wheelDir) > 0.0D) {
+                    this.wheelDir = fromHome.normalize().scale(-1.0D);
+                    float yaw = (float) (Mth.atan2(this.wheelDir.z, this.wheelDir.x) * (180.0D / Math.PI)) - 90.0F;
+                    this.setYRot(yaw);
+                    this.yBodyRot = yaw;
                 }
             }
-            Vec3 vel = this.wheelDir.scale(0.94D);
+
+            Vec3 vel = this.wheelDir.scale(0.95D);
             this.setDeltaMovement(vel.x, this.getDeltaMovement().y * 0.5D, vel.z);
-            if (st % 4 == 0) {
-                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO, this.position().add(0.0D, 0.6D, 0.0D), 0.85F);
+            if (st % 5 == 0) {
+                double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO,
+                        new Vec3(this.getX(), gy + 0.45D, this.getZ()), 0.85F);
             }
-            float dmg = computeSkillDamage(GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.35D), this::isValidCombatTarget)) {
+            float dmg = computeSkillDamage(scaledRatio(RATIO_ICE_WHEEL));
+            for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class,
+                    this.getBoundingBox().inflate(1.45D), this::isValidCombatTarget)) {
                 if (this.wheelHitIds.add(v.getId())) {
-                    inflictHypostasisDamage(v, this, dmg, 0.46D, -this.wheelDir.x, -this.wheelDir.z);
+                    inflictHypostasisDamage(v, this, dmg, 0.44D, -this.wheelDir.x, -this.wheelDir.z);
                 }
             }
         } else {
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-            if (st >= 64) {
+            if ((this.wheelDashesPlanned == 1 && st >= 34)
+                    || (this.wheelDashesPlanned == 2 && st >= 54)
+                    || st >= 72) {
                 enterCoreExposureWindow();
             }
         }
     }
 
-    // 涌泉连环冰柱 + 极寒霜冻裂隙领域
-    private void tickIcicleFountain(int st, @Nullable LivingEntity target) {
+    // 2. 晶冰礼裙（Crystalline Skirt，70刻 = 3.5s）：
+    //    外壳绽放为高速旋转的巨型伞裙冰锥礼服，第 18 / 34 / 50 刻由内向外射出 3 圈半径递增的 3D 立体晶簇冰锥（每环 100% ATK），
+    //    第三圈落地留下一圈短暂冰霜灼寒领域（30% ATK DoT）。
+    private void tickCrystallineSkirt(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 10 || st == 20 || st == 30 || st == 40) {
-            this.playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 1.25F, 1.05F);
-            Vec3 base = target != null ? target.position() : this.position().add(getForwardFlat().scale(4.0D));
-            Vec3 lead = target != null ? target.getDeltaMovement().scale(6.0D) : Vec3.ZERO;
-            Vec3 pos = base.add(lead);
-            double gy = findGroundY(pos.x, pos.y, pos.z);
-            HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.CRYO,
-                    new Vec3(pos.x, gy, pos.z), 2.35F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            if (st == 10 || st == 30) {
-                HypostasisFxEntity.spawnHazardZone(this.level(), this, HypostasisElement.CRYO,
-                        new Vec3(pos.x, gy, pos.z), 3.1F, 85, 0.45D);
-            }
-            if (st == 10) {
-                dealAreaSkillDamage(this.position(), 3.6D, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get(), 0.36D);
-            }
-        } else if (st >= 52) {
-            enterCoreExposureWindow();
-        }
-    }
-
-    // 浮游冰轮追猎阵：5 轮 × 5 枚（共 25 枚）弧形高速追踪冰棱齐射！
-    private void tickTrackingNeedles(int st, @Nullable LivingEntity target) {
-        this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (target != null) {
-            faceEntitySmooth(target, 30.0F);
-        }
-        if ((st == 10 || st == 17 || st == 24 || st == 31 || st == 38) && target != null) {
-            this.playSound(SoundEvents.GLASS_PLACE, 1.2F, 1.45F);
-            float baseYaw = this.getYRot();
-            Vec3 side = getForwardFlat().cross(new Vec3(0.0D, 1.0D, 0.0D)).normalize();
-            for (int i = -2; i <= 2; i++) {
-                double arcY = 2.2D - Math.abs(i) * 0.25D;
-                Vec3 muzzle = this.position().add(side.scale(i * 0.75D)).add(0.0D, arcY, 0.0D);
-                float rad = (baseYaw + i * 11.0F) * Mth.DEG_TO_RAD;
-                Vec3 dir = new Vec3(-Mth.sin(rad), -0.06D, Mth.cos(rad)).normalize().scale(1.08D);
-                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.CRYO,
-                        muzzle, dir, target, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
-            }
-        } else if (st >= 54) {
-            enterCoreExposureWindow();
-        }
-    }
-
-    // 极寒冰环密集剑雨 + 双层冰暴冲击浪
-    private void tickFrostRingRain(int st, @Nullable LivingEntity target) {
-        this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st >= 10 && st <= 40 && st % 6 == 0) {
-            int drops = isEnragedPhase() ? 5 : 4;
-            for (int k = 0; k < drops; k++) {
-                double sx;
-                double sz;
-                if (k == 0 && target != null) {
-                    sx = target.getX() + (this.random.nextDouble() - 0.5D) * 1.4D;
-                    sz = target.getZ() + (this.random.nextDouble() - 0.5D) * 1.4D;
-                } else {
-                    double ang = this.random.nextDouble() * Math.PI * 2.0D;
-                    double r = 2.2D + this.random.nextDouble() * 8.5D;
-                    sx = this.getX() + Math.cos(ang) * r;
-                    sz = this.getZ() + Math.sin(ang) * r;
-                }
+        if (st == 18 || st == 34 || st == 50) {
+            int ringIdx = (st - 18) / 16;
+            double radius = 4.2D + ringIdx * 3.6D;
+            int spikes = 6 + ringIdx * 3;
+            float spikeHeight = 0.92F + ringIdx * 0.14F;
+            this.playSound(SoundEvents.GLASS_BREAK, 1.3F, 1.15F - ringIdx * 0.12F);
+            double baseRot = ringIdx * 0.35D;
+            for (int k = 0; k < spikes; k++) {
+                double ang = baseRot + (Math.PI * 2.0D * k) / spikes;
+                double sx = this.getX() + Math.cos(ang) * radius;
+                double sz = this.getZ() + Math.sin(ang) * radius;
                 double sy = findGroundY(sx, this.getY(), sz);
-                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.CRYO,
-                        new Vec3(sx, sy, sz), 2.0F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+                HypostasisFxEntity.spawnCryoIceSpike(this.level(), this, new Vec3(sx, sy, sz),
+                        2.15F, spikeHeight, scaledRatio(RATIO_SKIRT_RING));
+                if (ringIdx == 2 && k % 3 == 0) {
+                    HypostasisFxEntity.spawnHazardZone(this.level(), this, HypostasisElement.CRYO,
+                            new Vec3(sx, sy, sz), 2.5F, 70, scaledRatio(RATIO_SKIRT_FROST));
+                }
             }
-        } else if (st == 48) {
-            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            this.playSound(SoundEvents.GLASS_BREAK, 1.4F, 0.85F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO, this.position().add(0.0D, 1.2D, 0.0D), 2.3F);
-            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.CRYO,
-                    new Vec3(this.getX(), gy, this.getZ()), 14.5F, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get());
-        } else if (st >= 66) {
+        } else if (st >= 70) {
             enterCoreExposureWindow();
         }
     }
 
-    // ==================== 濒死再生冰盾与「击打霜之实」破盾机制 ====================
+    // 3. 冰棱骤雨（Plunging Ice Shards，68刻 = 3.4s）：
+    //    四周展开旋转 3D 冰锥护障，第 14 / 24 / 34 / 44 / 54 刻在目标位置降下破土 3D 晶簇冰锥（50% ATK / 次）；
+    //    严格还原 Wiki：玩家步入内圈安全区（距本体 <= 4.2 格）不会被追踪冰锥点名！
+    private void tickPlungingShards(int st, @Nullable LivingEntity target) {
+        this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
+        if (st == 8) {
+            this.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.25F, 1.35F);
+        }
+        if (st == 14 || st == 24 || st == 34 || st == 44 || st == 54) {
+            this.playSound(SoundEvents.GLASS_PLACE, 1.15F, 1.35F);
+            Vec3 strikePos = null;
+            if (target != null) {
+                double horizDist = Math.hypot(target.getX() - this.getX(), target.getZ() - this.getZ());
+                if (horizDist > PLUNGING_SAFE_INNER_RADIUS) {
+                    Vec3 lead = target.position().add(target.getDeltaMovement().scale(3.5D));
+                    double gy = findGroundY(lead.x, target.getY(), lead.z);
+                    strikePos = new Vec3(lead.x, gy, lead.z);
+                }
+            }
+            if (strikePos == null) {
+                // 目标处于内圈安全区时，追踪冰锥仅落在外圈护障之外
+                double ang = this.random.nextDouble() * Math.PI * 2.0D;
+                double r = PLUNGING_SAFE_INNER_RADIUS + 2.4D + this.random.nextDouble() * 4.5D;
+                double sx = this.getX() + Math.cos(ang) * r;
+                double sz = this.getZ() + Math.sin(ang) * r;
+                strikePos = new Vec3(sx, findGroundY(sx, this.getY(), sz), sz);
+            }
+            HypostasisFxEntity.spawnCryoIceSpike(this.level(), this, strikePos,
+                    2.15F, 1.05F, scaledRatio(RATIO_PLUNGING_SHARD));
+            if (isEnragedPhase()) {
+                double ang2 = this.random.nextDouble() * Math.PI * 2.0D;
+                double r2 = PLUNGING_SAFE_INNER_RADIUS + 2.0D + this.random.nextDouble() * 6.0D;
+                double sx2 = this.getX() + Math.cos(ang2) * r2;
+                double sz2 = this.getZ() + Math.sin(ang2) * r2;
+                HypostasisFxEntity.spawnCryoIceSpike(this.level(), this,
+                        new Vec3(sx2, findGroundY(sx2, this.getY(), sz2), sz2),
+                        1.95F, 0.92F, scaledRatio(RATIO_PLUNGING_SHARD));
+            }
+        } else if (st >= 68) {
+            enterCoreExposureWindow();
+        }
+    }
+
+    // 4. 追踪冰刺（Icespike Shot，56刻 = 2.8s）：
+    //    升空展开 8 羽晶冠并【施放期间全程暴露核心】（第 8~46 刻），第 14 / 24 / 34 / 44 刻发射弧线追踪 3D 冰矛（50% ATK）；
+    //    闪至无相之冰正下方可利用弧线转弯盲区轻松规避。
+    private void tickIcespikeShot(int st, @Nullable LivingEntity target) {
+        this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
+        if (target != null && st < 46) {
+            faceEntitySmooth(target, 26.0F);
+        }
+        if (st == 8) {
+            this.entityData.set(CORE_EXPOSED, true);
+        }
+        if ((st == 14 || st == 24 || st == 34 || st == 44) && target != null) {
+            fireCurvedIcespikePair(target);
+        } else if (st == 46) {
+            this.entityData.set(CORE_EXPOSED, false);
+        } else if (st >= 56) {
+            this.entityData.set(CORE_EXPOSED, false);
+            enterCoreExposureWindow();
+        }
+    }
+
+    private void fireCurvedIcespikePair(LivingEntity target) {
+        this.playSound(SoundEvents.GLASS_PLACE, 1.2F, 1.48F);
+        float baseYaw = this.getYRot();
+        Vec3 side = getForwardFlat().cross(new Vec3(0.0D, 1.0D, 0.0D)).normalize();
+        double mult = scaledRatio(RATIO_ICESPIKE_SHOT);
+        for (int s : new int[]{-1, 1}) {
+            Vec3 muzzle = this.position().add(side.scale(s * 1.45D)).add(0.0D, 2.35D, 0.0D);
+            float rad = (baseYaw + s * 22.0F) * Mth.DEG_TO_RAD;
+            Vec3 initialDir = new Vec3(-Mth.sin(rad), 0.16D, Mth.cos(rad)).normalize().scale(1.06D);
+            // 目标贴近正下方时关闭追踪引导，还原「闪至正下方可规避弧线冰刺」机制
+            boolean underBoss = Math.hypot(target.getX() - this.getX(), target.getZ() - this.getZ()) < 2.6D;
+            HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.CRYO,
+                    muzzle, initialDir, underBoss ? null : target, mult, 1.05F);
+        }
+    }
+
+    // 5. 拍掌（Clap，42刻 = 2.1s，低权重近身兜底）：
+    //    展开霜晶冰墙，第 18 刻 90 度合掌猛拍（100% ATK）。
+    private void tickClap(int st, @Nullable LivingEntity target) {
+        this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
+        if (target != null && st < 16) {
+            faceEntitySmooth(target, 28.0F);
+        }
+        if (st == 10) {
+            this.playSound(SoundEvents.GLASS_PLACE, 1.2F, 0.9F);
+        } else if (st == 18) {
+            Vec3 hitCenter = this.position().add(getForwardFlat().scale(2.5D));
+            this.playSound(SoundEvents.GLASS_BREAK, 1.45F, 0.82F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO, hitCenter.add(0.0D, 1.35D, 0.0D), 2.3F);
+            dealAreaSkillDamage(hitCenter, 4.5D, scaledRatio(RATIO_CLAP), 0.46D);
+        } else if (st >= 42) {
+            enterCoreExposureWindow();
+        }
+    }
+
+    // ==================== 濒死复苏阶段：凛冬之棱（Sternfrost Prism，88 GU 冰盾 + 霜之实） ====================
 
     @Override
     protected boolean handleSpecialElementalHit(DamageSource source, float amount, @Nullable HypostasisElement incomingElement) {
         if (isInRevivalPhase()) {
             if (incomingElement == HypostasisElement.PYRO) {
-                damageRevivalIceShield(0.14F);
+                damageRevivalIceShield(10.0F);
                 return true;
             }
             if (incomingElement == HypostasisElement.ELECTRO || incomingElement == HypostasisElement.GEO) {
-                damageRevivalIceShield(0.05F);
+                damageRevivalIceShield(5.0F);
                 return true;
             }
         }
@@ -293,57 +456,104 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     }
 
     @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean result = super.hurt(source, amount);
+        if (result && !this.level().isClientSide && this.shieldBreakStaggerTicks > 0 && !this.defeatedPermanently) {
+            float execThreshold = Math.max(1.0F,
+                    this.getMaxHealth() * GenshinHypostasesConfig.REVIVAL_TRIGGER_HEALTH_RATIO.get().floatValue());
+            if (this.getHealth() <= execThreshold) {
+                finishPermanentDefeat();
+            }
+        }
+        return result;
+    }
+
+    @Override
     protected boolean canTriggerRevivalPhase() {
-        return this.revivalCyclesTriggered < 3;
+        return this.shieldBreakStaggerTicks <= 0;
     }
 
     @Override
     protected void startRevivalPhase() {
         this.revivalCyclesTriggered++;
-        this.cryoRevivalShield = Math.max(0.36F, 1.0F - (this.revivalCyclesTriggered - 1) * 0.25F);
-        int dur = GenshinHypostasesConfig.REVIVAL_DURATION_TICKS.get();
-        switchState(STATE_REVIVAL, dur, "revival_dormant", true, false);
-        this.entityData.set(MECHANISM_BAR_RATIO, this.cryoRevivalShield);
+        teleportToArenaCenter();
+        this.cryoShieldGu = SHIELD_MAX_GU;
+        this.revivalHealTimer = 0;
+        this.revivalFruitCooldown = 40;
+        this.revivalAttackCooldown = 95;
+        this.revivalBarrageAnimTicks = 0;
+
+        // 严格还原 Wiki 递减回血上限：第 1 次 50% / 第 2 次 25% / 第 3 次及以后 10%
+        float maxCapRatio = switch (this.revivalCyclesTriggered) {
+            case 1 -> 0.50F;
+            case 2 -> 0.25F;
+            default -> 0.10F;
+        };
+        this.revivalTargetHealth = Math.max(this.getHealth() + 1.0F, this.getMaxHealth() * maxCapRatio);
+
+        // 复苏阶段持续至护盾被击碎或递减回血回满上限为止
+        switchState(STATE_REVIVAL, 1200, "revival_dormant", true, false);
+        this.entityData.set(MECHANISM_BAR_RATIO, 1.0F);
         this.playSound(SoundEvents.BEACON_ACTIVATE, 1.35F, 1.15F);
         broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.cryo_revival_start")
                 .withStyle(HypostasisElement.CRYO.chatColor));
+    }
+
+    public void dealFrostFruitLandingSplash(Vec3 pos) {
+        dealAreaSkillDamage(pos, 2.4D, scaledRatio(RATIO_FROST_FRUIT_SPLASH), 0.24D);
     }
 
     public void onStruckByReturnedFrostFruit() {
         if (!isInRevivalPhase()) {
             return;
         }
-        damageRevivalIceShield(0.36F);
+        // 每颗击回的霜之实削减 40 GU 冰护盾（3 颗击破 88 GU 护盾）
+        damageRevivalIceShield(FROST_FRUIT_SHIELD_BREAK_GU);
     }
 
-    private void damageRevivalIceShield(float delta) {
-        this.cryoRevivalShield = Math.max(0.0F, this.cryoRevivalShield - delta);
-        this.entityData.set(MECHANISM_BAR_RATIO, this.cryoRevivalShield);
+    private void damageRevivalIceShield(float guDelta) {
+        this.cryoShieldGu = Math.max(0.0F, this.cryoShieldGu - guDelta);
+        this.entityData.set(MECHANISM_BAR_RATIO, Mth.clamp(this.cryoShieldGu / SHIELD_MAX_GU, 0.0F, 1.0F));
         this.hurtTime = 8;
-        if (this.cryoRevivalShield <= 0.005F) {
-            discardArenaFrostFruits();
-            finishPermanentDefeat();
+        if (this.cryoShieldGu <= 0.05F) {
+            shatterRevivalShieldAndStagger();
         }
+    }
+
+    // 还原 Wiki：护盾被击破后瘫痪 15 秒并完全暴露核心；瘫痪期血量压至 5% 以下即刻斩杀！
+    private void shatterRevivalShieldAndStagger() {
+        discardArenaFrostFruits();
+        this.revivalBarrageAnimTicks = 0;
+        this.shieldBreakStaggerTicks = 300;
+        this.entityData.set(MECHANISM_BAR_RATIO, -1.0F);
+        this.playSound(SoundEvents.GLASS_BREAK, 1.6F, 0.65F);
+        this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.1F, 1.25F);
+        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO, this.position().add(0.0D, 1.3D, 0.0D), 3.0F);
+        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.cryo_shield_broken")
+                .withStyle(HypostasisElement.CRYO.chatColor));
+        enterCoreExposureWindow(300);
     }
 
     private void launchFrostFruitWave() {
         this.playSound(SoundEvents.SNOW_PLACE, 1.3F, 0.9F);
         for (int i = 0; i < 3; i++) {
             double ang = (Math.PI * 2.0D * i) / 3.0D + this.random.nextDouble() * 0.45D;
-            double fx = this.getX() + Math.cos(ang) * 6.2D;
-            double fz = this.getZ() + Math.sin(ang) * 6.2D;
-            double fy = findGroundY(fx, this.getY(), fz) + 0.35D;
+            double dist = 5.8D + this.random.nextDouble() * 2.0D;
+            double fx = this.getX() + Math.cos(ang) * dist;
+            double fz = this.getZ() + Math.sin(ang) * dist;
+            double fy = findGroundY(fx, this.getY(), fz) + 1.15D;
             CryoFrostFruitEntity fruit = new CryoFrostFruitEntity(ModRegistry.CRYO_FROST_FRUIT.get(), this.level());
             fruit.moveTo(fx, fy, fz, 0.0F, 0.0F);
             fruit.bindOwner(this);
             this.level().addFreshEntity(fruit);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO, new Vec3(fx, fy + 0.4D, fz), 0.95F);
+            HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.CRYO,
+                    this.position().add(0.0D, 1.4D, 0.0D), new Vec3(fx, fy, fz));
         }
     }
 
     private void discardArenaFrostFruits() {
         List<CryoFrostFruitEntity> fruits = this.level().getEntitiesOfClass(CryoFrostFruitEntity.class,
-                this.getBoundingBox().inflate(28.0D), f -> f.isAlive() && f.resolveOwner() == this);
+                this.getBoundingBox().inflate(30.0D), f -> f.isAlive() && f.resolveOwner() == this);
         for (CryoFrostFruitEntity f : fruits) {
             f.discard();
         }
@@ -352,18 +562,77 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     protected void tickRevivalPhase(int stateTick) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.5D, 0.0D);
-        if (stateTick == 10 || stateTick == 90 || stateTick == 170) {
-            launchFrostFruitWave();
+        LivingEntity target = this.getTarget();
+
+        // 1. 复苏期近战「冰锥齐射」动画与第 12 刻 360° 立体晶簇冰锥反击（100% ATK）
+        if (this.revivalBarrageAnimTicks > 0) {
+            this.revivalBarrageAnimTicks--;
+            if (this.revivalBarrageAnimTicks == 24) {
+                this.playSound(SoundEvents.GLASS_BREAK, 1.4F, 0.95F);
+                double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+                for (int k = 0; k < 8; k++) {
+                    double ang = (Math.PI * 2.0D * k) / 8.0D;
+                    double sx = this.getX() + Math.cos(ang) * 4.4D;
+                    double sz = this.getZ() + Math.sin(ang) * 4.4D;
+                    HypostasisFxEntity.spawnCryoIceSpike(this.level(), this,
+                            new Vec3(sx, findGroundY(sx, gy, sz), sz), 2.15F, 1.0F, scaledRatio(RATIO_ICICLE_BARRAGE));
+                }
+            } else if (this.revivalBarrageAnimTicks == 0) {
+                this.entityData.set(ACTIVE_ANIM_KEY, "revival_dormant");
+                this.entityData.set(ACTIVE_ANIM_LOOP, true);
+            }
         }
-        if (stateTick >= this.stateMaxTicks) {
-            discardArenaFrostFruits();
-            if (this.cryoRevivalShield <= 0.005F) {
-                finishPermanentDefeat();
-            } else {
-                this.setHealth(Math.max(20.0F, this.getMaxHealth() * Math.max(0.22F, this.cryoRevivalShield * 0.50F)));
+
+        // 2. 周期抛掷霜之实（初始 2 秒，之后每 5 秒抛掷一波，场上不超过 4 枚）
+        if (this.revivalFruitCooldown > 0) {
+            this.revivalFruitCooldown--;
+        } else {
+            List<CryoFrostFruitEntity> existing = this.level().getEntitiesOfClass(CryoFrostFruitEntity.class,
+                    this.getBoundingBox().inflate(30.0D), f -> f.isAlive() && f.resolveOwner() == this);
+            if (existing.size() <= 2) {
+                launchFrostFruitWave();
+            }
+            this.revivalFruitCooldown = 100;
+        }
+
+        // 3. 复苏期距离分层反击（近身 0~8m：冰锥齐射；远程 8~30m：追踪冰刺）
+        if (this.revivalAttackCooldown > 0) {
+            this.revivalAttackCooldown--;
+        } else if (target != null && this.revivalBarrageAnimTicks <= 0) {
+            double distSqr = this.distanceToSqr(target);
+            faceEntitySmooth(target, 180.0F);
+            if (distSqr <= 64.0D) {
+                this.entityData.set(ACTIVE_ANIM_KEY, "icicle_barrage");
+                this.entityData.set(ACTIVE_ANIM_LOOP, false);
+                this.revivalBarrageAnimTicks = 36;
+                this.revivalAttackCooldown = 95;
+            } else if (distSqr <= 900.0D) {
+                fireCurvedIcespikePair(target);
+                this.revivalAttackCooldown = 80;
+            }
+        }
+
+        // 4. 严格对照 Wiki 递减回血：每 3 秒（60 刻）回复 5% / 2.5% / 1% 最大生命，回满上限后补射一轮冰刺结束复苏
+        this.revivalHealTimer++;
+        if (this.revivalHealTimer >= 60) {
+            this.revivalHealTimer = 0;
+            float stepRatio = switch (this.revivalCyclesTriggered) {
+                case 1 -> 0.05F;
+                case 2 -> 0.025F;
+                default -> 0.01F;
+            };
+            float nextHp = Math.min(this.revivalTargetHealth, this.getHealth() + this.getMaxHealth() * stepRatio);
+            this.setHealth(nextHp);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO, this.position().add(0.0D, 1.35D, 0.0D), 1.35F);
+
+            if (nextHp >= this.revivalTargetHealth - 0.5F || stateTick >= this.stateMaxTicks) {
+                if (target != null) {
+                    fireCurvedIcespikePair(target);
+                }
+                discardArenaFrostFruits();
                 this.entityData.set(MECHANISM_BAR_RATIO, -1.0F);
                 this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.3F, 1.15F);
-                enterGuardCruise(8);
+                enterGuardCruise(10);
             }
         }
     }
@@ -372,11 +641,13 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
         compound.putInt("RevivalCyclesTriggered", this.revivalCyclesTriggered);
+        compound.putInt("ShieldBreakStaggerTicks", this.shieldBreakStaggerTicks);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
         this.revivalCyclesTriggered = compound.getInt("RevivalCyclesTriggered");
+        this.shieldBreakStaggerTicks = compound.getInt("ShieldBreakStaggerTicks");
     }
 }

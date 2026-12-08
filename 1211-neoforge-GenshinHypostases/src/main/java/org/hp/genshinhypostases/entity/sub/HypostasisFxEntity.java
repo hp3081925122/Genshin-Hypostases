@@ -50,9 +50,12 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_SLASH_ARC = 10;
     public static final int KIND_BLINK_TRAIL = 11;
     public static final int KIND_HAZARD_ZONE = 12;
+    public static final int KIND_CRYO_ICE_SPIKE = 13;
 
     public static final int STRIKE_WARN_TICKS = 14;
     public static final int STRIKE_TOTAL_TICKS = 25;
+    public static final int CRYO_SPIKE_WARN_TICKS = 12;
+    public static final int CRYO_SPIKE_TOTAL_TICKS = 28;
     public static final int WAVE_TOTAL_TICKS = 22;
 
     private static final EntityDataAccessor<Integer> KIND =
@@ -246,6 +249,25 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
+    // 生成无相之冰专属 3D 立体晶簇冰锥破土特效（12 刻地面冰霜预警 → 第 12 刻爆刺破土造成寒冰穿刺伤害并持续伫立至第 28 刻崩碎）
+    public static void spawnCryoIceSpike(Level level, AbstractHypostasisEntity owner, Vec3 groundPos,
+                                         float radius, float heightScale, double multiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(groundPos.x, groundPos.y, groundPos.z);
+        fx.entityData.set(KIND, KIND_CRYO_ICE_SPIKE);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.CRYO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, radius);
+        fx.entityData.set(AUX_A, heightScale);
+        fx.entityData.set(AUX_B, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(MAX_LIFE, CRYO_SPIKE_TOTAL_TICKS);
+        fx.dmgMultiplier = multiplier;
+        level.addFreshEntity(fx);
+    }
+
     public static void spawnDelayedStrike(Level level, AbstractHypostasisEntity owner, HypostasisElement el,
                                           Vec3 groundPos, float radius, double multiplier) {
         if (level.isClientSide) {
@@ -403,6 +425,7 @@ public final class HypostasisFxEntity extends Entity {
             case KIND_HYDRO_TRAP_BUBBLE -> tickHydroTrapBubble();
             case KIND_PLAYER_ELEMENT_BOLT -> tickPlayerElementBolt();
             case KIND_HAZARD_ZONE -> tickHazardZone();
+            case KIND_CRYO_ICE_SPIKE -> tickCryoIceSpike();
             default -> {
             }
         }
@@ -480,6 +503,33 @@ public final class HypostasisFxEntity extends Entity {
             }
         }
         this.setPos(cur.x + vel.x, cur.y + vel.y, cur.z + vel.z);
+    }
+
+    private void tickCryoIceSpike() {
+        if (this.level().isClientSide) {
+            return;
+        }
+        if (this.tickCount == CRYO_SPIKE_WARN_TICKS) {
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            double r = getParam();
+            this.playSound(SoundEvents.GLASS_BREAK, 1.05F, 1.15F);
+            this.playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.9F, 1.35F);
+            if (this.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY() + 1.1D, getZ(), 22, r * 0.45D, 1.2D, r * 0.45D, 0.12D);
+                sl.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 1.4D, getZ(), 8, r * 0.25D, 1.0D, r * 0.25D, 0.06D);
+            }
+            if (owner != null) {
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                AABB box = new AABB(getX() - r, getY() - 0.8D, getZ() - r, getX() + r, getY() + 3.6D, getZ() + r);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
+                    double dx = v.getX() - getX();
+                    double dz = v.getZ() - getZ();
+                    if (dx * dx + dz * dz <= r * r && !isProtectedByGeoShieldDome(this.level(), v)) {
+                        owner.inflictElementalHypostasisDamage(v, this, dmg, 0.28D, -dx, -dz, HypostasisElement.CRYO, false);
+                    }
+                }
+            }
+        }
     }
 
     private void tickDelayedStrike() {

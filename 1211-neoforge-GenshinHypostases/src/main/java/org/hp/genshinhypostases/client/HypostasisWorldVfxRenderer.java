@@ -213,6 +213,12 @@ public final class HypostasisWorldVfxRenderer {
             } else if (boss instanceof GeoHypostasisEntity geo && geo.getStateId() == GeoHypostasisEntity.STATE_HIGH_RESONANCE) {
                 float pulse = 0.5F + 0.5F * Mth.sin((boss.tickCount + pt) * 0.35F);
                 drawDualMagicCircle(mat, vc, base, 7.5F + pulse * 1.5F, t * 1.6F, el, 0.75F);
+            } else if (boss instanceof CryoHypostasisEntity cryo && cryo.getStateId() == CryoHypostasisEntity.STATE_PLUNGING_SHARDS) {
+                // 冰棱骤雨安全内圈法阵提示：步入内圈可规避外围追踪冰锥
+                drawDualMagicCircle(mat, vc, base, 4.15F, t * 1.1F, HypostasisElement.CRYO, 0.78F);
+            } else if (boss instanceof CryoHypostasisEntity cryo && cryo.getStateId() == CryoHypostasisEntity.STATE_CRYSTALLINE_SKIRT) {
+                float pulse = 0.5F + 0.5F * Mth.sin((boss.tickCount + pt) * 0.4F);
+                drawDualMagicCircle(mat, vc, base, 3.6F + pulse * 1.2F, -t * 1.8F, HypostasisElement.CRYO, 0.76F);
             }
         }
 
@@ -248,6 +254,18 @@ public final class HypostasisWorldVfxRenderer {
                     } else {
                         float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.STRIKE_WARN_TICKS) / 11.0F, 0.0F, 1.0F);
                         drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.07D, 0.0D), radius * 1.35F, age * 0.10F, el.coreRgb, fade * 0.90F);
+                    }
+                }
+                case HypostasisFxEntity.KIND_CRYO_ICE_SPIKE -> {
+                    float radius = fx.getParam() * 1.08F;
+                    if (age < HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) {
+                        float warnP = age / HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS;
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.05D, 0.0D), radius, age * 0.18F, el.midRgb, 0.82F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.07D, 0.0D),
+                                radius * (1.10F - warnP * 0.75F), -age * 0.24F, el.coreRgb, 0.92F);
+                    } else {
+                        float fade = 1.0F - Mth.clamp((age - HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) / 16.0F, 0.0F, 1.0F);
+                        drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.06D, 0.0D), radius * 1.15F, fx.getAuxB(), el.coreRgb, fade * 0.72F);
                     }
                 }
                 case HypostasisFxEntity.KIND_HAZARD_ZONE -> {
@@ -390,6 +408,13 @@ public final class HypostasisWorldVfxRenderer {
                         }
                     }
                 }
+            } else if (boss instanceof CryoHypostasisEntity cryo && cryo.getStateId() == CryoHypostasisEntity.STATE_FROST_WHEEL
+                    && cryo.getStateTick() >= 8 && cryo.getStateTick() <= 66) {
+                // 冰轮华尔兹高速翻滚时的竖直寒冰轮刃极光环
+                drawTiltedStreamOrbit(mat, vc, c.add(0.0D, 0.25D, 0.0D), 2.15F, 0.34F,
+                        -t * 0.42F, 1.48F, -t * 0.18F, HypostasisElement.CRYO.coreRgb, 0.86F);
+                drawTiltedStreamOrbit(mat, vc, c.add(0.0D, 0.25D, 0.0D), 1.85F, 0.22F,
+                        -t * 0.48F, 1.48F, -t * 0.20F, HypostasisElement.CRYO.midRgb, 0.72F);
             } else if (boss instanceof PyroHypostasisEntity pyro && pyro.isIgnited() && !pyro.isInRevivalPhase()) {
                 drawTiltedStreamOrbit(mat, vc, c, 1.85F, 0.32F, t * 0.15F, 0.48F, -t * 0.09F, HypostasisElement.PYRO.midRgb, 0.82F);
                 drawTiltedStreamOrbit(mat, vc, c, 1.72F, 0.24F, -t * 0.18F, -0.54F, -t * 0.11F, HypostasisElement.PYRO.coreRgb, 0.76F);
@@ -617,6 +642,18 @@ public final class HypostasisWorldVfxRenderer {
                         drawJaggedLightning(mat, vc, p1, p2, 0.35F, boltStep * 19 + k * 7, 6, 0.045F, el, 0.90F);
                     }
                 }
+            } else if (boss instanceof CryoHypostasisEntity cryo && cryo.getStateId() == CryoHypostasisEntity.STATE_PLUNGING_SHARDS
+                    && cryo.getStateTick() >= 8 && cryo.getStateTick() <= 60) {
+                // 冰棱骤雨期间环绕本体的 8 枚 3D 外倾冰锥护障（清晰标示内圈安全区）
+                Vec3 base = lerpPos(cryo, pt);
+                float spin = (cryo.tickCount + pt) * 0.09F;
+                for (int k = 0; k < 8; k++) {
+                    double ang = spin + (Math.PI * 2.0D * k) / 8.0D;
+                    Vec3 sp = base.add(Math.cos(ang) * 3.85D, 0.05D, Math.sin(ang) * 3.85D);
+                    Vec3 tip = sp.add(Math.cos(ang) * 0.75D, 1.85D, Math.sin(ang) * 0.75D);
+                    drawCrystalConeSpike(mat, vc, sp, tip, 0.28F, HypostasisElement.CRYO.midRgb, 0.72F);
+                    drawCrystalConeSpike(mat, vc, sp, tip.lerp(sp, 0.12D), 0.15F, HypostasisElement.CRYO.coreRgb, 0.94F);
+                }
             }
         }
 
@@ -674,8 +711,33 @@ public final class HypostasisWorldVfxRenderer {
             switch (fx.getKind()) {
                 case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
                     float sc = Math.max(0.85F, fx.getParam());
-                    drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
-                    drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
+                    if (el == HypostasisElement.CRYO && fx.getKind() == HypostasisFxEntity.KIND_HOMING_SHARD) {
+                        // 无相之冰追踪冰刺专属：沿飞行方向拉长的 3D 锐利冰棱尖矛
+                        Vec3 vel = fx.getDeltaMovement();
+                        Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+                        Vec3 tail = pos.subtract(dir.scale(0.95D * sc));
+                        Vec3 tip = pos.add(dir.scale(0.85D * sc));
+                        drawCrystalConeSpike(mat, vc, tail, tip, 0.24F * sc, el.midRgb, 0.76F);
+                        drawCrystalConeSpike(mat, vc, tail.lerp(tip, 0.15D), tip, 0.12F * sc, el.coreRgb, 0.96F);
+                    } else {
+                        drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
+                        drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
+                    }
+                }
+                case HypostasisFxEntity.KIND_CRYO_ICE_SPIKE -> {
+                    float hScale = Math.max(0.65F, fx.getAuxA());
+                    float baseYaw = fx.getAuxB();
+                    if (age < HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS) {
+                        float pre = Mth.clamp(age / HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS, 0.0F, 1.0F);
+                        Vec3 tip = pos.add(0.0D, (0.20F + pre * 0.45F) * hScale, 0.0D);
+                        drawCrystalConeSpike(mat, vc, pos, tip, 0.22F * hScale, el.coreRgb, 0.78F * pre);
+                    } else {
+                        float postAge = age - HypostasisFxEntity.CRYO_SPIKE_WARN_TICKS;
+                        float pop = Mth.clamp(postAge / 3.5F, 0.0F, 1.0F);
+                        float popEase = 1.0F - (1.0F - pop) * (1.0F - pop);
+                        float fade = postAge > 10.0F ? (1.0F - Mth.clamp((postAge - 10.0F) / 6.0F, 0.0F, 1.0F)) : 1.0F;
+                        drawCrystalIceSpikeCluster(mat, vc, pos, hScale * popEase, baseYaw, el, fade);
+                    }
                 }
                 case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
                     Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
@@ -1090,6 +1152,55 @@ public final class HypostasisWorldVfxRenderer {
             Vec3 b = eq[(i + 1) % 4];
             drawUvQuad(mat, vc, top, a, b, top, 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha);
             drawUvQuad(mat, vc, bot, b, a, bot, 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha * 0.88F);
+        }
+    }
+
+    // 立体 3D 四棱冰锥尖刺（沿 base → tip 方向拉伸的四面锥体）
+    private static void drawCrystalConeSpike(Matrix4f mat, VertexConsumer vc, Vec3 base, Vec3 tip,
+                                             float baseRadius, float[] rgb, float alpha) {
+        if (alpha <= 0.01F || baseRadius <= 0.005F) {
+            return;
+        }
+        Vec3 axis = tip.subtract(base);
+        if (axis.lengthSqr() < 1.0E-5D) {
+            return;
+        }
+        Vec3 dir = axis.normalize();
+        Vec3 ref = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 u = dir.cross(ref).normalize().scale(baseRadius);
+        Vec3 v = dir.cross(u).normalize().scale(baseRadius);
+        Vec3[] ring = {
+                base.add(u),
+                base.add(v),
+                base.subtract(u),
+                base.subtract(v)
+        };
+        for (int i = 0; i < 4; i++) {
+            Vec3 a = ring[i];
+            Vec3 b = ring[(i + 1) % 4];
+            float shade = (i % 2 == 0) ? 1.0F : 0.86F;
+            drawUvQuad(mat, vc, tip, a, b, tip, 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha * shade);
+        }
+    }
+
+    // 无相之冰专属：破土而出的 3D 立体晶簇冰锥群（中央主冰锥 + 4 根外倾侧翼晶刺 + 内芯霜白高光）
+    private static void drawCrystalIceSpikeCluster(Matrix4f mat, VertexConsumer vc, Vec3 groundPos,
+                                                   float scale, float yawRad, HypostasisElement el, float alpha) {
+        if (scale <= 0.02F || alpha <= 0.01F) {
+            return;
+        }
+        Vec3 mainTip = groundPos.add(0.0D, 3.15D * scale, 0.0D);
+        drawCrystalConeSpike(mat, vc, groundPos, mainTip, 0.52F * scale, el.midRgb, alpha * 0.72F);
+        drawCrystalConeSpike(mat, vc, groundPos.add(0.0D, 0.05D, 0.0D),
+                groundPos.add(0.0D, 2.85D * scale, 0.0D), 0.26F * scale, el.coreRgb, alpha * 0.96F);
+        for (int i = 0; i < 4; i++) {
+            double ang = yawRad + i * (Math.PI * 0.5D) + 0.35D;
+            double ox = Math.cos(ang);
+            double oz = Math.sin(ang);
+            Vec3 subBase = groundPos.add(ox * 0.28D * scale, 0.0D, oz * 0.28D * scale);
+            Vec3 subTip = subBase.add(ox * 0.88D * scale, 1.92D * scale, oz * 0.88D * scale);
+            drawCrystalConeSpike(mat, vc, subBase, subTip, 0.30F * scale, el.midRgb, alpha * 0.68F);
+            drawCrystalConeSpike(mat, vc, subBase, subBase.lerp(subTip, 0.88D), 0.14F * scale, el.coreRgb, alpha * 0.90F);
         }
     }
 
