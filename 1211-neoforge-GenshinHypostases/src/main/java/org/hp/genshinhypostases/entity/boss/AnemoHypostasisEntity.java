@@ -217,7 +217,7 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
             double r = 3.6D;
             float dmg = computeSkillDamage(scaledRatio(RATIO_CRYSTALFLY_ERUPTION));
             AABB box = new AABB(eruptPos.x - r, eruptPos.y - 0.8D, eruptPos.z - r,
-                    eruptPos.x + r, eruptPos.y + 4.5D, eruptPos.z + r);
+                    eruptPos.x + r, eruptPos.y + 6.0D, eruptPos.z + r);
             for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, this::isValidCombatTarget)) {
                 double dx = v.getX() - eruptPos.x;
                 double dz = v.getZ() - eruptPos.z;
@@ -236,22 +236,37 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
             Vec3 flatDir = target != null ? horizontalDirTo(target) : getForwardFlat();
             double bladeMult = scaledRatio(RATIO_CRYSTALFLY_BLADE);
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            // 发射一道贴地横推的立式 3D 像素疾风气浪墙（宽 5.4 格 × 高 4.4 格）
+            float mainH = 4.8F;
+            float sideH = 4.2F;
+            Vec3 mainStart = new Vec3(this.getX(), gy, this.getZ()).add(flatDir.scale(1.6D));
+            double aimPitchY = 0.0D;
+            if (target != null) {
+                // 目标滞空或处于风场高空时，计算风刃墙中心指向目标躯干的三维仰角，使主/侧风刃均能追击空中目标
+                Vec3 wallMid = mainStart.add(0.0D, mainH * 0.5D, 0.0D);
+                Vec3 targetMid = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+                double dy = targetMid.y - wallMid.y;
+                double horizDist = Math.max(2.5D, Math.hypot(targetMid.x - wallMid.x, targetMid.z - wallMid.z));
+                if (dy > 0.45D || dy < -0.65D) {
+                    aimPitchY = Mth.clamp(dy / horizDist, -0.42D, 0.74D);
+                }
+            }
+            // 发射主风刃墙（地面目标贴地横推，空中目标带仰角斜向上追击）
             HypostasisFxEntity.spawnWindBladeWall(this.level(), this,
-                    new Vec3(this.getX(), gy, this.getZ()).add(flatDir.scale(1.6D)),
-                    flatDir, 0.86D, 5.4F, 4.4F, 28, bladeMult);
+                    mainStart, new Vec3(flatDir.x, aimPitchY, flatDir.z), 0.86D, 5.4F, mainH, 28, bladeMult);
             if (isEnragedPhase()) {
                 for (float degOff : new float[]{-24.0F, 24.0F}) {
                     float rad = degOff * Mth.DEG_TO_RAD;
                     double c = Math.cos(rad);
                     double s = Math.sin(rad);
-                    Vec3 sideDir = new Vec3(flatDir.x * c - flatDir.z * s, 0.0D, flatDir.x * s + flatDir.z * c);
+                    Vec3 sideDir = new Vec3(flatDir.x * c - flatDir.z * s, aimPitchY, flatDir.x * s + flatDir.z * c);
                     HypostasisFxEntity.spawnWindBladeWall(this.level(), this,
-                            new Vec3(this.getX(), gy, this.getZ()).add(sideDir.scale(1.6D)),
-                            sideDir, 0.80D, 3.8F, 3.6F, 24, bladeMult * 0.75D);
+                            new Vec3(this.getX(), gy, this.getZ()).add(sideDir.x * 1.6D, 0.0D, sideDir.z * 1.6D),
+                            sideDir, 0.80D, 3.8F, sideH, 24, bladeMult * 0.75D);
                 }
             }
-            dealAreaSkillDamage(this.position().add(flatDir.scale(3.2D)), 4.4D, bladeMult, 0.42D);
+            double sweepY = target != null ? Mth.clamp(target.getY() - 0.5D, this.getY(), this.getY() + 5.0D) : this.getY();
+            dealAreaSkillDamage(new Vec3(this.getX() + flatDir.x * 3.2D, sweepY, this.getZ() + flatDir.z * 3.2D),
+                    4.4D, bladeMult, 0.42D);
         } else if (st >= 64) {
             enterCoreExposureWindow();
         }

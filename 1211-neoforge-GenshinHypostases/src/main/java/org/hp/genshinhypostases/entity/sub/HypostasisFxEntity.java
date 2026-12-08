@@ -1,8 +1,10 @@
 package org.hp.genshinhypostases.entity.sub;
 
+import com.mojang.logging.LogUtils;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.slf4j.Logger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
@@ -40,6 +42,7 @@ import org.jetbrains.annotations.Nullable;
 // 七元素多用途世界特效、弹体、挥砍弧光与场地危险领域实体：
 // 覆盖流光追踪弹幕、紧凑预警天罚柱、高速冲击气浪环、上升风场、双螺旋龙卷、六角晶格护盾罩、治疗水球、禁锢水泡、3D新月剑气弧、元素折跃残影与地面持续危险领域。
 public final class HypostasisFxEntity extends Entity {
+    private static final Logger LOGGER = LogUtils.getLogger();
     public static final int KIND_BURST = 0;
     public static final int KIND_HOMING_SHARD = 1;
     public static final int KIND_DELAYED_STRIKE = 2;
@@ -337,18 +340,23 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
-    // 无相之风「风蝶俯冲」二段专属：贴地横推的巨型立式 3D 新月风刃墙
-    public static void spawnWindBladeWall(Level level, AbstractHypostasisEntity owner, Vec3 startPos, Vec3 flatDir,
+    // 无相之风「风蝶俯冲」二段专属：支持三维仰角追击空中目标的立式 3D 像素疾风气浪墙
+    public static void spawnWindBladeWall(Level level, AbstractHypostasisEntity owner, Vec3 startPos, Vec3 aimDir,
                                           double speed, float width, float height, int lifeTicks, double multiplier) {
         if (level.isClientSide) {
             return;
         }
-        Vec3 dir = new Vec3(flatDir.x, 0.0D, flatDir.z);
-        dir = dir.lengthSqr() < 1.0E-4D ? new Vec3(0.0D, 0.0D, 1.0D) : dir.normalize();
-        float yawDeg = (float) (Mth.atan2(dir.z, dir.x) * (180.0D / Math.PI)) - 90.0F;
+        double horizLen = Math.hypot(aimDir.x, aimDir.z);
+        Vec3 flat = horizLen < 1.0E-4D
+                ? new Vec3(0.0D, 0.0D, 1.0D)
+                : new Vec3(aimDir.x / horizLen, 0.0D, aimDir.z / horizLen);
+        double clampedY = Mth.clamp(aimDir.y, -0.42D, 0.74D);
+        Vec3 dir = new Vec3(flat.x, clampedY, flat.z).normalize();
+        float yawDeg = (float) (Mth.atan2(flat.z, flat.x) * (180.0D / Math.PI)) - 90.0F;
         HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
         fx.setPos(startPos.x, startPos.y, startPos.z);
-        fx.setDeltaMovement(dir.scale(speed));
+        Vec3 vel = dir.scale(speed);
+        fx.setDeltaMovement(vel);
         fx.entityData.set(KIND, KIND_WIND_BLADE_WALL);
         fx.entityData.set(ELEMENT_ORD, HypostasisElement.ANEMO.ordinal());
         fx.entityData.set(OWNER_ID, owner.getId());
@@ -358,6 +366,8 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(AUX_C, height);
         fx.entityData.set(MAX_LIFE, lifeTicks);
         fx.dmgMultiplier = multiplier;
+        LOGGER.debug("Spawned Anemo wind blade wall at ({}, {}, {}) vel=({}, {}, {}) size={}x{}",
+                startPos.x, startPos.y, startPos.z, vel.x, vel.y, vel.z, width, height);
         level.addFreshEntity(fx);
     }
 
@@ -886,16 +896,19 @@ public final class HypostasisFxEntity extends Entity {
         Vec3 vel = this.getDeltaMovement();
         if (!this.level().isClientSide) {
             AbstractHypostasisEntity owner = resolveBossOwner();
+            float h = Math.max(2.5F, getAuxC());
             if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
-                sl.sendParticles(ANEMO_WIND_DUST, cur.x, cur.y + 1.4D, cur.z, 8, 1.3D, 1.1D, 1.3D, 0.06D);
+                sl.sendParticles(ANEMO_WIND_DUST, cur.x, cur.y + h * 0.45D, cur.z, 8, 1.3D, h * 0.30D, 1.3D, 0.06D);
             }
             if (owner != null) {
                 float halfW = Math.max(1.5F, getParam());
-                float h = Math.max(2.5F, getAuxC());
-                Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+                Vec3 horizVel = new Vec3(vel.x, 0.0D, vel.z);
+                Vec3 dir = horizVel.lengthSqr() > 1.0E-4D ? horizVel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
                 Vec3 right = new Vec3(-dir.z, 0.0D, dir.x);
-                AABB search = new AABB(cur.x - halfW - 1.0D, cur.y - 0.8D, cur.z - halfW - 1.0D,
-                        cur.x + halfW + 1.0D, cur.y + h + 0.6D, cur.z + halfW + 1.0D);
+                double minY = Math.min(cur.y, cur.y + vel.y) - 0.8D;
+                double maxY = Math.max(cur.y, cur.y + vel.y) + h + 0.6D;
+                AABB search = new AABB(cur.x - halfW - 1.4D, minY, cur.z - halfW - 1.4D,
+                        cur.x + halfW + 1.4D, maxY, cur.z + halfW + 1.4D);
                 float dmg = owner.computeSkillDamage(this.dmgMultiplier);
                 for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, search, owner::isValidCombatTarget)) {
                     if (this.hitTargets.contains(v.getId())) {
@@ -904,14 +917,17 @@ public final class HypostasisFxEntity extends Entity {
                     Vec3 rel = v.position().subtract(cur);
                     double fwd = Math.abs(rel.x * dir.x + rel.z * dir.z);
                     double lat = Math.abs(rel.x * right.x + rel.z * right.z);
-                    if (fwd <= 1.25D && lat <= halfW + 0.45D && v.getY() >= cur.y - 1.0D && v.getY() <= cur.y + h) {
+                    AABB vb = v.getBoundingBox();
+                    if (fwd <= 1.45D && lat <= halfW + 0.55D && vb.maxY >= minY && vb.minY <= maxY) {
                         this.hitTargets.add(v.getId());
+                        LOGGER.debug("Anemo wind blade wall hit {} at y={} (wallY={}..{})",
+                                v.getScoreboardName(), v.getY(), minY, maxY);
                         owner.inflictElementalHypostasisDamage(v, this, dmg, 0.44D, -dir.x, -dir.z, HypostasisElement.ANEMO, false);
                     }
                 }
             }
         }
-        this.setPos(cur.x + vel.x, cur.y, cur.z + vel.z);
+        this.setPos(cur.x + vel.x, cur.y + vel.y, cur.z + vel.z);
     }
     private void tickGeoStoneStele() {
         if (this.level().isClientSide) {
