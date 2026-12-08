@@ -85,7 +85,7 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
                 ? "entity.genshin_hypostases.hydro_droplet.healer"
                 : (role == ROLE_REVIVAL ? "entity.genshin_hypostases.hydro_droplet.revival" : "entity.genshin_hypostases.hydro_droplet.blaster");
         this.setCustomName(Component.translatable(key).withStyle(HypostasisElement.HYDRO.chatColor));
-        this.setCustomNameVisible(true);
+        this.setCustomNameVisible(false);
     }
 
     public int getRole() {

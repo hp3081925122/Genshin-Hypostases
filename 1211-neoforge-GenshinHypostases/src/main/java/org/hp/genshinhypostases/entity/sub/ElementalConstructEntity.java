@@ -86,7 +86,7 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
             e.setCustomName(Component.translatable("entity.genshin_hypostases.anemo_wind_orb.infused",
                     Component.translatable("element.genshin_hypostases." + infusedElement.id))
                     .withStyle(infusedElement.chatColor));
-            e.setCustomNameVisible(true);
+            e.setCustomNameVisible(false);
         }
         level.addFreshEntity(e);
         return e;
@@ -101,7 +101,7 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         // 原神标准 2 GU 火盾映射为 20 点实体生命值：水元素 1 次附着即刻秒灭
         e.applyExactMaxHealth(20.0F);
         e.setCustomName(Component.translatable("entity.genshin_hypostases.pyro_tinder").withStyle(HypostasisElement.PYRO.chatColor));
-        e.setCustomNameVisible(true);
+        e.setCustomNameVisible(false);
         level.addFreshEntity(e);
         return e;
     }
@@ -114,7 +114,7 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         e.maxLife = lifeTicks;
         e.applyExactMaxHealth(1.0F);
         e.setCustomName(Component.translatable("entity.genshin_hypostases.geo_shield_crystal").withStyle(HypostasisElement.GEO.chatColor));
-        e.setCustomNameVisible(true);
+        e.setCustomNameVisible(false);
         level.addFreshEntity(e);
         return e;
     }
@@ -244,8 +244,8 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
             } else {
                 hpCost = 4.2F;
                 if (source.getEntity() instanceof ServerPlayer sp) {
-                    sp.displayClientMessage(Component.translatable("message.genshin_hypostases.pyro_tinder_hint")
-                            .withStyle(HypostasisElement.HYDRO.chatColor), true);
+                    AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.pyro_tinder_hint",
+                            HypostasisElement.HYDRO.chatColor);
                 }
             }
             float rem = Math.max(0.0F, this.getHealth() - hpCost);

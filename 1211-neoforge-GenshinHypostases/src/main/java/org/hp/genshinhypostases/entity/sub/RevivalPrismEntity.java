@@ -148,8 +148,8 @@ public final class RevivalPrismEntity extends PathfinderMob implements GeoEntity
             delta = amount * 0.10F;
         }
         if (!reaction && source.getEntity() instanceof ServerPlayer sp) {
-            sp.displayClientMessage(Component.translatable("message.genshin_hypostases.electro_prism_hint")
-                    .withStyle(HypostasisElement.ELECTRO.chatColor), true);
+            AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.electro_prism_hint",
+                    HypostasisElement.ELECTRO.chatColor);
         }
         consumeEnergy(delta, reaction);
         this.hurtTime = 10;

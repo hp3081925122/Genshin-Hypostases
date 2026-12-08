@@ -469,8 +469,6 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
         switchState(STATE_REVIVAL, dur, "revival_dormant", true, false);
         this.entityData.set(MECHANISM_BAR_RATIO, remaining / 4.0F);
         this.playSound(SoundEvents.BREEZE_INHALE, 1.45F, 1.1F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.anemo_revival_start")
-                .withStyle(HypostasisElement.ANEMO.chatColor));
 
         double centerGy = findGroundY(this.getX(), this.getY(), this.getZ());
         HypostasisFxEntity.spawnUpwardWindField(this.level(), new Vec3(this.getX(), centerGy, this.getZ()), dur);
@@ -510,8 +508,6 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
         this.setHealth(Math.max(10.0F, this.getMaxHealth() * 0.10F));
         this.playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 1.35F, 0.9F);
         HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position().add(0.0D, 1.3D, 0.0D), 2.2F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.anemo_revival_exhausted")
-                .withStyle(HypostasisElement.ANEMO.chatColor));
         enterCoreExposureWindow(60);
     }
 

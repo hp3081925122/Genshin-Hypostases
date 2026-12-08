@@ -59,9 +59,6 @@ public final class CryoFrostFruitEntity extends PathfinderMob implements GeoEnti
 
     public void bindOwner(CryoHypostasisEntity owner) {
         this.entityData.set(OWNER_ID, owner.getId());
-        this.setCustomName(Component.translatable("entity.genshin_hypostases.cryo_frost_fruit.hint")
-                .withStyle(HypostasisElement.CRYO.chatColor));
-        this.setCustomNameVisible(true);
     }
 
     @Nullable

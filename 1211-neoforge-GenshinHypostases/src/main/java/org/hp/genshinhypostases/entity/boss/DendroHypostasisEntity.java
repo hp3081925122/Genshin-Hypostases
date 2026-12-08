@@ -152,8 +152,6 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
             this.setDeltaMovement(0.0D, 0.0D, 0.0D);
             this.playSound(SoundEvents.FIRECHARGE_USE, 1.35F, 1.05F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.2D, 0.0D), 2.3F);
-            broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.dendro_ball_burned")
-                    .withStyle(HypostasisElement.PYRO.chatColor));
             enterCoreExposureWindow(110);
             return true;
         }
@@ -188,8 +186,6 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
         Vec3 gapPos = this.position().add(Math.cos(angleRad) * r, 1.0D, Math.sin(angleRad) * r);
         this.playSound(SoundEvents.FIRECHARGE_USE, 1.35F, 1.05F);
         HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, gapPos, 2.0F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.dendro_ring_burned")
-                .withStyle(HypostasisElement.PYRO.chatColor));
     }
 
     @Override
@@ -458,8 +454,6 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
         switchState(STATE_REVIVAL, PURIFICATION_DURATION_TICKS, "revival_dormant", true, false);
         this.entityData.set(MECHANISM_BAR_RATIO, this.purificationProgress);
         this.playSound(SoundEvents.BEACON_ACTIVATE, 1.35F, 1.05F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.dendro_revival_start")
-                .withStyle(HypostasisElement.DENDRO.chatColor));
 
         for (int i = 0; i < 3; i++) {
             double ang = (Math.PI * 2.0D * i) / 3.0D + 0.52D;
@@ -470,11 +464,6 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
             pith.bindOwner(this);
             this.level().addFreshEntity(pith);
         }
-    }
-
-    public void notifyPithScorched() {
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.dendro_pith_scorched")
-                .withStyle(HypostasisElement.PYRO.chatColor));
     }
 
     public void addPurificationProgress(float gain) {

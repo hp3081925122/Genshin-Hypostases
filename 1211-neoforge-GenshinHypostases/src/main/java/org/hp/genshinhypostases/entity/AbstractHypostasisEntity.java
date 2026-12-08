@@ -1,6 +1,10 @@
 package org.hp.genshinhypostases.entity;
 
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
@@ -620,8 +624,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
         if (isSameElementImmuneDamage(source)) {
             if (source.getEntity() instanceof ServerPlayer sp) {
-                sp.displayClientMessage(Component.translatable("message.genshin_hypostases.element_immune")
-                        .withStyle(getElement().chatColor), true);
+                sendThrottledCombatHint(sp, "message.genshin_hypostases.element_immune", getElement().chatColor);
             }
             return false;
         }
@@ -647,8 +650,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
                             6, 0.6D, 0.6D, 0.6D, 0.06D);
                 }
                 if (source.getEntity() instanceof ServerPlayer sp) {
-                    sp.displayClientMessage(Component.translatable("message.genshin_hypostases.shell_guarded")
-                            .withStyle(getElement().chatColor), true);
+                    sendThrottledCombatHint(sp, "message.genshin_hypostases.shell_guarded", getElement().chatColor);
                 }
                 return false;
             }
@@ -787,10 +789,24 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         return Math.abs(hm - refY) <= 14.0D ? hm : refY;
     }
 
-    protected void broadcastHintToPlayers(Component msg) {
-        for (ServerPlayer sp : this.bossEvent.getPlayers()) {
-            sp.displayClientMessage(msg, true);
+    private record CombatHintStamp(String key, long tick) {
+    }
+
+    private static final int COMBAT_HINT_COOLDOWN_TICKS = 60;
+    private static final Map<UUID, CombatHintStamp> LAST_COMBAT_HINT = new HashMap<>();
+
+    // 统一发送带冷却节流的极简战斗提示：同一玩家 3 秒内不重复刷屏同类提示，切换提示类型立即生效。
+    public static void sendThrottledCombatHint(ServerPlayer player, String translationKey, ChatFormatting color) {
+        long now = player.level().getGameTime();
+        CombatHintStamp prev = LAST_COMBAT_HINT.get(player.getUUID());
+        if (prev != null && prev.key().equals(translationKey) && (now - prev.tick()) < COMBAT_HINT_COOLDOWN_TICKS) {
+            return;
         }
+        if (LAST_COMBAT_HINT.size() > 64) {
+            LAST_COMBAT_HINT.entrySet().removeIf(e -> (now - e.getValue().tick()) > 600L);
+        }
+        LAST_COMBAT_HINT.put(player.getUUID(), new CombatHintStamp(translationKey, now));
+        player.displayClientMessage(Component.translatable(translationKey).withStyle(color), true);
     }
 
     @Override

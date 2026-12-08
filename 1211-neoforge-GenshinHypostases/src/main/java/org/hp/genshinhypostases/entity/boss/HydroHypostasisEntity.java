@@ -112,8 +112,6 @@ public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
         }
         this.playSound(SoundEvents.GLASS_BREAK, 1.25F, 0.85F);
         HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 1.35D, 0.0D), 2.3F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.hydro_blaster_stun")
-                .withStyle(HypostasisElement.HYDRO.chatColor));
         enterCoreExposureWindow(96);
     }
 
@@ -488,8 +486,6 @@ public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
         switchState(STATE_REVIVAL, dur, "revival_dormant", true, false);
         this.entityData.set(MECHANISM_BAR_RATIO, remaining / 3.0F);
         this.playSound(SoundEvents.BEACON_ACTIVATE, 1.35F, 1.15F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.hydro_revival_start")
-                .withStyle(HypostasisElement.HYDRO.chatColor));
 
         for (int i = 0; i < remaining; i++) {
             double ang = (Math.PI * 2.0D * i) / remaining + 0.35D;

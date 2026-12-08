@@ -148,8 +148,8 @@ public final class ElectroPrisonPillarEntity extends PathfinderMob implements Ge
             delta = amount * 0.12F;
             reaction = false;
             if (source.getEntity() instanceof ServerPlayer sp) {
-                sp.displayClientMessage(Component.translatable("message.genshin_hypostases.electro_pillar_hint")
-                        .withStyle(HypostasisElement.ELECTRO.chatColor), true);
+                AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.electro_pillar_hint",
+                        HypostasisElement.ELECTRO.chatColor);
             }
         }
         consumeShield(delta, reaction);

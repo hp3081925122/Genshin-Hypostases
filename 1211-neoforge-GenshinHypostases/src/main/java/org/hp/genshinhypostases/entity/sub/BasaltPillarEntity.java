@@ -152,8 +152,8 @@ public final class BasaltPillarEntity extends PathfinderMob implements GeoEntity
             this.lastBreaker = attacker;
         }
         if (!heavyBreaker && source.getEntity() instanceof ServerPlayer sp) {
-            sp.displayClientMessage(Component.translatable("message.genshin_hypostases.geo_pillar_hint")
-                    .withStyle(HypostasisElement.GEO.chatColor), true);
+            AbstractHypostasisEntity.sendThrottledCombatHint(sp, "message.genshin_hypostases.geo_pillar_hint",
+                    HypostasisElement.GEO.chatColor);
         }
 
         float rem = Math.max(0.0F, this.getHealth() - durCost);

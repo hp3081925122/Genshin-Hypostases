@@ -189,8 +189,6 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             double gy = findGroundY(pillar.getX(), pillar.getY(), pillar.getZ());
             this.setPos(pillar.getX(), gy, pillar.getZ());
             this.playSound(SoundEvents.ANVIL_LAND, 1.3F, 0.72F);
-            broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.geo_pillar_knockdown")
-                    .withStyle(HypostasisElement.GEO.chatColor));
             // 拆毁全部 4 柱后重置地面 5 招计数器
             if (findArenaPillars(false).size() <= 1) {
                 this.groundSkillsSincePillarsCleared = 0;
@@ -434,8 +432,6 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
                     : this.position().add(3.2D, 1.0D, 0.0D);
             ElementalConstructEntity.spawnGeoShieldCrystal(this.level(), this, crystalPos, 105);
             this.playSound(SoundEvents.BEACON_ACTIVATE, 1.4F, 0.8F);
-            broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.geo_high_resonance_warn")
-                    .withStyle(HypostasisElement.GEO.chatColor));
         } else if (st == 44 || st == 64 || st == 84) {
             this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.35F, 0.75F);
             List<BasaltPillarEntity> pillars = findArenaPillars(false);
@@ -571,8 +567,6 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
         switchState(STATE_REVIVAL, dur, "revival_dormant", true, false);
         this.entityData.set(MECHANISM_BAR_RATIO, remaining / 3.0F);
         this.playSound(SoundEvents.BEACON_ACTIVATE, 1.35F, 0.78F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.geo_revival_start")
-                .withStyle(HypostasisElement.GEO.chatColor));
 
         for (int i = 0; i < remaining; i++) {
             double ang = (Math.PI * 2.0D * i) / remaining;

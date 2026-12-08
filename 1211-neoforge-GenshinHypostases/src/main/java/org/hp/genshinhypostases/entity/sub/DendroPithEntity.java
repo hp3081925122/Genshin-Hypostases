@@ -113,10 +113,6 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
         this.playSound(SoundEvents.FIRE_EXTINGUISH, 1.15F, 0.80F);
         HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.DENDRO, this.position().add(0.0D, 0.8D, 0.0D), 1.25F);
         refreshLabel();
-        DendroHypostasisEntity owner = resolveOwner();
-        if (owner != null) {
-            owner.notifyPithScorched();
-        }
     }
 
     @Override
@@ -171,7 +167,7 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
             String hintKey = cur == STATE_WITHERED
                     ? "message.genshin_hypostases.dendro_pith_withered_hint"
                     : "message.genshin_hypostases.dendro_pith_quicken_hint";
-            sp.displayClientMessage(Component.translatable(hintKey).withStyle(HypostasisElement.DENDRO.chatColor), true);
+            AbstractHypostasisEntity.sendThrottledCombatHint(sp, hintKey, HypostasisElement.DENDRO.chatColor);
         }
         return false;
     }
@@ -192,7 +188,7 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
             default -> "entity.genshin_hypostases.dendro_pith.withered";
         };
         this.setCustomName(Component.translatable(key).withStyle(HypostasisElement.DENDRO.chatColor));
-        this.setCustomNameVisible(true);
+        this.setCustomNameVisible(false);
     }
 
     @Override

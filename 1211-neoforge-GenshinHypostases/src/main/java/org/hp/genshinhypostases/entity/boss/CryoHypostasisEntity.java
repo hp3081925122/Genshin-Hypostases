@@ -493,8 +493,6 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
         switchState(STATE_REVIVAL, 1200, "revival_dormant", true, false);
         this.entityData.set(MECHANISM_BAR_RATIO, 1.0F);
         this.playSound(SoundEvents.BEACON_ACTIVATE, 1.35F, 1.15F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.cryo_revival_start")
-                .withStyle(HypostasisElement.CRYO.chatColor));
     }
 
     public void dealFrostFruitLandingSplash(Vec3 pos) {
@@ -527,8 +525,6 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
         this.playSound(SoundEvents.GLASS_BREAK, 1.6F, 0.65F);
         this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.1F, 1.25F);
         HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.CRYO, this.position().add(0.0D, 1.3D, 0.0D), 3.0F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.cryo_shield_broken")
-                .withStyle(HypostasisElement.CRYO.chatColor));
         enterCoreExposureWindow(300);
     }
 

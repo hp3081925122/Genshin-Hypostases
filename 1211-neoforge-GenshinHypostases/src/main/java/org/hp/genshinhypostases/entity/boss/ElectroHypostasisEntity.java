@@ -612,8 +612,6 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
         switchState(STATE_REVIVAL, dur, "revival_dormant", true, false);
         this.entityData.set(MECHANISM_BAR_RATIO, remaining / 3.0F);
         this.playSound(SoundEvents.BEACON_ACTIVATE, 1.4F, 0.85F);
-        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.electro_revival_start")
-                .withStyle(HypostasisElement.ELECTRO.chatColor));
 
         for (int i = 0; i < remaining; i++) {
             double ang = (Math.PI * 2.0D * i) / remaining;

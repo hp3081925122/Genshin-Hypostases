@@ -201,8 +201,7 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             } else {
                 guLoss = 0.55F;
                 if (source.getEntity() instanceof ServerPlayer sp) {
-                    sp.displayClientMessage(Component.translatable("message.genshin_hypostases.pyro_shield_hint")
-                            .withStyle(HypostasisElement.HYDRO.chatColor), true);
+                    sendThrottledCombatHint(sp, "message.genshin_hypostases.pyro_shield_hint", HypostasisElement.HYDRO.chatColor);
                 }
             }
             damagePyroShieldGu(guLoss);
@@ -224,8 +223,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             this.reigniteFury = 0.0F;
             this.extinguishedCycleStep = 0;
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 1.3D, 0.0D), 2.4F);
-            broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.pyro_extinguished")
-                    .withStyle(HypostasisElement.HYDRO.chatColor));
             enterCoreExposureWindow(100);
         }
     }
@@ -558,8 +555,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.5D, 0.0D);
         if (st == 4) {
             this.playSound(SoundEvents.WITHER_SPAWN, 0.85F, 1.25F);
-            broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.pyro_nuke_warn")
-                    .withStyle(HypostasisElement.PYRO.chatColor));
         } else if (st < 52 && st % 8 == 0) {
             this.playSound(SoundEvents.FIRECHARGE_USE, 1.15F, 0.72F + st * 0.014F);
         } else if (st == 52) {
@@ -672,8 +667,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             spawnTinderRing(3, 72);
             this.playSound(SoundEvents.FIRECHARGE_USE, 1.35F, 0.90F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.4D, 0.0D), 1.85F);
-            broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.pyro_reignite_warn")
-                    .withStyle(HypostasisElement.PYRO.chatColor));
         } else if (st == 78 && !this.tindersResolvedThisCast) {
             resolveTinderFury(false);
         } else if (st >= 88) {
@@ -714,12 +707,8 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             setIgnitedShieldGu(IGNITED_SHIELD_MAX_GU);
             this.playSound(SoundEvents.WITHER_SPAWN, 0.90F, 1.15F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.4D, 0.0D), 3.0F);
-            broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.pyro_reignited")
-                    .withStyle(HypostasisElement.PYRO.chatColor));
             enterGuardCruise(10);
         } else if (disruptedEarly) {
-            broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.pyro_reignite_broken")
-                    .withStyle(HypostasisElement.HYDRO.chatColor));
             enterCoreExposureWindow(95);
         }
     }
