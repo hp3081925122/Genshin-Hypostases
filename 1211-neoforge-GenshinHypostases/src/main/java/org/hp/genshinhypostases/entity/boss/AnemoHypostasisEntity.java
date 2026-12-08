@@ -326,8 +326,6 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
             Vec3 hitCenter = this.position().add(getForwardFlat().scale(2.5D));
             this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.45F, 0.85F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, hitCenter.add(0.0D, 1.35D, 0.0D), 2.3F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO,
-                    hitCenter.add(0.0D, 1.2D, 0.0D), 4.6F, this.getYRot(), 0.0F, 165.0F);
             dealAreaSkillDamage(hitCenter, 4.6D, scaledRatio(RATIO_CLAP), 0.48D);
         } else if (st >= 42) {
             enterCoreExposureWindow();

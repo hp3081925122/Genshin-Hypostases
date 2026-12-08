@@ -481,8 +481,6 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             double gy = findGroundY(slamPos.x, slamPos.y, slamPos.z);
             this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.35F, 0.80F);
             this.playSound(SoundEvents.ANVIL_LAND, 1.35F, 0.72F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.GEO,
-                    this.position().add(0.0D, 1.7D, 0.0D), 4.8F, this.getYRot(), 80.0F, 135.0F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, new Vec3(slamPos.x, gy + 0.7D, slamPos.z), 2.8F);
             dealAreaSkillDamage(slamPos, 5.0D, scaledRatio(RATIO_HAMMER_BODY), 0.52D);
 

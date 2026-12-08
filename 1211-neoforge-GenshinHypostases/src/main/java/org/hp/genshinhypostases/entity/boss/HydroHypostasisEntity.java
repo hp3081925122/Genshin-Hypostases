@@ -408,8 +408,6 @@ public final class HydroHypostasisEntity extends AbstractHypostasisEntity {
             Vec3 slamCenter = this.waveSlamOrigin.add(this.waveSlamDir.scale(2.8D));
             double gy = findGroundY(slamCenter.x, this.getY(), slamCenter.z);
             this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.55F, 0.80F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.HYDRO,
-                    slamCenter.add(0.0D, 1.0D, 0.0D), 5.2F, this.getYRot(), 10.0F, 165.0F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO,
                     new Vec3(slamCenter.x, gy + 0.9D, slamCenter.z), 2.3F);
             dealAreaSkillDamage(slamCenter, 4.8D, wikiMul(0.666D), 0.44D);

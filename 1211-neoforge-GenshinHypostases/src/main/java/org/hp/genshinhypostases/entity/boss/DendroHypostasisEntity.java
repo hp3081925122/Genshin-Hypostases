@@ -95,6 +95,10 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
         return this.entityData.get(CONTRACTING_RING_RADIUS);
     }
 
+    public float getBurnedGapAngle() {
+        return this.entityData.get(RING_BURNED_GAP_ANGLE);
+    }
+
     // 供客户端 3D 荆棘壁渲染与服务端碰撞判定共享：检测某方位角是否落在玩家用火烧开的逃生缺口（±32°）内
     public boolean isAngleInBurnedGap(double angleRad) {
         float gap = this.entityData.get(RING_BURNED_GAP_ANGLE);

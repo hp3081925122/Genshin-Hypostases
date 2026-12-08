@@ -270,8 +270,6 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
                     }
                     this.playSound(SoundEvents.TRIDENT_RIPTIDE_2.value(), 1.2F, 1.25F);
                 }
-                HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.CRYO,
-                        this.position().add(0.0D, 1.25D, 0.0D), 3.6F, this.getYRot(), 88.0F, 180.0F);
             }
 
             // 场地半径安全回弹，防止冰轮高速翻滚冲出雪山场地引发脱战

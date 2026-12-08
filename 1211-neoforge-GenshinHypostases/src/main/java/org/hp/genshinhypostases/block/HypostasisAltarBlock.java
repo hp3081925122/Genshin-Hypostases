@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.hp.genshinhypostases.ModRegistry;
+import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.jetbrains.annotations.Nullable;
 
 // 无相场地中央「无相地脉复苏基座」方块：齐平镶嵌在七大无相圆盘祭坛正中心，支持玩家右键反复唤醒对应无相 Boss。
@@ -85,7 +86,7 @@ public final class HypostasisAltarBlock extends BaseEntityBlock {
             particle = switch (altar.getElement()) {
                 case ELECTRO -> ParticleTypes.PORTAL;
                 case ANEMO -> ParticleTypes.CLOUD;
-                case GEO -> ParticleTypes.WAX_ON;
+                case GEO -> HypostasisFxEntity.GEO_GOLD_DUST;
                 case CRYO -> ParticleTypes.SNOWFLAKE;
                 case PYRO -> ParticleTypes.FLAME;
                 case HYDRO -> ParticleTypes.SPLASH;

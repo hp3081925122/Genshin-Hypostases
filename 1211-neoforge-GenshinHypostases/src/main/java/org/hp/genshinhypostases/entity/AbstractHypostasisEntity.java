@@ -497,31 +497,19 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         }
     }
 
-    // 服务端向客户端同步细腻的原版元素火花/冰晶/风旋/烈焰粒子，与 3D 柔光几何特效虚实结合
+    // 服务端向客户端同步细腻的原版元素火花/冰晶/风旋/烈焰/砂尘/孢子粒子，与 3D 几何特效虚实结合
     private void emitServerCombatParticles() {
         if (!(this.level() instanceof ServerLevel sl) || this.getTarget() == null) {
             return;
         }
-        int interval = isOverdrivePhase() ? 2 : (isEnragedPhase() ? 3 : 5);
+        int interval = isOverdrivePhase() ? 3 : (isEnragedPhase() ? 4 : 6);
         if (this.tickCount % interval != 0) {
             return;
         }
-        ParticleOptions primary = switch (getElement()) {
-            case ELECTRO -> ParticleTypes.ELECTRIC_SPARK;
-            case ANEMO -> ParticleTypes.CLOUD;
-            case GEO -> ParticleTypes.WAX_ON;
-            case CRYO -> ParticleTypes.SNOWFLAKE;
-            case PYRO -> ParticleTypes.FLAME;
-            case HYDRO -> ParticleTypes.SPLASH;
-            case DENDRO -> ParticleTypes.CHERRY_LEAVES;
-        };
-        int count = isOverdrivePhase() ? 7 : (isEnragedPhase() ? 5 : 3);
+        ParticleOptions primary = HypostasisFxEntity.particleFor(getElement());
+        int count = isOverdrivePhase() ? 5 : (isEnragedPhase() ? 4 : 2);
         sl.sendParticles(primary, this.getX(), this.getY() + 1.25D, this.getZ(),
-                count, 0.85D, 0.75D, 0.85D, 0.06D);
-        if (isCoreExposed() || isEnragedPhase()) {
-            sl.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY() + 1.25D, this.getZ(),
-                    2, 0.45D, 0.45D, 0.45D, 0.03D);
-        }
+                count, 0.85D, 0.75D, 0.85D, 0.05D);
     }
 
     protected void updateServerBossBar() {

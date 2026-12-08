@@ -4,8 +4,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import org.joml.Vector3f;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -58,6 +60,12 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_GEO_STONE_STELE = 17;
     public static final int KIND_PYRO_BUTTERFLY = 18;
     public static final int KIND_HYDRO_DOLPHIN = 19;
+
+    // 岩元素琥珀金砂尘与草元素翠绿孢子尘（替代观感突兀的原版橙色涂蜡星点与粉色樱花瓣）
+    public static final DustParticleOptions GEO_GOLD_DUST =
+            new DustParticleOptions(new Vector3f(0.94F, 0.72F, 0.24F), 1.15F);
+    public static final DustParticleOptions DENDRO_SPORE_DUST =
+            new DustParticleOptions(new Vector3f(0.45F, 0.88F, 0.22F), 1.10F);
     public static final int KIND_HYDRO_WAVE_WALL = 20;
     public static final int KIND_HYDRO_RAINSTORM = 21;
     public static final int KIND_DENDRO_VINE_SPIKE = 22;
@@ -155,15 +163,15 @@ public final class HypostasisFxEntity extends Entity {
         return getKind() == KIND_PLAYER_ELEMENT_BOLT ? getElement() : null;
     }
 
-    private static ParticleOptions particleFor(HypostasisElement el) {
+    public static ParticleOptions particleFor(HypostasisElement el) {
         return switch (el) {
             case ELECTRO -> ParticleTypes.ELECTRIC_SPARK;
             case ANEMO -> ParticleTypes.CLOUD;
-            case GEO -> ParticleTypes.WAX_ON;
+            case GEO -> GEO_GOLD_DUST;
             case CRYO -> ParticleTypes.SNOWFLAKE;
             case PYRO -> ParticleTypes.FLAME;
             case HYDRO -> ParticleTypes.SPLASH;
-            case DENDRO -> ParticleTypes.CHERRY_LEAVES;
+            case DENDRO -> DENDRO_SPORE_DUST;
         };
     }
 
@@ -181,9 +189,8 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(MAX_LIFE, 16);
         level.addFreshEntity(fx);
         if (level instanceof ServerLevel sl) {
-            int cnt = Math.min(36, Math.round(10 * scale));
+            int cnt = Math.min(32, Math.round(10 * scale));
             sl.sendParticles(particleFor(el), pos.x, pos.y, pos.z, cnt, 0.35D * scale, 0.35D * scale, 0.35D * scale, 0.14D);
-            sl.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, Math.max(4, cnt / 3), 0.25D * scale, 0.25D * scale, 0.25D * scale, 0.08D);
         }
     }
 
@@ -934,7 +941,7 @@ public final class HypostasisFxEntity extends Entity {
             this.playSound(SoundEvents.DEEPSLATE_BREAK, 1.3F, 0.72F);
             this.playSound(SoundEvents.ANVIL_LAND, 0.95F, 0.85F);
             if (this.level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 1.2D, getZ(), 24, r * 0.45D, 1.3D, r * 0.45D, 0.14D);
+                sl.sendParticles(GEO_GOLD_DUST, getX(), getY() + 1.2D, getZ(), 24, r * 0.45D, 1.3D, r * 0.45D, 0.14D);
                 sl.sendParticles(ParticleTypes.CLOUD, getX(), getY() + 0.4D, getZ(), 10, r * 0.5D, 0.35D, r * 0.5D, 0.06D);
             }
             if (owner != null) {
@@ -965,7 +972,6 @@ public final class HypostasisFxEntity extends Entity {
             this.playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.9F, 1.35F);
             if (this.level() instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY() + 1.1D, getZ(), 22, r * 0.45D, 1.2D, r * 0.45D, 0.12D);
-                sl.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 1.4D, getZ(), 8, r * 0.25D, 1.0D, r * 0.25D, 0.06D);
             }
             if (owner != null) {
                 float dmg = owner.computeSkillDamage(this.dmgMultiplier);
@@ -989,7 +995,6 @@ public final class HypostasisFxEntity extends Entity {
                     : (getElement() == HypostasisElement.CRYO ? SoundEvents.GLASS_BREAK : SoundEvents.LIGHTNING_BOLT_IMPACT), 0.95F, 1.25F);
             if (this.level() instanceof ServerLevel sl) {
                 sl.sendParticles(particleFor(getElement()), getX(), getY() + 0.5D, getZ(), 26, r * 0.45D, 1.4D, r * 0.45D, 0.16D);
-                sl.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.4D, getZ(), 10, r * 0.35D, 1.1D, r * 0.35D, 0.09D);
             }
             if (owner != null) {
                 float dmg = owner.computeSkillDamage(this.dmgMultiplier);
@@ -1370,7 +1375,7 @@ public final class HypostasisFxEntity extends Entity {
         if (this.tickCount == VINE_SPIKE_WARN_TICKS) {
             this.playSound(SoundEvents.CHERRY_WOOD_PLACE, 1.25F, 0.85F);
             if (this.level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.CHERRY_LEAVES, getX(), getY() + 1.2D, getZ(), 18, 0.55D, 1.2D, 0.55D, 0.08D);
+                sl.sendParticles(DENDRO_SPORE_DUST, getX(), getY() + 1.2D, getZ(), 18, 0.55D, 1.2D, 0.55D, 0.08D);
             }
             if (owner != null) {
                 float dmg = owner.computeSkillDamage(this.dmgMultiplier * 0.40D);
@@ -1408,7 +1413,7 @@ public final class HypostasisFxEntity extends Entity {
         Vec3 vel = this.getDeltaMovement();
         if (!this.level().isClientSide) {
             if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
-                sl.sendParticles(ParticleTypes.CHERRY_LEAVES, cur.x, cur.y, cur.z, 3, 0.25D, 0.25D, 0.25D, 0.03D);
+                sl.sendParticles(DENDRO_SPORE_DUST, cur.x, cur.y, cur.z, 3, 0.25D, 0.25D, 0.25D, 0.03D);
             }
             // 优先检测是否砸中愈疗草芯：砸中即强制将其打回枯焦态！
             List<DendroPithEntity> hitPiths = this.level().getEntitiesOfClass(DendroPithEntity.class,

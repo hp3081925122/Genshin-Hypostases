@@ -230,8 +230,6 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
             this.playSound(SoundEvents.ANVIL_LAND, 1.25F, 0.75F);
             this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.85F, 1.35F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, hitCenter.add(0.0D, 1.15D, 0.0D), 2.0F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ELECTRO,
-                    this.position().add(0.0D, 1.25D, 0.0D), 4.0F, this.getYRot(), 90.0F, 95.0F);
 
             float dmg = computeSkillDamage(scaledRatio(RATIO_CLAP));
             AABB box = this.getBoundingBox().inflate(5.2D, 2.2D, 5.2D);
@@ -312,8 +310,6 @@ public final class ElectroHypostasisEntity extends AbstractHypostasisEntity {
         Vec3 hitPos = this.position().add(fwd.scale(2.4D));
         this.playSound(SoundEvents.ANVIL_LAND, 1.0F, 0.92F);
         HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ELECTRO, hitPos.add(0.0D, 0.9D, 0.0D), 1.65F);
-        HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ELECTRO,
-                this.position().add(0.0D, 1.1D, 0.0D), 3.5F, this.getYRot(), 0.0F, 115.0F);
         dealAreaSkillDamage(hitPos, 3.9D, scaledRatio(RATIO_RPS_ROCK), 0.38D);
         for (int d = 4; d <= 8; d += 2) {
             Vec3 sp = this.position().add(fwd.scale(d));

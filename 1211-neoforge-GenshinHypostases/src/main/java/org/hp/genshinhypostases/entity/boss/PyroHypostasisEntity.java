@@ -386,8 +386,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.4D, 0.0D);
             this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.15F, 1.0F);
             Vec3 gorePos = this.position().add(getForwardFlat().scale(2.2D));
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.PYRO, gorePos.add(0.0D, 1.2D, 0.0D),
-                    3.8F, this.getYRot(), -68.0F, 145.0F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, gorePos.add(0.0D, 1.0D, 0.0D), 1.85F);
             dealAreaSkillDamage(gorePos, 4.0D, wikiMul(1.00D), 0.44D);
         } else if (st >= 32 && st <= 52) {
@@ -417,8 +415,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
             this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.3F, 0.85F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.0D, 0.0D), 2.25F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.1D, 0.0D),
-                    4.6F, this.getYRot(), 0.0F, 175.0F);
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.PYRO,
                     new Vec3(this.getX(), gy, this.getZ()), 6.5F, wikiMul(0.65D));
             dealAreaSkillDamage(this.position(), 4.8D, wikiMul(1.00D), 0.46D);
@@ -662,8 +658,6 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
         if (st == 18) {
             Vec3 hit = this.position().add(getForwardFlat().scale(2.4D));
             this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.15F, 0.96F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.PYRO,
-                    this.position().add(0.0D, 1.35D, 0.0D), 4.2F, this.getYRot(), 14.0F, 150.0F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, hit.add(0.0D, 0.9D, 0.0D), 1.9F);
             dealAreaSkillDamage(hit, 4.1D, wikiMul(1.00D), 0.44D);
         } else if (st >= 42) {
