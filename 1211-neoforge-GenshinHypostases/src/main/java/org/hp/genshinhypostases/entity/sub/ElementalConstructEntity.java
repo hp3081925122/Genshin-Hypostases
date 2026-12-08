@@ -11,6 +11,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
@@ -48,6 +50,8 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
             SynchedEntityData.defineId(ElementalConstructEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> OWNER_ID =
             SynchedEntityData.defineId(ElementalConstructEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> INFUSED_ELEMENT_ORD =
+            SynchedEntityData.defineId(ElementalConstructEntity.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     private int maxLife = 300;
@@ -66,11 +70,23 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
     }
 
     public static ElementalConstructEntity spawnAnemoWindOrb(Level level, AbstractHypostasisEntity owner, Vec3 pos, int lifeTicks) {
+        return spawnAnemoWindOrb(level, owner, pos, lifeTicks, HypostasisElement.ANEMO);
+    }
+
+    public static ElementalConstructEntity spawnAnemoWindOrb(Level level, AbstractHypostasisEntity owner, Vec3 pos,
+                                                             int lifeTicks, HypostasisElement infusedElement) {
         ElementalConstructEntity e = new ElementalConstructEntity(ModRegistry.ELEMENTAL_CONSTRUCT.get(), level);
         e.moveTo(pos.x, pos.y, pos.z, 0.0F, 0.0F);
         e.entityData.set(CONSTRUCT_TYPE, TYPE_ANEMO_WIND_ORB);
         e.entityData.set(OWNER_ID, owner.getId());
+        e.entityData.set(INFUSED_ELEMENT_ORD, infusedElement.ordinal());
         e.maxLife = lifeTicks;
+        if (infusedElement != HypostasisElement.ANEMO) {
+            e.setCustomName(Component.translatable("entity.genshin_hypostases.anemo_wind_orb.infused",
+                    Component.translatable("element.genshin_hypostases." + infusedElement.id))
+                    .withStyle(infusedElement.chatColor));
+            e.setCustomNameVisible(true);
+        }
         level.addFreshEntity(e);
         return e;
     }
@@ -106,6 +122,7 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         super.defineSynchedData(builder);
         builder.define(CONSTRUCT_TYPE, TYPE_ANEMO_WIND_ORB);
         builder.define(OWNER_ID, -1);
+        builder.define(INFUSED_ELEMENT_ORD, HypostasisElement.ANEMO.ordinal());
     }
 
     public int getConstructType() {
@@ -114,6 +131,10 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
 
     public int getOwnerId() {
         return this.entityData.get(OWNER_ID);
+    }
+
+    public HypostasisElement getInfusedElement() {
+        return HypostasisElement.byOrdinal(this.entityData.get(INFUSED_ELEMENT_ORD));
     }
 
     @Override
@@ -129,13 +150,15 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
             return;
         }
 
-        // 风晶球：玩家腾空靠近触碰即刻收集！
+        // 风晶球：玩家腾空靠近触碰即刻收集，反馈对应元素微粒爆发与短时疾风加速增益
         if (getConstructType() == TYPE_ANEMO_WIND_ORB) {
             List<Player> touching = this.level().getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(0.95D),
                     p -> p.isAlive() && !p.isSpectator());
             if (!touching.isEmpty()) {
+                Player collector = touching.getFirst();
+                collector.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 0, true, false));
                 this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2F, 1.5F);
-                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position(), 0.9F);
+                HypostasisFxEntity.spawnBurst(this.level(), getInfusedElement(), this.position(), 0.95F);
                 if (owner instanceof AnemoHypostasisEntity anemo) {
                     anemo.onWindOrbCollectedByPlayer(this.getUUID());
                 }
@@ -169,10 +192,13 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         if (cType == TYPE_ANEMO_WIND_ORB) {
             // 远程弓箭或共鸣弹射击风晶球也可将其击散收集
             Entity owner = this.level().getEntity(getOwnerId());
+            if (source.getEntity() instanceof Player collector) {
+                collector.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 0, true, false));
+            }
             if (owner instanceof AnemoHypostasisEntity anemo) {
                 anemo.onWindOrbCollectedByPlayer(this.getUUID());
             }
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position(), 0.9F);
+            HypostasisFxEntity.spawnBurst(this.level(), getInfusedElement(), this.position(), 0.95F);
             this.discard();
             return true;
         }
@@ -229,12 +255,16 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
         compound.putInt("ConstructType", getConstructType());
+        compound.putInt("InfusedElement", this.entityData.get(INFUSED_ELEMENT_ORD));
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
         this.entityData.set(CONSTRUCT_TYPE, compound.getInt("ConstructType"));
+        if (compound.contains("InfusedElement")) {
+            this.entityData.set(INFUSED_ELEMENT_ORD, compound.getInt("InfusedElement"));
+        }
     }
 
     @Override

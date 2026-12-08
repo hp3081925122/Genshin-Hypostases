@@ -3,6 +3,7 @@ package org.hp.genshinhypostases.entity.sub;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -21,6 +22,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -28,6 +31,7 @@ import org.hp.genshinhypostases.GenshinHypostasesConfig;
 import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.ModRegistry;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.AnemoHypostasisEntity;
 import org.jetbrains.annotations.Nullable;
 
 // 七元素多用途世界特效、弹体、挥砍弧光与场地危险领域实体：
@@ -288,6 +292,12 @@ public final class HypostasisFxEntity extends Entity {
     }
 
     public static void spawnMovingTornado(Level level, AbstractHypostasisEntity owner, Vec3 startGround, Vec3 driftVel, int lifeTicks) {
+        spawnMovingTornado(level, owner, owner.getElement(), startGround, driftVel, lifeTicks,
+                GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+    }
+
+    public static void spawnMovingTornado(Level level, AbstractHypostasisEntity owner, HypostasisElement element,
+                                          Vec3 startGround, Vec3 driftVel, int lifeTicks, double multiplier) {
         if (level.isClientSide) {
             return;
         }
@@ -295,11 +305,11 @@ public final class HypostasisFxEntity extends Entity {
         fx.setPos(startGround.x, startGround.y, startGround.z);
         fx.setDeltaMovement(driftVel);
         fx.entityData.set(KIND, KIND_MOVING_TORNADO);
-        fx.entityData.set(ELEMENT_ORD, owner.getElement().ordinal());
+        fx.entityData.set(ELEMENT_ORD, element.ordinal());
         fx.entityData.set(OWNER_ID, owner.getId());
         fx.entityData.set(PARAM, 2.05F);
         fx.entityData.set(MAX_LIFE, lifeTicks);
-        fx.dmgMultiplier = GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get();
+        fx.dmgMultiplier = multiplier;
         level.addFreshEntity(fx);
     }
 
@@ -397,11 +407,12 @@ public final class HypostasisFxEntity extends Entity {
             }
         }
         if (!this.level().isClientSide && this.tickCount >= getMaxLife()) {
-            if (getKind() == KIND_MOVING_TORNADO && getElement() == HypostasisElement.ANEMO) {
+            if (getKind() == KIND_MOVING_TORNADO) {
                 AbstractHypostasisEntity owner = resolveBossOwner();
-                if (owner != null && owner.isAlive() && !owner.isInRevivalPhase()) {
-                    ElementalConstructEntity.spawnAnemoWindOrb(this.level(), owner, this.position().add(0.0D, 3.8D, 0.0D), 280);
-                    spawnUpwardWindField(this.level(), this.position(), 260);
+                if (owner instanceof AnemoHypostasisEntity && owner.isAlive() && !owner.isInRevivalPhase()) {
+                    ElementalConstructEntity.spawnAnemoWindOrb(this.level(), owner,
+                            this.position().add(0.0D, 3.8D, 0.0D), 280, getElement());
+                    spawnUpwardWindField(this.level(), this.position(), 240);
                 }
             }
             this.discard();
@@ -515,7 +526,7 @@ public final class HypostasisFxEntity extends Entity {
             double dist = Math.sqrt(dx * dx + dz * dz);
             if (dist >= curR - band && dist <= curR + band && v.getY() <= getY() + 1.18D) {
                 this.hitTargets.add(v.getId());
-                owner.inflictHypostasisDamage(v, this, dmg, 0.38D, -dx, -dz);
+                owner.inflictElementalHypostasisDamage(v, this, dmg, 0.38D, -dx, -dz, getElement(), false);
             }
         }
     }
@@ -542,7 +553,27 @@ public final class HypostasisFxEntity extends Entity {
         Vec3 vel = this.getDeltaMovement();
         if (!this.level().isClientSide) {
             AbstractHypostasisEntity owner = resolveBossOwner();
-            if (owner != null && owner.getTarget() != null && owner.getTarget().isAlive()) {
+            if (owner instanceof AnemoHypostasisEntity) {
+                // 无相之风龙卷呈游走盘旋轨迹，并检测火/水/雷/冰元素转化染色
+                if (this.tickCount % 14 == 0) {
+                    double turn = (this.random.nextDouble() - 0.5D) * 0.85D;
+                    double c = Math.cos(turn);
+                    double s = Math.sin(turn);
+                    vel = new Vec3(vel.x * c - vel.z * s, 0.0D, vel.x * s + vel.z * c);
+                    double spd = Mth.clamp(vel.length(), 0.14D, 0.22D);
+                    if (vel.lengthSqr() > 1.0E-5D) {
+                        vel = vel.normalize().scale(spd);
+                    }
+                    Vec3 toBoss = new Vec3(owner.getX() - getX(), 0.0D, owner.getZ() - getZ());
+                    if (toBoss.lengthSqr() > 17.5D * 17.5D) {
+                        vel = toBoss.normalize().scale(0.18D);
+                    }
+                    this.setDeltaMovement(vel);
+                }
+                if (getElement() == HypostasisElement.ANEMO && this.tickCount % 4 == 0) {
+                    tryAbsorbTornadoElement();
+                }
+            } else if (owner != null && owner.getTarget() != null && owner.getTarget().isAlive()) {
                 Vec3 toT = new Vec3(owner.getTarget().getX() - getX(), 0.0D, owner.getTarget().getZ() - getZ());
                 if (toT.lengthSqr() > 0.25D) {
                     double spd = Math.max(0.17D, vel.length());
@@ -558,7 +589,8 @@ public final class HypostasisFxEntity extends Entity {
                 AABB box = new AABB(getX() - r, getY() - 0.5D, getZ() - r, getX() + r, getY() + 4.8D, getZ() + r);
                 float dmg = owner.computeSkillDamage(this.dmgMultiplier);
                 for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
-                    if (owner.inflictHypostasisDamage(v, this, dmg, 0.20D, getX() - v.getX(), getZ() - v.getZ())) {
+                    if (owner.inflictElementalHypostasisDamage(v, this, dmg, 0.20D,
+                            getX() - v.getX(), getZ() - v.getZ(), getElement(), false)) {
                         v.setDeltaMovement(v.getDeltaMovement().x, 0.40D, v.getDeltaMovement().z);
                         v.hurtMarked = true;
                     }
@@ -566,6 +598,75 @@ public final class HypostasisFxEntity extends Entity {
             }
         }
         this.setPos(getX() + vel.x, getY(), getZ() + vel.z);
+    }
+
+    // 还原无相之风龙卷元素转化优先级（火 > 水 > 雷 > 冰）：接触玩家共鸣弹、场地火/水/雷/冰方块或附着目标后染色。
+    private void tryAbsorbTornadoElement() {
+        HypostasisElement absorbed = null;
+        AABB boltBox = this.getBoundingBox().inflate(2.5D, 3.0D, 2.5D);
+        for (HypostasisFxEntity fx : this.level().getEntitiesOfClass(HypostasisFxEntity.class, boltBox,
+                e -> e.isAlive() && e.getKind() == KIND_PLAYER_ELEMENT_BOLT)) {
+            HypostasisElement el = fx.getElement();
+            if (el == HypostasisElement.PYRO || el == HypostasisElement.HYDRO
+                    || el == HypostasisElement.ELECTRO || el == HypostasisElement.CRYO) {
+                absorbed = pickHigherAbsorptionPriority(absorbed, el);
+            }
+        }
+        if (absorbed == null) {
+            BlockPos center = this.blockPosition();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        BlockState st = this.level().getBlockState(center.offset(dx, dy, dz));
+                        if (st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.LAVA)
+                                || st.is(Blocks.CAMPFIRE) || st.is(Blocks.SOUL_CAMPFIRE) || st.is(Blocks.MAGMA_BLOCK)) {
+                            absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.PYRO);
+                        } else if (st.is(Blocks.WATER)) {
+                            absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.HYDRO);
+                        } else if (st.is(Blocks.LIGHTNING_ROD)) {
+                            absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.ELECTRO);
+                        } else if (st.is(Blocks.ICE) || st.is(Blocks.PACKED_ICE) || st.is(Blocks.BLUE_ICE)
+                                || st.is(Blocks.POWDER_SNOW) || st.is(Blocks.SNOW_BLOCK)) {
+                            absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.CRYO);
+                        }
+                    }
+                }
+            }
+        }
+        if (absorbed == null) {
+            AABB entBox = this.getBoundingBox().inflate(2.2D, 3.0D, 2.2D);
+            for (LivingEntity le : this.level().getEntitiesOfClass(LivingEntity.class, entBox, LivingEntity::isAlive)) {
+                if (le.isOnFire()) {
+                    absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.PYRO);
+                } else if (le.isInWaterOrRain()) {
+                    absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.HYDRO);
+                } else if (le.getTicksFrozen() > 20) {
+                    absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.CRYO);
+                }
+            }
+        }
+        if (absorbed != null) {
+            this.entityData.set(ELEMENT_ORD, absorbed.ordinal());
+            this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.1F, 1.35F);
+            spawnBurst(this.level(), absorbed, this.position().add(0.0D, 1.8D, 0.0D), 1.35F);
+        }
+    }
+
+    private static HypostasisElement pickHigherAbsorptionPriority(@Nullable HypostasisElement cur, HypostasisElement candidate) {
+        if (cur == null) {
+            return candidate;
+        }
+        return absorptionRank(candidate) < absorptionRank(cur) ? candidate : cur;
+    }
+
+    private static int absorptionRank(HypostasisElement el) {
+        return switch (el) {
+            case PYRO -> 0;
+            case HYDRO -> 1;
+            case ELECTRO -> 2;
+            case CRYO -> 3;
+            default -> 9;
+        };
     }
 
     private void tickHazardZone() {

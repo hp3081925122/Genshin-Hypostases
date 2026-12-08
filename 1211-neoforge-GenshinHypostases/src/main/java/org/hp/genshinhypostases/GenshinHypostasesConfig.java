@@ -42,6 +42,7 @@ public final class GenshinHypostasesConfig {
     public static final ModConfigSpec.DoubleValue ULTIMATE_SKILL_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue PROJECTILE_SKILL_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue ELECTRO_WIKI_DAMAGE_SCALE;
+    public static final ModConfigSpec.DoubleValue ANEMO_WIKI_DAMAGE_SCALE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -130,6 +131,9 @@ public final class GenshinHypostasesConfig {
         ELECTRO_WIKI_DAMAGE_SCALE = builder
                 .comment("无相之雷精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.35）")
                 .defineInRange("electro_wiki_damage_scale", 1.35D, 0.2D, 20.0D);
+        ANEMO_WIKI_DAMAGE_SCALE = builder
+                .comment("无相之风精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
+                .defineInRange("anemo_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
         builder.pop();
 
         SPEC = builder.build();

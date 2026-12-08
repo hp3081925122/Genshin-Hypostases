@@ -254,6 +254,16 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     // 混合结算物理重击与元素魔法穿透伤害（总和严格等于基础攻击力*倍率），并附加元素压制异常状态。
     public boolean inflictHypostasisDamage(LivingEntity victim, @Nullable Entity directSource, float totalDamage,
                                            double knockbackStrength, double rx, double rz) {
+        return inflictElementalHypostasisDamage(victim, directSource, totalDamage, knockbackStrength, rx, rz, getElement(), false);
+    }
+
+    // 支持指定附着元素类型（如无相之风龙卷/脉冲染色后的火水冰雷伤害）以及穿透短暂无敌帧的终结爆发判定。
+    public boolean inflictElementalHypostasisDamage(LivingEntity victim, @Nullable Entity directSource, float totalDamage,
+                                                    double knockbackStrength, double rx, double rz,
+                                                    HypostasisElement afflictionElement, boolean bypassShortInvul) {
+        if (bypassShortInvul) {
+            victim.invulnerableTime = 0;
+        }
         float pierceRatio = GenshinHypostasesConfig.ELEMENTAL_PIERCE_RATIO.get().floatValue();
         float physPart = totalDamage * (1.0F - pierceRatio);
         float elemPart = totalDamage * pierceRatio;
@@ -274,7 +284,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
         if (hitPhys || hitElem) {
             applyControlledKnockback(victim, knockbackStrength, rx, rz);
-            applyElementalAffliction(victim);
+            applyElementalAfflictionFor(victim, afflictionElement);
             return true;
         }
         return false;
@@ -307,7 +317,11 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     }
 
     protected void applyElementalAffliction(LivingEntity victim) {
-        switch (getElement()) {
+        applyElementalAfflictionFor(victim, getElement());
+    }
+
+    protected void applyElementalAfflictionFor(LivingEntity victim, HypostasisElement element) {
+        switch (element) {
             case ELECTRO -> victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 25, 0, true, true));
             case ANEMO -> {
                 Vec3 dv = victim.getDeltaMovement();

@@ -1,5 +1,6 @@
 package org.hp.genshinhypostases.entity.boss;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -8,6 +9,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
@@ -22,17 +25,40 @@ import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.jetbrains.annotations.Nullable;
 
-// 无相之风（代号：贝特 Beth）：高密度压制版 BWIKI 全套技能、风场与高空风晶球机制。
-// 技能包含：风蝶双连月牙风暴斩（宽幅新月剑气+9道高速风刃+双层爆裂风浪）、强力向心真空风暴（内吸风晶弹幕+全屏飓风大爆破）、四龙卷围猎阵（同步点射风刃）、风晶虹吸连环风暴。
+// 无相之风（代号：贝特 Beth）：完整还原原神 7 大标准招式、精确 % ATK 倍率、元素转化与 1:1 动画对拍。
+// 招式清单：风蝶俯冲（上升风爆击飞→巨型风刃追击）、真空坍缩（牵引露核持续伤→不可闪避内爆）、拍掌（巨型风壳墙90度合掌）、
+// 风陨坠落（全程露核连降3块风陨并留上升风场，收招不露核）、风弹连射（菱形阵吸入连射3发风爆弹）、
+// 狂风龙卷（回中螺旋升空召中心龙卷+8道可元素转化游走龙卷）、元素脉冲爆发（穹顶吸收最多3枚元素球释放对应属性全屏冲击波）、
+// 复苏阶段「风之重塑」（5%血回中清旧球、召4枚高空风球+风场、限时15秒，每留1球回15%血；吃光4球仍残血复活一次后失去复苏能力）。
 public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
-    public static final int STATE_BUTTERFLY_CLAP = 10;
+    public static final int STATE_CRYSTALFLY = 10;
     public static final int STATE_VACUUM_STORM = 11;
     public static final int STATE_TORNADO_SUMMON = 12;
     public static final int STATE_ORB_ABSORB_PULSE = 13;
+    public static final int STATE_METEORS = 14;
+    public static final int STATE_MISSILES = 15;
+    public static final int STATE_CLAP = 16;
 
-    private int absorbedOrbPulses = 1;
-    private int collectedRevivalOrbsTotal = 0;
+    // 严格对照《无相系列全招式与动画设计参考》无相之风原版 % ATK 倍率
+    private static final double RATIO_CRYSTALFLY_ERUPTION = 1.00D;
+    private static final double RATIO_CRYSTALFLY_BLADE = 1.00D;
+    private static final double RATIO_VACUUM_DOT = 0.25D;
+    private static final double RATIO_VACUUM_IMPLOSION = 1.50D;
+    private static final double RATIO_CLAP = 1.00D;
+    private static final double RATIO_METEOR = 1.00D;
+    private static final double RATIO_MISSILE = 0.75D;
+    private static final double RATIO_TORNADO_CENTER = 0.25D;
+    private static final double RATIO_TORNADO_OUTER = 0.75D;
+    private static final double RATIO_BURST_DOME = 0.10D;
+    private static final double RATIO_BURST_WAVE = 1.00D;
+
+    private final List<HypostasisElement> absorbedOrbElements = new ArrayList<>();
+    private final Vec3[] meteorDropPoints = new Vec3[3];
+    private final Set<UUID> activeRevivalOrbIds = new HashSet<>();
     private final Set<UUID> countedRevivalOrbs = new HashSet<>();
+    private int collectedRevivalOrbsTotal = 0;
+    private boolean revivalExhausted = false;
+    private int lastSkillId = -1;
 
     public AnemoHypostasisEntity(EntityType<? extends AnemoHypostasisEntity> type, Level level) {
         super(type, level, HypostasisElement.ANEMO);
@@ -53,26 +79,103 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
         return ModRegistry.HURRICANE_SEED.get();
     }
 
+    // 按 Wiki 原版倍率 × 无相之风配置缩放基数换算为统一技能倍率，最终再乘以实体当前基础攻击力与阶段增幅。
+    private double scaledRatio(double wikiRatio) {
+        return wikiRatio * GenshinHypostasesConfig.ANEMO_WIKI_DAMAGE_SCALE.get();
+    }
+
     @Override
     protected void selectAndStartNextSkill(LivingEntity target, double distSqr) {
-        List<ElementalConstructEntity> fieldOrbs = findActiveWindOrbs(26.0D);
+        List<ElementalConstructEntity> fieldOrbs = findActiveWindOrbs(30.0D);
         int pick;
-        if (!fieldOrbs.isEmpty() && this.skillCursor % 2 == 1) {
+        if (!fieldOrbs.isEmpty() && this.lastSkillId != STATE_ORB_ABSORB_PULSE
+                && (fieldOrbs.size() >= 2 || this.skillCursor % 2 == 1)) {
             pick = STATE_ORB_ABSORB_PULSE;
+        } else if (distSqr <= 42.0D) {
+            int[] closePool = {
+                    STATE_CLAP, STATE_VACUUM_STORM, STATE_CRYSTALFLY,
+                    STATE_TORNADO_SUMMON, STATE_METEORS, STATE_MISSILES
+            };
+            pick = closePool[this.skillCursor % closePool.length];
         } else {
-            int[] pool = {STATE_BUTTERFLY_CLAP, STATE_VACUUM_STORM, STATE_TORNADO_SUMMON, STATE_BUTTERFLY_CLAP};
-            pick = pool[this.skillCursor % pool.length];
+            int[] farPool = {
+                    STATE_CRYSTALFLY, STATE_MISSILES, STATE_METEORS,
+                    STATE_TORNADO_SUMMON, STATE_VACUUM_STORM, STATE_CLAP
+            };
+            pick = farPool[this.skillCursor % farPool.length];
         }
         this.skillCursor++;
+        this.lastSkillId = pick;
 
         switch (pick) {
-            case STATE_BUTTERFLY_CLAP -> switchState(STATE_BUTTERFLY_CLAP, 48, "butterfly_clap", false, false);
-            case STATE_VACUUM_STORM -> switchState(STATE_VACUUM_STORM, 78, "vacuum_storm", false, false);
-            case STATE_TORNADO_SUMMON -> switchState(STATE_TORNADO_SUMMON, 62, "tornado_summon", false, false);
-            default -> {
-                this.absorbedOrbPulses = 2;
-                switchState(STATE_ORB_ABSORB_PULSE, 68, "orb_absorb_pulse", false, false);
+            case STATE_CRYSTALFLY -> {
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_CRYSTALFLY, 64, "crystalfly", false, false);
             }
+            case STATE_VACUUM_STORM -> {
+                if (distSqr > 64.0D) {
+                    blinkNearTarget(target, 4.2D);
+                }
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_VACUUM_STORM, 78, "vacuum", false, false);
+            }
+            case STATE_CLAP -> {
+                if (distSqr > 36.0D) {
+                    blinkNearTarget(target, 3.6D);
+                }
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_CLAP, 42, "clap", false, false);
+            }
+            case STATE_METEORS -> {
+                for (int i = 0; i < this.meteorDropPoints.length; i++) {
+                    this.meteorDropPoints[i] = null;
+                }
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_METEORS, 72, "meteors", false, false);
+            }
+            case STATE_MISSILES -> {
+                faceEntitySmooth(target, 180.0F);
+                switchState(STATE_MISSILES, 62, "missiles", false, false);
+            }
+            case STATE_TORNADO_SUMMON -> {
+                teleportToArenaCenter();
+                switchState(STATE_TORNADO_SUMMON, 84, "tornadoes", false, false);
+            }
+            default -> {
+                this.absorbedOrbElements.clear();
+                if (distSqr > 49.0D) {
+                    blinkNearTarget(target, 5.5D);
+                }
+                switchState(STATE_ORB_ABSORB_PULSE, 68, "vacuum_burst", false, false);
+            }
+        }
+    }
+
+    private void blinkNearTarget(LivingEntity target, double idealDist) {
+        Vec3 oldPos = this.position().add(0.0D, 1.2D, 0.0D);
+        double ang = Math.atan2(this.getZ() - target.getZ(), this.getX() - target.getX())
+                + (this.random.nextDouble() - 0.5D) * 0.7D;
+        double tx = target.getX() + Math.cos(ang) * idealDist;
+        double tz = target.getZ() + Math.sin(ang) * idealDist;
+        double ty = findGroundY(tx, target.getY(), tz);
+        HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.ANEMO, oldPos, new Vec3(tx, ty + 1.2D, tz));
+        this.moveTo(tx, ty, tz, this.getYRot(), 0.0F);
+        faceEntitySmooth(target, 180.0F);
+        this.playSound(SoundEvents.BREEZE_SLIDE, 1.25F, 1.15F);
+    }
+
+    private void teleportToArenaCenter() {
+        if (this.arenaHomePos == null) {
+            return;
+        }
+        double cx = this.arenaHomePos.getX() + 0.5D;
+        double cz = this.arenaHomePos.getZ() + 0.5D;
+        double cy = findGroundY(cx, this.arenaHomePos.getY(), cz);
+        if (this.distanceToSqr(cx, cy, cz) > 4.0D) {
+            Vec3 oldPos = this.position().add(0.0D, 1.2D, 0.0D);
+            HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.ANEMO, oldPos, new Vec3(cx, cy + 1.2D, cz));
+            this.moveTo(cx, cy, cz, this.getYRot(), 0.0F);
+            this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.15F, 1.3F);
         }
     }
 
@@ -86,165 +189,298 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     protected void tickActiveSkill(int stateId, int st, @Nullable LivingEntity target) {
         switch (stateId) {
-            case STATE_BUTTERFLY_CLAP -> tickButterflyClap(st, target);
+            case STATE_CRYSTALFLY -> tickCrystalfly(st, target);
             case STATE_VACUUM_STORM -> tickVacuumStorm(st, target);
+            case STATE_CLAP -> tickClap(st, target);
+            case STATE_METEORS -> tickMeteors(st, target);
+            case STATE_MISSILES -> tickMissiles(st, target);
             case STATE_TORNADO_SUMMON -> tickTornadoSummon(st, target);
             case STATE_ORB_ABSORB_PULSE -> tickOrbAbsorbPulse(st, target);
             default -> enterCoreExposureWindow();
         }
     }
 
-    // 风蝶双连风暴斩：第 14 刻挥出巨幅青翠新月风弧+7~9道高速风刃，第 32 刻双翼合拍爆发巨型疾风气浪与追踪风压！
-    private void tickButterflyClap(int st, @Nullable LivingEntity target) {
+    // 1. 风蝶俯冲（Crystalfly，64刻 = 3.2s）：
+    //    第 18 刻振翅下拍在目标脚下引爆上升风爆（100% ATK 并击飞滞空）；
+    //    第 39 刻双翼向前横劈放出巨型月牙风刃与宽幅疾风斩波追击（100% ATK）。
+    private void tickCrystalfly(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (target != null && st < 30) {
-            faceEntitySmooth(target, 32.0F);
+        if (target != null && (st < 18 || (st >= 24 && st < 38))) {
+            faceEntitySmooth(target, 28.0F);
         }
-        if (st == 14) {
-            this.playSound(SoundEvents.BREEZE_SHOOT, 1.35F, 1.05F);
+        if (st == 10) {
+            this.playSound(SoundEvents.BREEZE_INHALE, 1.25F, 1.15F);
+        } else if (st == 18) {
+            Vec3 eruptPos = target != null
+                    ? new Vec3(target.getX(), findGroundY(target.getX(), target.getY(), target.getZ()), target.getZ())
+                    : this.position().add(getForwardFlat().scale(5.5D));
+            this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.4F, 0.95F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, eruptPos.add(0.0D, 1.2D, 0.0D), 2.35F);
+            HypostasisFxEntity.spawnUpwardWindField(this.level(), eruptPos, 65);
+            double r = 3.6D;
+            float dmg = computeSkillDamage(scaledRatio(RATIO_CRYSTALFLY_ERUPTION));
+            AABB box = new AABB(eruptPos.x - r, eruptPos.y - 0.8D, eruptPos.z - r,
+                    eruptPos.x + r, eruptPos.y + 4.5D, eruptPos.z + r);
+            for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, this::isValidCombatTarget)) {
+                double dx = v.getX() - eruptPos.x;
+                double dz = v.getZ() - eruptPos.z;
+                if (dx * dx + dz * dz <= r * r) {
+                    if (inflictHypostasisDamage(v, this, dmg, 0.24D, -dx, -dz)) {
+                        // 命中后将目标吹飞滞空，衔接第二段巨型风刃追击
+                        v.setDeltaMovement(v.getDeltaMovement().x * 0.5D, 0.66D, v.getDeltaMovement().z * 0.5D);
+                        v.hurtMarked = true;
+                        v.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 30, 0, true, false));
+                    }
+                }
+            }
+        } else if (st == 39) {
+            this.playSound(SoundEvents.BREEZE_SHOOT, 1.5F, 0.82F);
             float baseYaw = this.getYRot();
-            Vec3 muzzle = this.position().add(0.0D, 1.45D, 0.0D);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO, muzzle, 4.8F, baseYaw, 10.0F, 160.0F);
-            int halfCount = isEnragedPhase() ? 4 : 3;
-            for (int i = -halfCount; i <= halfCount; i++) {
-                float rad = (baseYaw + i * 11.5F) * Mth.DEG_TO_RAD;
-                Vec3 dir = new Vec3(-Mth.sin(rad), 0.01D, Mth.cos(rad)).normalize().scale(1.16D);
+            Vec3 muzzle = this.position().add(0.0D, 2.0D, 0.0D);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO, muzzle, 5.8F, baseYaw, 8.0F, 170.0F);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO, muzzle, 5.4F, baseYaw, -10.0F, 150.0F);
+            Vec3 aimDir = target != null
+                    ? target.getEyePosition().subtract(muzzle).normalize()
+                    : getForwardFlat();
+            double bladeMult = scaledRatio(RATIO_CRYSTALFLY_BLADE);
+            for (int i = -2; i <= 2; i++) {
+                float yawOff = i * 9.5F * Mth.DEG_TO_RAD;
+                double c = Math.cos(yawOff);
+                double s = Math.sin(yawOff);
+                Vec3 dir = new Vec3(aimDir.x * c - aimDir.z * s, aimDir.y * 0.85D, aimDir.x * s + aimDir.z * c)
+                        .normalize().scale(1.25D);
                 HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ANEMO,
-                        muzzle, dir, null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get(), 1.15F);
+                        muzzle, dir, i == 0 ? target : null, bladeMult, i == 0 ? 1.55F : 1.25F);
             }
-            dealAreaSkillDamage(this.position().add(getForwardFlat().scale(2.6D)), 4.2D,
-                    GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get(), 0.44D);
-        } else if (st == 32) {
-            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.3F, 0.9F);
-            Vec3 center = this.position().add(0.0D, 1.3D, 0.0D);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, center, 2.15F);
-            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO, center, 4.5F, this.getYRot(), -12.0F, 170.0F);
-            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.ANEMO,
-                    new Vec3(this.getX(), gy, this.getZ()), 13.5F, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get());
-            if (target != null) {
-                double tgy = findGroundY(target.getX(), target.getY(), target.getZ());
-                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ANEMO,
-                        new Vec3(target.getX(), tgy, target.getZ()), 2.3F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            }
-        } else if (st >= 48) {
+            dealAreaSkillDamage(this.position().add(getForwardFlat().scale(3.2D)), 4.6D, bladeMult, 0.42D);
+        } else if (st >= 64) {
             enterCoreExposureWindow();
         }
     }
 
-    // 高天真空风暴：强风向心牵引 + 外圈向内切割风晶弹 + 第 60 刻巨型飓风大爆破与全屏冲击波！
+    // 2. 真空坍缩（Vacuum，78刻 = 3.9s）：
+    //    第 8~55 刻外壳张开旋转吸风环并【暴露核心】，强牵引周围玩家且每 12 刻造成 25% ATK 风伤；
+    //    第 56 刻合拢锁核，第 60 刻触发 150% ATK 极高威力内爆（穿透短暂无敌帧），同时留上升风场与风晶球。
     private void tickVacuumStorm(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
         if (st == 8) {
-            this.playSound(SoundEvents.BREEZE_INHALE, 1.4F, 0.85F);
+            this.entityData.set(CORE_EXPOSED, true);
+            this.playSound(SoundEvents.BREEZE_INHALE, 1.45F, 0.82F);
         }
-        if (st >= 8 && st <= 56) {
-            AABB pullBox = this.getBoundingBox().inflate(15.5D, 5.0D, 15.5D);
-            double pullPower = isEnragedPhase() ? 0.185D : 0.150D;
+        if (st >= 8 && st <= 55) {
+            AABB pullBox = this.getBoundingBox().inflate(15.5D, 5.5D, 15.5D);
+            double pullPower = isEnragedPhase() ? 0.175D : 0.145D;
             for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, pullBox, this::isValidCombatTarget)) {
                 Vec3 toCenter = this.position().subtract(v.position());
                 double dist = Math.hypot(toCenter.x, toCenter.z);
-                if (dist > 1.2D && dist <= 15.5D) {
+                if (dist > 1.35D && dist <= 15.5D) {
                     Vec3 pull = new Vec3(toCenter.x, 0.0D, toCenter.z).normalize().scale(pullPower);
                     v.setDeltaMovement(v.getDeltaMovement().add(pull));
                     v.hurtMarked = true;
                 }
             }
-            if (st % 10 == 0) {
-                for (int k = 0; k < 3; k++) {
-                    double ang = (st * 0.25D) + (Math.PI * 2.0D * k) / 3.0D;
-                    Vec3 start = this.position().add(Math.cos(ang) * 10.5D, 1.2D, Math.sin(ang) * 10.5D);
-                    Vec3 inward = this.position().add(0.0D, 1.1D, 0.0D).subtract(start).normalize().scale(0.88D);
-                    HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ANEMO,
-                            start, inward, null, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
-                }
+            if (st == 16 || st == 28 || st == 40 || st == 52) {
+                dealAreaSkillDamage(this.position(), 7.8D, scaledRatio(RATIO_VACUUM_DOT), 0.10D);
             }
+        } else if (st == 56) {
+            this.entityData.set(CORE_EXPOSED, false);
+            this.playSound(SoundEvents.AMETHYST_BLOCK_HIT, 1.3F, 0.72F);
         } else if (st == 60) {
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.3F, 1.2F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position().add(0.0D, 1.35D, 0.0D), 3.0F);
-            dealAreaSkillDamage(this.position(), 7.4D, GenshinHypostasesConfig.ULTIMATE_SKILL_MULTIPLIER.get(), 0.56D);
+            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.35F, 1.15F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position().add(0.0D, 1.35D, 0.0D), 3.1F);
+            // 还原 Wiki：终结内爆 150% ATK 无法通过短暂冲刺无敌帧免疫
+            float implosionDmg = computeSkillDamage(scaledRatio(RATIO_VACUUM_IMPLOSION));
+            double r = 8.4D;
+            AABB box = new AABB(getX() - r, getY() - 1.5D, getZ() - r, getX() + r, getY() + 4.5D, getZ() + r);
+            for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, this::isValidCombatTarget)) {
+                double dx = v.getX() - getX();
+                double dz = v.getZ() - getZ();
+                if (dx * dx + dz * dz <= r * r) {
+                    inflictElementalHypostasisDamage(v, this, implosionDmg, 0.50D, -dx, -dz, HypostasisElement.ANEMO, true);
+                }
+            }
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.ANEMO,
-                    new Vec3(this.getX(), gy, this.getZ()), 16.0F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
-            HypostasisFxEntity.spawnUpwardWindField(this.level(), new Vec3(this.getX(), gy, this.getZ()), 220);
-            ElementalConstructEntity.spawnAnemoWindOrb(this.level(), this, new Vec3(this.getX(), gy + 4.0D, this.getZ()), 240);
+                    new Vec3(this.getX(), gy, this.getZ()), 14.5F, scaledRatio(RATIO_VACUUM_DOT * 2.0D));
+            HypostasisFxEntity.spawnUpwardWindField(this.level(), new Vec3(this.getX(), gy, this.getZ()), 200);
+            ElementalConstructEntity.spawnAnemoWindOrb(this.level(), this,
+                    new Vec3(this.getX(), gy + 4.0D, this.getZ()), 240, HypostasisElement.ANEMO);
         } else if (st >= 78) {
+            this.entityData.set(CORE_EXPOSED, false);
             enterCoreExposureWindow();
         }
     }
 
-    // 呼啸四龙卷围猎阵：极速召唤 4~5 道高速追踪龙卷风，同时本体连射追踪风晶！
-    private void tickTornadoSummon(int st, @Nullable LivingEntity target) {
+    // 3. 拍掌（Clap，42刻 = 2.1s）：
+    //    外壳展开放大为巨型风壳墙，第 18 刻极速 90 度向前合掌夹击（100% ATK）。
+    private void tickClap(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 10 || st == 18 || st == 26 || st == 34 || (isEnragedPhase() && st == 42)) {
-            int idx = (st - 10) / 8;
-            double ang = (Math.PI * 2.0D * idx) / (isEnragedPhase() ? 5.0D : 4.0D) + this.random.nextDouble() * 0.3D;
-            double sx = this.getX() + Math.cos(ang) * 3.5D;
-            double sz = this.getZ() + Math.sin(ang) * 3.5D;
-            double sy = findGroundY(sx, this.getY(), sz);
-            Vec3 drift = target != null
-                    ? new Vec3(target.getX() - sx, 0.0D, target.getZ() - sz).normalize().scale(0.19D)
-                    : new Vec3(Math.cos(ang + 0.8D), 0.0D, Math.sin(ang + 0.8D)).scale(0.19D);
-            this.playSound(SoundEvents.BREEZE_IDLE_AIR, 1.25F, 0.95F);
-            HypostasisFxEntity.spawnMovingTornado(this.level(), this, new Vec3(sx, sy, sz), drift, 105);
-            if (target != null) {
-                Vec3 muzzle = this.position().add(0.0D, 1.8D, 0.0D);
-                Vec3 vel = target.getEyePosition().subtract(muzzle).normalize().scale(1.08D);
-                HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ANEMO,
-                        muzzle, vel, target, GenshinHypostasesConfig.PROJECTILE_SKILL_MULTIPLIER.get());
+        if (target != null && st < 16) {
+            faceEntitySmooth(target, 30.0F);
+        }
+        if (st == 10) {
+            this.playSound(SoundEvents.BREEZE_INHALE, 1.2F, 1.05F);
+        } else if (st == 18) {
+            Vec3 hitCenter = this.position().add(getForwardFlat().scale(2.5D));
+            this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.45F, 0.85F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, hitCenter.add(0.0D, 1.35D, 0.0D), 2.3F);
+            HypostasisFxEntity.spawnSlashArc(this.level(), HypostasisElement.ANEMO,
+                    hitCenter.add(0.0D, 1.2D, 0.0D), 4.6F, this.getYRot(), 0.0F, 165.0F);
+            dealAreaSkillDamage(hitCenter, 4.6D, scaledRatio(RATIO_CLAP), 0.48D);
+        } else if (st >= 42) {
+            enterCoreExposureWindow();
+        }
+    }
+
+    // 4. 风陨坠落（Meteors，72刻 = 3.6s）：
+    //    第 6~57 刻【全程暴露核心】；分 3 波将外壳抛射上空并连续锁定玩家位置坠落 3 块风陨（100% ATK × 3），
+    //    每块落点留下上升风场；严格还原 Wiki：招式结束后外壳直接闭合，不进入额外露核窗口。
+    private void tickMeteors(int st, @Nullable LivingEntity target) {
+        this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
+        if (target != null && st < 52) {
+            faceEntitySmooth(target, 16.0F);
+        }
+        if (st == 6) {
+            this.entityData.set(CORE_EXPOSED, true);
+            this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.15F, 1.35F);
+        }
+        if (st == 8 || st == 24 || st == 40) {
+            int wave = (st - 8) / 16;
+            Vec3 drop = target != null
+                    ? new Vec3(target.getX(), findGroundY(target.getX(), target.getY(), target.getZ()), target.getZ())
+                    : this.position().add(getForwardFlat().scale(5.0D + wave * 2.5D));
+            this.meteorDropPoints[wave] = drop;
+            this.playSound(SoundEvents.BREEZE_SHOOT, 1.25F, 0.9F + wave * 0.1F);
+            HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ANEMO,
+                    drop, 3.0F, scaledRatio(RATIO_METEOR));
+        }
+        if (st == 22 || st == 38 || st == 54) {
+            int wave = (st - 22) / 16;
+            Vec3 drop = this.meteorDropPoints[wave];
+            if (drop != null) {
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, drop.add(0.0D, 0.8D, 0.0D), 1.9F);
+                HypostasisFxEntity.spawnUpwardWindField(this.level(), drop, 200);
             }
+        }
+        if (st == 58) {
+            this.entityData.set(CORE_EXPOSED, false);
+            this.playSound(SoundEvents.AMETHYST_BLOCK_HIT, 1.15F, 0.85F);
+        } else if (st >= 72) {
+            this.entityData.set(CORE_EXPOSED, false);
+            enterGuardCruise(GenshinHypostasesConfig.COMBO_CHAIN_GAP_TICKS.get());
+        }
+    }
+
+    // 5. 风弹连射（Missiles，62刻 = 3.1s）：
+    //    升空排成竖直菱形阵，先后于第 18 / 30 / 42 刻将壳块吸入核心并压缩轰出 3 发高威风爆弹（75% ATK × 3）。
+    private void tickMissiles(int st, @Nullable LivingEntity target) {
+        this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
+        if (target != null && st < 46) {
+            faceEntitySmooth(target, 28.0F);
+        }
+        if (st == 18 || st == 30 || st == 42) {
+            this.playSound(SoundEvents.BREEZE_SHOOT, 1.4F, 1.05F + (st - 18) * 0.01F);
+            Vec3 muzzle = this.position().add(0.0D, 2.2D, 0.0D);
+            Vec3 dir = target != null
+                    ? target.getEyePosition().subtract(muzzle).normalize()
+                    : getForwardFlat();
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, muzzle, 1.35F);
+            HypostasisFxEntity.spawnProjectile(this.level(), this, HypostasisElement.ANEMO,
+                    muzzle, dir.scale(1.22D), target, scaledRatio(RATIO_MISSILE), 1.45F);
         } else if (st >= 62) {
             enterCoreExposureWindow();
         }
     }
 
-    // 风晶虹吸脉冲：吸收风晶球连续爆发高速全屏风浪与追踪风爆柱
+    // 6. 狂风龙卷（Tornadoes，84刻 = 4.2s）：
+    //    瞬移回场地中央螺旋升空，正下方持续卷起中心龙卷（25% ATK），并依次向八方放出 8 道游走龙卷（75% ATK）。
+    //    每道龙卷接触火/水/雷/冰将发生元素转化，结束后在高空留下对应属性元素球与上升风场。
+    private void tickTornadoSummon(int st, @Nullable LivingEntity target) {
+        this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
+        if (st == 16) {
+            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+            this.playSound(SoundEvents.BREEZE_IDLE_AIR, 1.45F, 0.85F);
+            HypostasisFxEntity.spawnUpwardWindField(this.level(), new Vec3(this.getX(), gy, this.getZ()), 72);
+        }
+        if (st >= 20 && st <= 60 && st % 10 == 0) {
+            dealAreaSkillDamage(this.position(), 3.9D, scaledRatio(RATIO_TORNADO_CENTER), 0.20D);
+        }
+        if (st >= 18 && st <= 60 && (st - 18) % 6 == 0) {
+            int idx = (st - 18) / 6;
+            double ang = (Math.PI * 2.0D * idx) / 8.0D + (this.random.nextDouble() - 0.5D) * 0.25D;
+            double sx = this.getX() + Math.cos(ang) * 3.8D;
+            double sz = this.getZ() + Math.sin(ang) * 3.8D;
+            double sy = findGroundY(sx, this.getY(), sz);
+            double driftAng = ang + (idx % 2 == 0 ? 0.45D : -0.45D);
+            Vec3 drift = new Vec3(Math.cos(driftAng), 0.0D, Math.sin(driftAng)).scale(0.175D);
+            this.playSound(SoundEvents.BREEZE_IDLE_AIR, 1.15F, 0.92F + idx * 0.03F);
+            HypostasisFxEntity.spawnMovingTornado(this.level(), this, HypostasisElement.ANEMO,
+                    new Vec3(sx, sy, sz), drift, 112, scaledRatio(RATIO_TORNADO_OUTER));
+        } else if (st >= 84) {
+            enterCoreExposureWindow();
+        }
+    }
+
+    // 7. 元素脉冲爆发（Vacuum Burst，68刻 = 3.4s）：
+    //    高速旋转外壳穹顶（接触 10% ATK），第 14 刻随机吸收场上最多 3 枚元素球，
+    //    于第 24 / 38 / 52 刻逐发释放对应被吸收元素属性的全屏冲击波（100% ATK）。
     private void tickOrbAbsorbPulse(int st, @Nullable LivingEntity target) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        if (st == 12) {
-            List<ElementalConstructEntity> orbs = findActiveWindOrbs(28.0D);
-            int taken = 0;
+        if (st >= 12 && st <= 56 && st % 10 == 2) {
+            dealAreaSkillDamage(this.position(), 2.9D, scaledRatio(RATIO_BURST_DOME), 0.16D);
+        }
+        if (st == 14) {
+            this.absorbedOrbElements.clear();
+            List<ElementalConstructEntity> orbs = findActiveWindOrbs(32.0D);
             for (ElementalConstructEntity orb : orbs) {
-                HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.ANEMO, orb.position(), this.position().add(0.0D, 1.4D, 0.0D));
+                HypostasisElement orbEl = orb.getInfusedElement();
+                HypostasisFxEntity.spawnBlinkTrail(this.level(), orbEl, orb.position(), this.position().add(0.0D, 1.4D, 0.0D));
+                this.absorbedOrbElements.add(orbEl);
                 orb.discard();
-                taken++;
-                if (taken >= 3) {
+                if (this.absorbedOrbElements.size() >= 3) {
                     break;
                 }
             }
-            this.absorbedOrbPulses = Math.max(2, taken);
+            if (this.absorbedOrbElements.isEmpty()) {
+                this.absorbedOrbElements.add(HypostasisElement.ANEMO);
+            }
             this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.3F, 1.35F);
-        } else if ((st == 24 && this.absorbedOrbPulses >= 1)
-                || (st == 38 && this.absorbedOrbPulses >= 2)
-                || (st == 52 && this.absorbedOrbPulses >= 3)) {
-            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.3F, 1.05F);
-            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.ANEMO,
-                    new Vec3(this.getX(), gy, this.getZ()), 16.0F, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get());
-            if (target != null) {
-                double tgy = findGroundY(target.getX(), target.getY(), target.getZ());
-                HypostasisFxEntity.spawnDelayedStrike(this.level(), this, HypostasisElement.ANEMO,
-                        new Vec3(target.getX(), tgy, target.getZ()), 2.4F, GenshinHypostasesConfig.MEDIUM_SKILL_MULTIPLIER.get());
+        } else if (st == 24 || st == 38 || st == 52) {
+            int pulseIdx = (st - 24) / 14;
+            if (pulseIdx < this.absorbedOrbElements.size()) {
+                HypostasisElement pulseEl = this.absorbedOrbElements.get(pulseIdx);
+                double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+                this.playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 1.35F, 0.98F + pulseIdx * 0.08F);
+                HypostasisFxEntity.spawnBurst(this.level(), pulseEl, this.position().add(0.0D, 1.4D, 0.0D), 2.35F);
+                HypostasisFxEntity.spawnExpandingWave(this.level(), this, pulseEl,
+                        new Vec3(this.getX(), gy, this.getZ()), 17.5F, scaledRatio(RATIO_BURST_WAVE));
             }
         } else if (st >= 68) {
             enterCoreExposureWindow();
         }
     }
 
-    // ==================== 濒死高空风晶球与风场复苏机制 ====================
+    // ==================== 濒死复苏阶段：风之重塑（Second Wind） ====================
 
     @Override
     protected boolean canTriggerRevivalPhase() {
-        return this.collectedRevivalOrbsTotal < 4;
+        return !this.revivalExhausted;
     }
 
     @Override
     protected void startRevivalPhase() {
+        // 严格对照 Wiki：进入复苏阶段时先瞬移回场地中央并清除场上所有旧有残留元素球
+        teleportToArenaCenter();
+        for (ElementalConstructEntity oldOrb : findActiveWindOrbs(38.0D)) {
+            oldOrb.discard();
+        }
+        this.activeRevivalOrbIds.clear();
+
         int remaining = Math.max(1, 4 - this.collectedRevivalOrbsTotal);
         int dur = GenshinHypostasesConfig.REVIVAL_DURATION_TICKS.get();
         switchState(STATE_REVIVAL, dur, "revival_dormant", true, false);
         this.entityData.set(MECHANISM_BAR_RATIO, remaining / 4.0F);
-        this.playSound(SoundEvents.BREEZE_INHALE, 1.4F, 1.1F);
+        this.playSound(SoundEvents.BREEZE_INHALE, 1.45F, 1.1F);
         broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.anemo_revival_start")
                 .withStyle(HypostasisElement.ANEMO.chatColor));
 
@@ -253,42 +489,69 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
 
         for (int i = 0; i < remaining; i++) {
             double ang = (Math.PI * 2.0D * i) / remaining + 0.35D;
-            double ox = this.getX() + Math.cos(ang) * 6.5D;
-            double oz = this.getZ() + Math.sin(ang) * 6.5D;
+            double ox = this.getX() + Math.cos(ang) * 7.2D;
+            double oz = this.getZ() + Math.sin(ang) * 7.2D;
             double gy = findGroundY(ox, this.getY(), oz);
             HypostasisFxEntity.spawnUpwardWindField(this.level(), new Vec3(ox, gy, oz), dur);
-            ElementalConstructEntity.spawnAnemoWindOrb(this.level(), this, new Vec3(ox, gy + 4.3D, oz), dur + 15);
+            ElementalConstructEntity orb = ElementalConstructEntity.spawnAnemoWindOrb(
+                    this.level(), this, new Vec3(ox, gy + 4.3D, oz), dur + 15, HypostasisElement.ANEMO);
+            this.activeRevivalOrbIds.add(orb.getUUID());
         }
     }
 
     public void onWindOrbCollectedByPlayer(UUID orbUuid) {
-        if (!isInRevivalPhase() || !this.countedRevivalOrbs.add(orbUuid)) {
+        if (!isInRevivalPhase() || !this.activeRevivalOrbIds.remove(orbUuid) || !this.countedRevivalOrbs.add(orbUuid)) {
             return;
         }
         this.collectedRevivalOrbsTotal = Math.min(4, this.collectedRevivalOrbsTotal + 1);
         int left = 4 - this.collectedRevivalOrbsTotal;
         this.entityData.set(MECHANISM_BAR_RATIO, left / 4.0F);
         if (left <= 0) {
-            finishPermanentDefeat();
+            completeRevivalExhaustedLowHp();
         }
+    }
+
+    // 还原无相之风独有机制：即便吃光全部 4 枚风晶球，本体仍会以极低血量（10% Max HP）复活一次，但彻底失去复苏能力。
+    private void completeRevivalExhaustedLowHp() {
+        for (ElementalConstructEntity orb : findActiveWindOrbs(38.0D)) {
+            orb.discard();
+        }
+        this.activeRevivalOrbIds.clear();
+        this.revivalExhausted = true;
+        this.entityData.set(MECHANISM_BAR_RATIO, -1.0F);
+        this.setHealth(Math.max(10.0F, this.getMaxHealth() * 0.10F));
+        this.playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 1.35F, 0.9F);
+        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position().add(0.0D, 1.3D, 0.0D), 2.2F);
+        broadcastHintToPlayers(Component.translatable("message.genshin_hypostases.anemo_revival_exhausted")
+                .withStyle(HypostasisElement.ANEMO.chatColor));
+        enterCoreExposureWindow(60);
     }
 
     @Override
     protected void tickRevivalPhase(int stateTick) {
         this.setDeltaMovement(0.0D, 0.0D, 0.0D);
         if (stateTick >= this.stateMaxTicks) {
-            List<ElementalConstructEntity> leftOrbs = findActiveWindOrbs(30.0D);
-            int surviving = leftOrbs.size();
+            List<ElementalConstructEntity> leftOrbs = findActiveWindOrbs(38.0D);
+            int surviving = 0;
             for (ElementalConstructEntity orb : leftOrbs) {
+                if (this.activeRevivalOrbIds.contains(orb.getUUID())) {
+                    surviving++;
+                }
+                HypostasisFxEntity.spawnBlinkTrail(this.level(), HypostasisElement.ANEMO,
+                        orb.position(), this.position().add(0.0D, 1.3D, 0.0D));
                 orb.discard();
             }
+            this.activeRevivalOrbIds.clear();
             if (surviving <= 0 || this.collectedRevivalOrbsTotal >= 4) {
-                finishPermanentDefeat();
+                completeRevivalExhaustedLowHp();
             } else {
-                this.setHealth(Math.max(20.0F, this.getMaxHealth() * (0.16F * surviving)));
+                // 每吸收 1 枚残留复苏风球回复 15% 最大生命值
+                float healTarget = Math.max(20.0F, this.getMaxHealth() * (0.15F * surviving));
+                this.setHealth(Math.min(this.getMaxHealth(), healTarget));
                 this.entityData.set(MECHANISM_BAR_RATIO, -1.0F);
-                this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.3F, 1.2F);
-                enterGuardCruise(8);
+                this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.35F, 1.2F);
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.ANEMO, this.position().add(0.0D, 1.3D, 0.0D), 2.4F);
+                enterGuardCruise(10);
             }
         }
     }
@@ -297,11 +560,13 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
         compound.putInt("CollectedRevivalOrbsTotal", this.collectedRevivalOrbsTotal);
+        compound.putBoolean("RevivalExhausted", this.revivalExhausted);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
         this.collectedRevivalOrbsTotal = compound.getInt("CollectedRevivalOrbsTotal");
+        this.revivalExhausted = compound.getBoolean("RevivalExhausted");
     }
 }

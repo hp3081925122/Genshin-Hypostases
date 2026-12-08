@@ -435,6 +435,15 @@ public final class HypostasisWorldVfxRenderer {
                     drawFlowingBeam(mat, vc, lerpPos(con, pt).add(0.0D, 0.5D, 0.0D),
                             lerpPos(owner, pt).add(0.0D, 1.15D, 0.0D), 0.22F, -(con.tickCount + pt) * 0.12F, HypostasisElement.PYRO);
                 }
+            } else if (con.getConstructType() == ElementalConstructEntity.TYPE_ANEMO_WIND_ORB) {
+                HypostasisElement orbEl = con.getInfusedElement();
+                float ot = con.tickCount + pt;
+                Vec3 op = lerpPos(con, pt).add(0.0D, 0.45D, 0.0D);
+                float ringAlpha = orbEl == HypostasisElement.ANEMO ? 0.52F : 0.85F;
+                drawTiltedStreamOrbit(mat, vc, op, 0.72F, 0.14F, ot * 0.18F, 0.45F, -ot * 0.08F, orbEl.coreRgb, ringAlpha);
+                if (orbEl != HypostasisElement.ANEMO) {
+                    drawTiltedStreamOrbit(mat, vc, op, 0.86F, 0.16F, -ot * 0.20F, -0.50F, -ot * 0.10F, orbEl.midRgb, 0.78F);
+                }
             }
         }
 
