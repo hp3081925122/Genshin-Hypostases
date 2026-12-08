@@ -1,5 +1,6 @@
 package org.hp.genshinhypostases.entity.sub;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -27,10 +28,10 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-// 无相之水 BWIKI 核心机制「明暗双生水滴 / 复苏水滴」：
-// - ROLE_HEALER (0, 浅天蓝贴图)：定期向无相之水吐出治疗水球（玩家可上前撞球拦截给自己回 50% 血！）；
-// - ROLE_BLASTER (1, 深海蓝贴图)：追踪逼近玩家并在贴身时自爆；
-// - ROLE_REVIVAL (2, 深海蓝贴图)：濒死阶段从外圈缓慢爬向中心水核，抵达即触发回血复苏，可用元素反应或武器拦截击碎。
+// 无相之水核心机制「双生水滴与复苏水滴」：
+// - ROLE_HEALER (0, 浅天蓝, 1 GU 水盾)：定期向 Boss 吐治愈水球（Boss 吃到回 10% HP，玩家中途拦截回自身 50% HP）；
+// - ROLE_BLASTER (1, 深海蓝, 2 GU 水盾)：追踪玩家，被元素反应击破或贴身时自爆；若炸到 Boss 本体，会强制震出 Boss 核心进入暴露易伤！
+// - ROLE_REVIVAL (2, 深海蓝, 2 GU 水盾)：复苏阶段从外圈滑行靠拢，可被击退/障碍阻挡，草元素与冰元素破盾最快，抵达回 ~16.7% HP。
 public final class HydroDropletEntity extends PathfinderMob implements GeoEntity {
     public static final int ROLE_HEALER = 0;
     public static final int ROLE_BLASTER = 1;
@@ -44,6 +45,8 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
             SynchedEntityData.defineId(HydroDropletEntity.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
+    private float hydroShieldGu = 2.0F;
+    private boolean exploded = false;
 
     public HydroDropletEntity(EntityType<? extends HydroDropletEntity> type, Level level) {
         super(type, level);
@@ -52,9 +55,10 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
 
     public static AttributeSupplier.Builder createAttributes() {
         return PathfinderMob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 32.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.28D)
-                .add(Attributes.KNOCKBACK_RESISTANCE, 0.65D);
+                .add(Attributes.MAX_HEALTH, 24.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.26D)
+                // 较低击退抗性：允许玩家用重击或技能击退复苏水滴延缓其靠近核心
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.15D);
     }
 
     @Override
@@ -67,6 +71,8 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
     public void setup(HydroHypostasisEntity owner, int role) {
         this.entityData.set(OWNER_ID, owner.getId());
         this.entityData.set(ROLE, role);
+        // 治愈水滴 1 GU 水盾，爆裂水滴与复苏水滴均为 2 GU 水盾
+        this.hydroShieldGu = (role == ROLE_HEALER) ? 1.0F : 2.0F;
         String key = role == ROLE_HEALER
                 ? "entity.genshin_hypostases.hydro_droplet.healer"
                 : (role == ROLE_REVIVAL ? "entity.genshin_hypostases.hydro_droplet.revival" : "entity.genshin_hypostases.hydro_droplet.blaster");
@@ -95,7 +101,7 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
             return;
         }
         HydroHypostasisEntity owner = resolveOwner();
-        if (owner == null || !owner.isAlive() || this.tickCount > 450) {
+        if (owner == null || !owner.isAlive() || this.tickCount > 460) {
             this.discard();
             return;
         }
@@ -115,16 +121,17 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
                 this.discard();
                 return;
             }
+            if (this.getTicksFrozen() > 20) {
+                this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
+                return;
+            }
             LivingEntity t = owner.getTarget();
             if (t != null && t.isAlive()) {
                 Vec3 dir = t.position().subtract(this.position());
-                if (dir.lengthSqr() <= 2.6D * 2.6D) {
-                    this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.3F, 1.0F);
-                    HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 0.5D, 0.0D), 1.65F);
-                    owner.dealAreaSkillDamage(this.position(), 3.4D, GenshinHypostasesConfig.HEAVY_SKILL_MULTIPLIER.get(), 0.45D);
-                    this.discard();
+                if (dir.lengthSqr() <= 2.65D * 2.65D) {
+                    detonateBlaster(owner);
                 } else {
-                    Vec3 step = new Vec3(dir.x, 0.0D, dir.z).normalize().scale(0.21D);
+                    Vec3 step = new Vec3(dir.x, 0.0D, dir.z).normalize().scale(0.20D);
                     this.setDeltaMovement(step.x, this.getDeltaMovement().y, step.z);
                 }
             }
@@ -133,20 +140,40 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
                 this.discard();
                 return;
             }
-            // 复苏水滴缓慢向中央核心爬行汇聚，若被冰冻则停滞不前！
+            // 复苏水滴被冰冻时完全停滞，也遵循物理碰撞与击退位移
             if (this.getTicksFrozen() > 20) {
                 this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
                 return;
             }
             Vec3 toBoss = owner.position().subtract(this.position());
-            if (toBoss.horizontalDistanceSqr() <= 1.65D * 1.65D) {
+            if (toBoss.horizontalDistanceSqr() <= 1.75D * 1.75D) {
                 owner.onRevivalDropletMerged();
                 this.discard();
                 return;
             }
-            Vec3 crawl = new Vec3(toBoss.x, 0.0D, toBoss.z).normalize().scale(0.072D);
-            this.setDeltaMovement(crawl.x, this.getDeltaMovement().y, crawl.z);
+            if (this.hurtTime <= 2) {
+                Vec3 crawl = new Vec3(toBoss.x, 0.0D, toBoss.z).normalize().scale(0.068D);
+                this.setDeltaMovement(crawl.x, this.getDeltaMovement().y, crawl.z);
+            }
         }
+    }
+
+    private void detonateBlaster(HydroHypostasisEntity owner) {
+        if (this.exploded) {
+            return;
+        }
+        this.exploded = true;
+        this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.35F, 0.92F);
+        this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.95F, 1.18F);
+        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 0.6D, 0.0D), 1.85F);
+        // 100% 水滴 ATK 范围水伤（约等于 Boss 攻击力 × 0.45 × 缩放）
+        double mul = 0.45D * GenshinHypostasesConfig.HYDRO_WIKI_DAMAGE_SCALE.get();
+        owner.dealAreaSkillDamage(this.position(), 3.6D, mul, 0.42D);
+        // 原神专属互动：若深蓝爆裂水滴在无相之水本体旁炸裂，会强制震出 Boss 核心进入暴露易伤！
+        if (this.distanceToSqr(owner) <= 4.35D * 4.35D) {
+            owner.onBlasterDropletHitBoss();
+        }
+        this.discard();
     }
 
     @Override
@@ -158,22 +185,59 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
         if (el == HypostasisElement.HYDRO) {
             return false;
         }
-        float actual = amount;
-        // 冰（冻结停滞）、草（绽放）、火（蒸发）、雷（感电）对水滴有双倍克制效率！
-        if (el == HypostasisElement.CRYO) {
-            this.setTicksFrozen(140);
-            actual = Math.max(12.0F, amount * 2.2F);
-        } else if (el == HypostasisElement.DENDRO || el == HypostasisElement.PYRO || el == HypostasisElement.ELECTRO) {
-            actual = Math.max(14.0F, amount * 2.5F);
+        if (this.level().isClientSide) {
+            return true;
         }
-        boolean res = super.hurt(source, actual);
-        if (!this.level().isClientSide && !this.isAlive() && getRole() == ROLE_REVIVAL) {
+
+        // 还原 1 GU / 2 GU 水盾反应破盾效率：草(绽放)与冰(冻结)最快，火/雷次之，纯物理缓慢削盾并保留击退效果
+        float guLoss;
+        if (el == HypostasisElement.DENDRO) {
+            guLoss = 2.1F;
+        } else if (el == HypostasisElement.CRYO) {
+            this.setTicksFrozen(140);
+            guLoss = 1.25F;
+        } else if (el == HypostasisElement.PYRO || el == HypostasisElement.ELECTRO) {
+            guLoss = 1.05F;
+        } else if (el == HypostasisElement.ANEMO || el == HypostasisElement.GEO) {
+            guLoss = 0.70F;
+        } else {
+            guLoss = 0.42F;
+        }
+
+        this.hydroShieldGu -= guLoss;
+        boolean broken = this.hydroShieldGu <= 0.01F;
+        boolean res = super.hurt(source, broken ? this.getMaxHealth() * 2.0F : 1.0F);
+        if (broken || !this.isAlive()) {
             HydroHypostasisEntity owner = resolveOwner();
-            if (owner != null) {
-                owner.onRevivalDropletDestroyed(this.getUUID());
+            if (getRole() == ROLE_BLASTER && owner != null) {
+                detonateBlaster(owner);
+            } else {
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.HYDRO, this.position().add(0.0D, 0.5D, 0.0D), 1.15F);
+                if (getRole() == ROLE_REVIVAL && owner != null) {
+                    owner.onRevivalDropletDestroyed(this.getUUID());
+                }
+                this.discard();
             }
         }
         return res;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag compound) {
+        super.addAdditionalSaveData(compound);
+        compound.putInt("Role", getRole());
+        compound.putFloat("HydroShieldGu", this.hydroShieldGu);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag compound) {
+        super.readAdditionalSaveData(compound);
+        if (compound.contains("Role")) {
+            this.entityData.set(ROLE, compound.getInt("Role"));
+        }
+        if (compound.contains("HydroShieldGu")) {
+            this.hydroShieldGu = compound.getFloat("HydroShieldGu");
+        }
     }
 
     @Override

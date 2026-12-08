@@ -56,6 +56,9 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_WIND_BLADE_WALL = 16;
     public static final int KIND_GEO_STONE_STELE = 17;
     public static final int KIND_PYRO_BUTTERFLY = 18;
+    public static final int KIND_HYDRO_DOLPHIN = 19;
+    public static final int KIND_HYDRO_WAVE_WALL = 20;
+    public static final int KIND_HYDRO_RAINSTORM = 21;
 
     public static final int STRIKE_WARN_TICKS = 14;
     public static final int STRIKE_TOTAL_TICKS = 25;
@@ -494,7 +497,84 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
+    // 无相之水「海豚跃击」与「海豚表演」专属：沿抛物弧线破土跃出又扎入地面的 3D 立体水豚
+    public static void spawnHydroDolphin(Level level, AbstractHypostasisEntity owner, Vec3 startPos, Vec3 endPos,
+                                         float arcHeight, int flightTicks, float scale,
+                                         double leapMultiplier, double landingSplashMultiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        int ticks = Math.max(10, flightTicks);
+        double vx = (endPos.x - startPos.x) / ticks;
+        double vz = (endPos.z - startPos.z) / ticks;
+        double g = (8.0D * arcHeight) / (ticks * ticks);
+        double vy0 = (endPos.y - startPos.y) / ticks + (4.0D * arcHeight) / ticks;
+        float splashRatio = leapMultiplier > 1.0E-4D ? (float) (landingSplashMultiplier / leapMultiplier) : 0.0F;
+
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(startPos.x, startPos.y, startPos.z);
+        fx.setDeltaMovement(vx, vy0, vz);
+        fx.entityData.set(KIND, KIND_HYDRO_DOLPHIN);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.HYDRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, scale);
+        fx.entityData.set(AUX_A, (float) g);
+        fx.entityData.set(AUX_B, splashRatio);
+        fx.entityData.set(AUX_C, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(MAX_LIFE, ticks);
+        fx.dmgMultiplier = leapMultiplier;
+        level.addFreshEntity(fx);
+    }
+
+    // 无相之水「翻涌巨浪」专属：从场地边缘向中央推进的 3D 卷曲浪墙
+    public static void spawnHydroWaveWall(Level level, AbstractHypostasisEntity owner, Vec3 startGround, Vec3 flatDir,
+                                          double speed, float width, float height, int lifeTicks, double multiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        Vec3 dir = new Vec3(flatDir.x, 0.0D, flatDir.z);
+        dir = dir.lengthSqr() < 1.0E-4D ? new Vec3(0.0D, 0.0D, 1.0D) : dir.normalize();
+        float yawDeg = (float) (Mth.atan2(dir.z, dir.x) * (180.0D / Math.PI)) - 90.0F;
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(startGround.x, startGround.y, startGround.z);
+        fx.setDeltaMovement(dir.scale(speed));
+        fx.entityData.set(KIND, KIND_HYDRO_WAVE_WALL);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.HYDRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, width * 0.5F);
+        fx.entityData.set(AUX_A, yawDeg);
+        fx.entityData.set(AUX_B, width);
+        fx.entityData.set(AUX_C, height);
+        fx.entityData.set(MAX_LIFE, lifeTicks);
+        fx.dmgMultiplier = multiplier;
+        level.addFreshEntity(fx);
+    }
+
+    // 无相之水「暴雨漩涡」专属：高空雷云水环 + 倾盆斜落 3D 雨幕持续伤害区
+    public static void spawnHydroRainstorm(Level level, AbstractHypostasisEntity owner, Vec3 groundPos,
+                                           Vec3 driftVel, float radius, int durationTicks, double dotMultiplier) {
+        if (level.isClientSide) {
+            return;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(groundPos.x, groundPos.y, groundPos.z);
+        fx.setDeltaMovement(driftVel.x, 0.0D, driftVel.z);
+        fx.entityData.set(KIND, KIND_HYDRO_RAINSTORM);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.HYDRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, radius);
+        fx.entityData.set(AUX_A, level.random.nextFloat() * Mth.TWO_PI);
+        fx.entityData.set(MAX_LIFE, durationTicks);
+        fx.dmgMultiplier = dotMultiplier;
+        level.addFreshEntity(fx);
+    }
+
     public static void spawnHydroTrapBubble(Level level, AbstractHypostasisEntity owner, Vec3 groundPos, int lifeTicks) {
+        spawnHydroTrapBubble(level, owner, groundPos, lifeTicks, GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get());
+    }
+
+    public static void spawnHydroTrapBubble(Level level, AbstractHypostasisEntity owner, Vec3 groundPos,
+                                            int lifeTicks, double multiplier) {
         if (level.isClientSide) {
             return;
         }
@@ -505,7 +585,7 @@ public final class HypostasisFxEntity extends Entity {
         fx.entityData.set(OWNER_ID, owner.getId());
         fx.entityData.set(PARAM, 1.25F);
         fx.entityData.set(MAX_LIFE, lifeTicks);
-        fx.dmgMultiplier = GenshinHypostasesConfig.LIGHT_SKILL_MULTIPLIER.get();
+        fx.dmgMultiplier = multiplier;
         level.addFreshEntity(fx);
     }
 
@@ -563,6 +643,9 @@ public final class HypostasisFxEntity extends Entity {
             case KIND_WIND_BLADE_WALL -> tickWindBladeWall();
             case KIND_GEO_STONE_STELE -> tickGeoStoneStele();
             case KIND_PYRO_BUTTERFLY -> tickPyroButterfly();
+            case KIND_HYDRO_DOLPHIN -> tickHydroDolphin();
+            case KIND_HYDRO_WAVE_WALL -> tickHydroWaveWall();
+            case KIND_HYDRO_RAINSTORM -> tickHydroRainstorm();
             default -> {
             }
         }
@@ -1070,7 +1153,8 @@ public final class HypostasisFxEntity extends Entity {
                 p -> p.isAlive() && !p.isSpectator());
         if (!players.isEmpty()) {
             Player interceptor = players.getFirst();
-            interceptor.heal(interceptor.getMaxHealth() * 0.40F);
+            // 严格按原神设定：玩家中途拦截治愈水球可回复自身 50% 最大生命值
+            interceptor.heal(interceptor.getMaxHealth() * 0.50F);
             this.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.1F, 1.25F);
             spawnBurst(this.level(), HypostasisElement.HYDRO, this.position(), 0.85F);
             this.discard();
@@ -1079,7 +1163,8 @@ public final class HypostasisFxEntity extends Entity {
         Vec3 targetPos = boss.position().add(0.0D, 1.35D, 0.0D);
         Vec3 step = targetPos.subtract(this.position());
         if (step.lengthSqr() <= 1.2D) {
-            boss.heal(boss.getMaxHealth() * 0.12F);
+            // 严格按原神设定：Boss 吸收治愈水球回复 10% 最大生命值
+            boss.heal(boss.getMaxHealth() * 0.10F);
             this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2F, 1.1F);
             spawnBurst(this.level(), HypostasisElement.HYDRO, targetPos, 1.3F);
             this.discard();
@@ -1087,6 +1172,105 @@ public final class HypostasisFxEntity extends Entity {
         }
         Vec3 move = step.normalize().scale(0.24D);
         this.setPos(getX() + move.x, getY() + move.y, getZ() + move.z);
+    }
+
+    // 3D 跃水海豚抛物飞行与落地水花溅射
+    private void tickHydroDolphin() {
+        Vec3 cur = this.position();
+        Vec3 vel = this.getDeltaMovement();
+        double g = getAuxA();
+        if (!this.level().isClientSide) {
+            if (this.tickCount == 1) {
+                this.playSound(SoundEvents.DOLPHIN_JUMP, 1.25F, 1.08F);
+                spawnBurst(this.level(), HypostasisElement.HYDRO, cur.add(0.0D, 0.3D, 0.0D), 0.85F);
+            }
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
+                sl.sendParticles(ParticleTypes.SPLASH, cur.x, cur.y, cur.z, 6, 0.35D, 0.25D, 0.35D, 0.08D);
+            }
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            if (owner != null) {
+                double hitR = 1.25D * Math.max(0.75F, getParam());
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class,
+                        this.getBoundingBox().inflate(hitR), owner::isValidCombatTarget)) {
+                    if (this.hitTargets.add(v.getId()) && !isProtectedByGeoShieldDome(this.level(), v)) {
+                        owner.inflictElementalHypostasisDamage(v, this, dmg, 0.38D, -vel.x, -vel.z, HypostasisElement.HYDRO, false);
+                    }
+                }
+                if (this.tickCount >= getMaxLife() - 1) {
+                    this.playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 1.15F, 1.05F);
+                    spawnBurst(this.level(), HypostasisElement.HYDRO, cur.add(0.0D, 0.35D, 0.0D), 1.35F * getParam());
+                    float splashRatio = getAuxB();
+                    if (splashRatio > 0.01F) {
+                        owner.dealAreaSkillDamage(cur, 2.8D * getParam(), this.dmgMultiplier * splashRatio, 0.28D);
+                    }
+                }
+            }
+        }
+        this.setPos(cur.x + vel.x, cur.y + vel.y, cur.z + vel.z);
+        this.setDeltaMovement(vel.x, vel.y - g, vel.z);
+    }
+
+    // 3D 翻涌巨浪水墙向心推进碰撞判定
+    private void tickHydroWaveWall() {
+        Vec3 cur = this.position();
+        Vec3 vel = this.getDeltaMovement();
+        if (!this.level().isClientSide) {
+            AbstractHypostasisEntity owner = resolveBossOwner();
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
+                sl.sendParticles(ParticleTypes.SPLASH, cur.x, cur.y + 0.9D, cur.z, 10, 1.5D, 0.7D, 1.5D, 0.08D);
+            }
+            if (owner != null) {
+                float halfW = Math.max(1.8F, getParam());
+                float h = Math.max(2.0F, getAuxC());
+                Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+                Vec3 right = new Vec3(-dir.z, 0.0D, dir.x);
+                AABB search = new AABB(cur.x - halfW - 1.0D, cur.y - 0.8D, cur.z - halfW - 1.0D,
+                        cur.x + halfW + 1.0D, cur.y + h + 0.5D, cur.z + halfW + 1.0D);
+                float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, search, owner::isValidCombatTarget)) {
+                    if (this.hitTargets.contains(v.getId()) || isProtectedByGeoShieldDome(this.level(), v)) {
+                        continue;
+                    }
+                    Vec3 rel = v.position().subtract(cur);
+                    double fwd = Math.abs(rel.x * dir.x + rel.z * dir.z);
+                    double lat = Math.abs(rel.x * right.x + rel.z * right.z);
+                    if (fwd <= 1.15D && lat <= halfW + 0.4D && v.getY() >= cur.y - 0.9D && v.getY() <= cur.y + h) {
+                        this.hitTargets.add(v.getId());
+                        owner.inflictElementalHypostasisDamage(v, this, dmg, 0.38D, -dir.x, -dir.z, HypostasisElement.HYDRO, false);
+                    }
+                }
+            }
+        }
+        this.setPos(cur.x + vel.x, cur.y, cur.z + vel.z);
+    }
+
+    // 3D 暴雨漩涡降雨区缓漂与持续水伤 DoT
+    private void tickHydroRainstorm() {
+        Vec3 cur = this.position();
+        Vec3 vel = this.getDeltaMovement();
+        if (!this.level().isClientSide) {
+            double r = getParam();
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
+                sl.sendParticles(ParticleTypes.FALLING_WATER, cur.x, cur.y + 5.4D, cur.z, 12, r * 0.65D, 0.4D, r * 0.65D, 0.02D);
+                sl.sendParticles(ParticleTypes.SPLASH, cur.x, cur.y + 0.25D, cur.z, 8, r * 0.65D, 0.15D, r * 0.65D, 0.05D);
+            }
+            if (this.tickCount >= 8 && this.tickCount % 12 == 0) {
+                AbstractHypostasisEntity owner = resolveBossOwner();
+                if (owner != null) {
+                    float dmg = owner.computeSkillDamage(this.dmgMultiplier);
+                    AABB box = new AABB(cur.x - r, cur.y - 0.8D, cur.z - r, cur.x + r, cur.y + 5.8D, cur.z + r);
+                    for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, owner::isValidCombatTarget)) {
+                        double dx = v.getX() - cur.x;
+                        double dz = v.getZ() - cur.z;
+                        if (dx * dx + dz * dz <= r * r && !isProtectedByGeoShieldDome(this.level(), v)) {
+                            owner.inflictElementalHypostasisDamage(v, this, dmg, 0.10D, -dx, -dz, HypostasisElement.HYDRO, false);
+                        }
+                    }
+                }
+            }
+        }
+        this.setPos(cur.x + vel.x, cur.y, cur.z + vel.z);
     }
 
     private void tickHydroTrapBubble() {

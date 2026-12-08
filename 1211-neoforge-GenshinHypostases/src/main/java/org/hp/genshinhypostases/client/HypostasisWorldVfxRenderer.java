@@ -30,6 +30,7 @@ import org.hp.genshinhypostases.entity.boss.CryoHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.DendroHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.ElectroHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.GeoHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.HydroHypostasisEntity;
 import org.hp.genshinhypostases.entity.boss.PyroHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
@@ -229,6 +230,12 @@ public final class HypostasisWorldVfxRenderer {
             } else if (boss instanceof PyroHypostasisEntity pyro && pyro.getStateId() == PyroHypostasisEntity.STATE_MOLTEN_PILLARS) {
                 // 熔火之柱贴身安全环提示（火柱不锁定本体近身 4.8 格以内）
                 drawDualMagicCircle(mat, vc, base, 4.6F, t * 1.2F, HypostasisElement.PYRO, 0.72F);
+            } else if (boss instanceof HydroHypostasisEntity hydro && hydro.getStateId() == HydroHypostasisEntity.STATE_DOLPHIN_SHOW) {
+                // 海豚表演贴地圆环水域舞台法阵
+                drawDualMagicCircle(mat, vc, base, 5.2F, t * 1.1F, HypostasisElement.HYDRO, 0.80F);
+            } else if (boss instanceof HydroHypostasisEntity hydro && hydro.getStateId() == HydroHypostasisEntity.STATE_ROLLING_WAVES) {
+                float pulse = 0.5F + 0.5F * Mth.sin((boss.tickCount + pt) * 0.35F);
+                drawDualMagicCircle(mat, vc, base, 4.8F + pulse * 1.4F, -t * 1.4F, HypostasisElement.HYDRO, 0.82F);
             }
         }
 
@@ -319,6 +326,12 @@ public final class HypostasisWorldVfxRenderer {
                 case HypostasisFxEntity.KIND_MOVING_TORNADO -> {
                     float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : 1.0F;
                     drawMagicCircleQuad(mat, vc, pos.add(0.0D, 0.08D, 0.0D), 2.1F, age * 0.32F, el.coreRgb, 0.75F * fade);
+                }
+                case HypostasisFxEntity.KIND_HYDRO_RAINSTORM -> {
+                    float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 6.0F);
+                    float pulse = 0.90F + 0.10F * Mth.sin(age * 0.42F);
+                    drawDualMagicCircle(mat, vc, pos.add(0.0D, 0.07D, 0.0D), fx.getParam() * 1.05F, age * 0.08F,
+                            HypostasisElement.HYDRO, 0.74F * fade * pulse);
                 }
                 default -> {
                 }
@@ -471,6 +484,15 @@ public final class HypostasisWorldVfxRenderer {
             } else if (boss instanceof PyroHypostasisEntity pyro && pyro.isIgnited() && !pyro.isInRevivalPhase()) {
                 drawTiltedStreamOrbit(mat, vc, c, 1.85F, 0.32F, t * 0.15F, 0.48F, -t * 0.09F, HypostasisElement.PYRO.midRgb, 0.82F);
                 drawTiltedStreamOrbit(mat, vc, c, 1.72F, 0.24F, -t * 0.18F, -0.54F, -t * 0.11F, HypostasisElement.PYRO.coreRgb, 0.76F);
+            } else if (boss instanceof HydroHypostasisEntity hydro && hydro.getStateId() == HydroHypostasisEntity.STATE_RAINSTORM_MAELSTROM
+                    && hydro.getStateTick() >= 10 && hydro.getStateTick() <= 74) {
+                // 暴雨漩涡中心高速旋升的双螺旋水龙卷流光柱
+                Vec3 base = lerpPos(hydro, pt).add(0.0D, 0.15D, 0.0D);
+                for (int s = 0; s < 3; s++) {
+                    float phase = t * 0.34F + (float) (Math.PI * 2.0D * s / 3.0D);
+                    drawHelicalStreamRibbon(mat, vc, base, 0.95F, 2.95F, 5.4F, 2.2F, phase, 0.44F, -t * 0.16F,
+                            s == 0 ? HypostasisElement.HYDRO.coreRgb : HypostasisElement.HYDRO.midRgb, 0.82F, 24);
+                }
             } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
                 float ringR = dendro.getContractingRingRadius();
                 Vec3 base = lerpPos(dendro, pt).add(0.0D, 0.12D, 0.0D);
@@ -622,6 +644,38 @@ public final class HypostasisWorldVfxRenderer {
                                 fx.getAuxA() * 0.32F, -age * 0.28F, el, 0.72F);
                     }
                 }
+                case HypostasisFxEntity.KIND_HYDRO_DOLPHIN -> {
+                    // 跃水海豚尾迹流光水帘
+                    Vec3 vel = fx.getDeltaMovement();
+                    float sc = Math.max(0.75F, fx.getParam());
+                    Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
+                    drawTaperedStreamTrail(mat, vc, pos.subtract(dir.scale(2.4D * sc)), pos.add(dir.scale(0.35D * sc)),
+                            0.42F * sc, -age * 0.24F, HypostasisElement.HYDRO);
+                }
+                case HypostasisFxEntity.KIND_HYDRO_WAVE_WALL -> {
+                    // 翻涌巨浪：弧面卷曲的 3D 海浪墙（深海主浪体 + 前卷雪白浪尖 + 贴地浪花带）
+                    float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
+                    drawRollingHydroWaveWall(mat, vc, pos, fx.getAuxA(), Math.max(3.6F, fx.getAuxB()),
+                            Math.max(2.0F, fx.getAuxC()), age, fade);
+                }
+                case HypostasisFxEntity.KIND_HYDRO_RAINSTORM -> {
+                    // 暴雨漩涡降雨区：高空盘旋暴雨云环 + 10 道斜落发光雨幕丝带
+                    float fade = progress > 0.85F ? (1.0F - progress) / 0.15F : Math.min(1.0F, age / 6.0F);
+                    float r = fx.getParam();
+                    Vec3 cloudCenter = pos.add(0.0D, 6.0D, 0.0D);
+                    drawTiltedStreamOrbit(mat, vc, cloudCenter, r * 0.82F, 0.42F, age * 0.22F, 0.08F, -age * 0.12F,
+                            HypostasisElement.HYDRO.midRgb, 0.78F * fade);
+                    drawTiltedStreamOrbit(mat, vc, cloudCenter.add(0.0D, -0.35D, 0.0D), r * 0.56F, 0.30F, -age * 0.28F, -0.06F, -age * 0.14F,
+                            HypostasisElement.HYDRO.coreRgb, 0.72F * fade);
+                    for (int k = 0; k < 10; k++) {
+                        double ang = fx.getAuxA() + (Math.PI * 2.0D * k) / 10.0D + age * 0.03D;
+                        double rr = r * (0.28D + ((k * 37) % 10) * 0.065D);
+                        Vec3 top = pos.add(Math.cos(ang) * rr, 5.8D, Math.sin(ang) * rr);
+                        Vec3 bot = top.add(0.28D, -5.7D, -0.20D);
+                        drawFlowingBeamWithAlpha(mat, vc, top, bot, 0.095F, -age * 0.45F + k * 0.31F,
+                                HypostasisElement.HYDRO, 0.68F * fade);
+                    }
+                }
                 default -> {
                 }
             }
@@ -651,6 +705,14 @@ public final class HypostasisWorldVfxRenderer {
                 Vec3 c = lerpPos(pyro, pt).add(0.0D, 1.25D, 0.0D);
                 drawTexturedSphereShell(mat, vc, c, 1.72F, (pyro.tickCount + pt) * 0.03F,
                         HypostasisElement.PYRO.midRgb, 0.32F, 8, 16, 2.0F);
+            } else if (boss instanceof HydroHypostasisEntity hydro && hydro.getStateId() == HydroHypostasisEntity.STATE_BUBBLE_SUPPORT
+                    && hydro.getStateTick() < 24) {
+                // 水泡援护吸水膨胀并晃动的巨型水泡膜球壳
+                float p = Mth.clamp((hydro.getStateTick() + pt) / 24.0F, 0.0F, 1.0F);
+                float wobble = Mth.sin((hydro.tickCount + pt) * 0.85F) * 0.16F * p;
+                Vec3 c = lerpPos(hydro, pt).add(0.0D, 1.65D, 0.0D);
+                drawTexturedSphereShell(mat, vc, c, Mth.lerp(p, 1.65F, 3.25F) + wobble,
+                        (hydro.tickCount + pt) * 0.04F, HypostasisElement.HYDRO.coreRgb, 0.56F, 10, 18, 2.0F);
             }
         }
 
@@ -823,6 +885,13 @@ public final class HypostasisWorldVfxRenderer {
                             drawOctahedronCrystal(mat, vc, pos, 0.26F * sc, 0.26F * sc, age * 0.48F, el.coreRgb, 0.98F);
                             draw3DCubePrism(mat, vc, pos, 0.24F * sc, -age * 0.38F, age * 0.32F, el.midRgb, el.coreRgb, 0.86F);
                             drawCrystalConeSpike(mat, vc, pos, pos.subtract(dir.scale(0.95D * sc)), 0.24F * sc, el.midRgb, 0.76F);
+                        } else if (el == HypostasisElement.HYDRO) {
+                            // 无相之水：流线型碧海激流水枪弹体
+                            Vec3 vel = fx.getDeltaMovement();
+                            Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+                            drawCrystalConeSpike(mat, vc, pos.subtract(dir.scale(0.75D * sc)), pos.add(dir.scale(0.65D * sc)),
+                                    0.24F * sc, el.midRgb, 0.82F);
+                            drawOctahedronCrystal(mat, vc, pos, 0.18F * sc, 0.18F * sc, age * 0.35F, el.coreRgb, 0.96F);
                         } else {
                             drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
                             drawOctahedronCrystal(mat, vc, pos, 0.14F * sc, 0.26F * sc, -age * 0.30F, el.coreRgb, 0.96F);
@@ -915,6 +984,17 @@ public final class HypostasisWorldVfxRenderer {
                     float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
                     drawPyroButterfly3D(mat, vc, pos, Math.max(0.55F, fx.getParam()), fx.getAuxA(),
                             age * 0.88F + fx.getAuxB(), el, fade);
+                }
+                case HypostasisFxEntity.KIND_HYDRO_DOLPHIN -> {
+                    // 无相之水「海豚跃击 / 海豚表演」专属：3D 流线型跃水海豚立体雕形
+                    float fade = progress > 0.90F ? (1.0F - progress) / 0.10F : Math.min(1.0F, age / 2.5F);
+                    drawHydroDolphin3D(mat, vc, pos, fx.getDeltaMovement(), Math.max(0.75F, fx.getParam()), fade);
+                }
+                case HypostasisFxEntity.KIND_HYDRO_WAVE_WALL -> {
+                    // 翻涌巨浪浪尖迸溅的纯白泡沫星芒水花
+                    float fade = progress > 0.82F ? (1.0F - progress) / 0.18F : Math.min(1.0F, age / 4.0F);
+                    drawHydroWaveFoamTips(mat, vc, pos, fx.getAuxA(), Math.max(3.6F, fx.getAuxB()),
+                            Math.max(2.0F, fx.getAuxC()), age, fade);
                 }
                 case HypostasisFxEntity.KIND_BLINK_TRAIL -> {
                     Vec3 end = new Vec3(fx.getAuxA(), fx.getAuxB(), fx.getAuxC());
@@ -1491,6 +1571,110 @@ public final class HypostasisWorldVfxRenderer {
             Vec3 hTip1 = center.subtract(fwd.scale(0.14D * scale)).add(wingAxis.scale(0.56D * scale));
             Vec3 hTip2 = center.subtract(fwd.scale(0.54D * scale)).add(wingAxis.scale(0.38D * scale));
             drawUvQuad(mat, vc, hBase1, hTip1, hTip2, hBase2, 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.80F);
+        }
+    }
+
+    // 无相之水专属：3D 流线型跃水海豚（尖喙、湛蓝流线躯干、高耸背鳍、双侧胸鳍与宽大水平尾鳍）
+    private static void drawHydroDolphin3D(Matrix4f mat, VertexConsumer vc, Vec3 center, Vec3 vel,
+                                           float scale, float alpha) {
+        if (alpha <= 0.01F || scale <= 0.02F) {
+            return;
+        }
+        Vec3 fwd = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 worldUp = Math.abs(fwd.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 right = fwd.cross(worldUp).normalize();
+        Vec3 up = right.cross(fwd).normalize();
+
+        HypostasisElement el = HypostasisElement.HYDRO;
+        // 头部与尖喙（向前延伸流线锥）
+        Vec3 headBase = center.add(fwd.scale(0.18D * scale));
+        Vec3 snoutTip = center.add(fwd.scale(1.38D * scale));
+        drawCrystalConeSpike(mat, vc, headBase, snoutTip, 0.42F * scale, el.midRgb, alpha * 0.84F);
+        drawCrystalConeSpike(mat, vc, headBase, snoutTip.lerp(headBase, 0.15D), 0.24F * scale, el.coreRgb, alpha * 0.96F);
+
+        // 尾躯干（向后修长收尖）
+        Vec3 tailTip = center.subtract(fwd.scale(1.45D * scale));
+        drawCrystalConeSpike(mat, vc, headBase, tailTip, 0.40F * scale, el.midRgb, alpha * 0.80F);
+        drawCrystalConeSpike(mat, vc, headBase, tailTip.lerp(headBase, 0.20D), 0.20F * scale, el.coreRgb, alpha * 0.92F);
+
+        // 标志性后掠背鳍
+        Vec3 df1 = center.add(fwd.scale(0.22D * scale)).add(up.scale(0.28D * scale));
+        Vec3 df2 = center.subtract(fwd.scale(0.32D * scale)).add(up.scale(0.24D * scale));
+        Vec3 dfTip = center.subtract(fwd.scale(0.45D * scale)).add(up.scale(0.96D * scale));
+        drawUvQuad(mat, vc, df1, dfTip, df2, df1, 0.5F, 0.5F, 0.5F, 0.5F, el.coreRgb, alpha * 0.94F);
+
+        // 左右对称胸鳍与水平扇形尾鳍
+        for (int side : new int[]{-1, 1}) {
+            Vec3 pBase1 = center.add(fwd.scale(0.32D * scale)).add(right.scale(side * 0.22D * scale));
+            Vec3 pBase2 = center.subtract(fwd.scale(0.08D * scale)).add(right.scale(side * 0.20D * scale));
+            Vec3 pTip = center.subtract(fwd.scale(0.30D * scale)).add(right.scale(side * 0.88D * scale)).subtract(up.scale(0.22D * scale));
+            drawUvQuad(mat, vc, pBase1, pTip, pBase2, pBase1, 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.86F);
+
+            Vec3 tBase = center.subtract(fwd.scale(1.18D * scale));
+            Vec3 tWing = center.subtract(fwd.scale(1.68D * scale)).add(right.scale(side * 0.72D * scale));
+            Vec3 tEnd = center.subtract(fwd.scale(1.48D * scale));
+            drawUvQuad(mat, vc, tBase, tWing, tEnd, tBase, 0.5F, 0.5F, 0.5F, 0.5F, el.coreRgb, alpha * 0.94F);
+        }
+    }
+
+    // 无相之水「翻涌巨浪」专属：宽幅前卷弧面 3D 海浪墙（Pass 3 流光纹理层）
+    private static void drawRollingHydroWaveWall(Matrix4f mat, VertexConsumer vc, Vec3 center,
+                                                 float yawDeg, float width, float height, float age, float alpha) {
+        if (alpha <= 0.01F) {
+            return;
+        }
+        float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        int segs = 12;
+        float halfW = width * 0.5F;
+        float uBase = -age * 0.14F;
+
+        for (int i = 0; i < segs; i++) {
+            float t0 = (float) i / segs * 2.0F - 1.0F;
+            float t1 = (float) (i + 1) / segs * 2.0F - 1.0F;
+            float env0 = 0.55F + 0.45F * Mth.cos(t0 * Mth.HALF_PI);
+            float env1 = 0.55F + 0.45F * Mth.cos(t1 * Mth.HALF_PI);
+            float h0 = height * env0;
+            float h1 = height * env1;
+            float arch0 = (1.0F - t0 * t0) * 0.85F;
+            float arch1 = (1.0F - t1 * t1) * 0.85F;
+
+            Vec3 b0 = center.add(right.scale(t0 * halfW)).add(fwd.scale(arch0));
+            Vec3 b1 = center.add(right.scale(t1 * halfW)).add(fwd.scale(arch1));
+            Vec3 mid0 = b0.add(0.0D, h0 * 0.68D, 0.0D).add(fwd.scale(0.45D));
+            Vec3 mid1 = b1.add(0.0D, h1 * 0.68D, 0.0D).add(fwd.scale(0.45D));
+            Vec3 crest0 = b0.add(0.0D, h0, 0.0D).add(fwd.scale(1.18D));
+            Vec3 crest1 = b1.add(0.0D, h1, 0.0D).add(fwd.scale(1.18D));
+
+            float u0 = uBase + (float) i / segs * 2.5F;
+            float u1 = uBase + (float) (i + 1) / segs * 2.5F;
+            // 下段深蓝弧面浪身
+            drawUvQuad(mat, vc, b0, b1, mid1, mid0, u0, 0.0F, u1, 1.0F, HypostasisElement.HYDRO.midRgb, alpha * 0.82F);
+            // 上段前卷雪白浪头
+            drawUvQuad(mat, vc, mid0, mid1, crest1, crest0, u0, 0.0F, u1, 1.0F, HypostasisElement.HYDRO.coreRgb, alpha * 0.94F);
+        }
+    }
+
+    // 翻涌巨浪浪尖动态跳动的白浪碎花尖刺（Pass 5 纯白高光层）
+    private static void drawHydroWaveFoamTips(Matrix4f mat, VertexConsumer vc, Vec3 center,
+                                              float yawDeg, float width, float height, float age, float alpha) {
+        if (alpha <= 0.01F) {
+            return;
+        }
+        float yawRad = (yawDeg + 90.0F) * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        float halfW = width * 0.46F;
+        for (int k = 0; k < 7; k++) {
+            float t = (k / 6.0F) * 2.0F - 1.0F;
+            float env = 0.55F + 0.45F * Mth.cos(t * Mth.HALF_PI);
+            float h = height * env;
+            float arch = (1.0F - t * t) * 0.85F;
+            Vec3 crest = center.add(right.scale(t * halfW)).add(fwd.scale(arch + 1.10D)).add(0.0D, h, 0.0D);
+            float flutter = 0.25F + 0.20F * Mth.sin(age * 0.65F + k * 1.1F);
+            drawCrystalConeSpike(mat, vc, crest, crest.add(fwd.scale(0.55D)).add(0.0D, -0.35D + flutter, 0.0D),
+                    0.18F, HypostasisElement.HYDRO.coreRgb, alpha * 0.90F);
         }
     }
 
