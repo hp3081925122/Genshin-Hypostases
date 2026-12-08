@@ -1129,21 +1129,21 @@ public final class HypostasisWorldVfxRenderer {
                     Vec3 orbPos = computeElectroWaveOrbPos(pos, curR, waveP, rotBase, i, count);
                     float pulse = 0.94F + 0.08F * Mth.sin(age * 0.65F + i);
                     float orbR = 0.46F * pulse;
-                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.68F, age * 0.22F + i, camRight, camUp,
-                            ORB_TILE_HALO, el.haloRgb, 0.50F * fade);
-                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.10F, -age * 0.14F + i * 0.5F, camRight, camUp,
-                            ORB_TILE_CORE, el.midRgb, 0.96F * fade);
+                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.56F, age * 0.22F + i, camRight, camUp,
+                            ORB_TILE_HALO, el.haloRgb, 0.36F * fade);
+                    drawOrbBillboardQuad(mat, vc, orbPos, orbR * 1.06F, -age * 0.14F + i * 0.5F, camRight, camUp,
+                            ORB_TILE_CORE, el.haloRgb, 0.96F * fade);
                 }
             } else if ((el == HypostasisElement.ELECTRO || el == HypostasisElement.PYRO)
                     && (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT)) {
-                // 无相之雷追踪雷球 & 无相之火炽焰火球共用实心压底球核，彻底告别透穿小方盒
+                // 无相之雷追踪雷球 & 无相之火炽焰火球共用深邃实心压底球核，与无相本体色阶一致且不泛白
                 float sc = Math.max(0.85F, fx.getParam());
                 float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
                 float orbR = (el == HypostasisElement.PYRO ? 0.38F : 0.34F) * sc * pulse;
-                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.65F, age * 0.28F, camRight, camUp,
-                        ORB_TILE_HALO, el.haloRgb, 0.52F);
-                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.08F, -age * 0.18F, camRight, camUp,
-                        ORB_TILE_CORE, el.midRgb, 0.96F);
+                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.54F, age * 0.28F, camRight, camUp,
+                        ORB_TILE_HALO, el.haloRgb, 0.36F);
+                drawOrbBillboardQuad(mat, vc, pos, orbR * 1.05F, -age * 0.18F, camRight, camUp,
+                        ORB_TILE_CORE, el.haloRgb, 0.96F);
             }
         }
     }
@@ -1205,29 +1205,29 @@ public final class HypostasisWorldVfxRenderer {
         }
     }
 
-    // 单颗炫酷高能雷球的 4 层加法发光组件（外晕电环 + 双反向高速自旋 3D 沸腾电浆球壳 + 炽白像素星芒）
+    // 单颗高能雷球/火球的 4 层克制加法发光组件（深霓虹外晕 + 双向自旋 3D 沸腾电浆壳 + 精巧核心星芒，防止死白过曝）
     private static void drawElectroOrbAdditiveLayers(Matrix4f mat, VertexConsumer vc, Vec3 center,
                                                      float orbR, float age, float phase, float fade,
                                                      Vec3 camRight, Vec3 camUp, Vec3 camLook,
-                                                     HypostasisElement electro) {
+                                                     HypostasisElement el) {
         if (fade <= 0.01F) {
             return;
         }
-        // 1) 加法霓虹电磁外晕与旋转脉冲电环（背向微退，避免遮挡球面电浆）
+        // 1) 克制深霓虹电磁外晕与旋转脉冲电环（使用高饱和 haloRgb + 低加法权重避免球心烧白）
         Vec3 haloPos = center.add(camLook.scale(orbR * 0.25D));
-        drawOrbBillboardQuad(mat, vc, haloPos, orbR * 1.92F, -age * 0.26F - phase, camRight, camUp,
-                ORB_TILE_HALO, electro.midRgb, 0.76F * fade);
-        // 2) 外层顺时针高速自旋 3D 球面沸腾电浆壳
-        drawElectroPlasmaSphere(mat, vc, center, orbR * 1.18F, age * 0.28F + phase, 0.55F,
-                electro.midRgb, 0.72F * fade, 6, 12);
-        // 3) 内层逆时针高速自旋 3D 亮紫白电浆壳（正交倾斜，立体沸腾感极强）
+        drawOrbBillboardQuad(mat, vc, haloPos, orbR * 1.66F, -age * 0.26F - phase, camRight, camUp,
+                ORB_TILE_HALO, el.haloRgb, 0.32F * fade);
+        // 2) 外层顺时针高速自旋 3D 球面沸腾电浆壳（深饱和主纹，保留清晰的像素电弧层次）
+        drawElectroPlasmaSphere(mat, vc, center, orbR * 1.16F, age * 0.28F + phase, 0.55F,
+                el.haloRgb, 0.34F * fade, 6, 12);
+        // 3) 内层逆时针高速自旋 3D 亮电浆壳（中色点缀，不再直接叠纯白 coreRgb）
         drawElectroPlasmaSphere(mat, vc, center, orbR * 0.88F, -age * 0.38F - phase * 0.7F, -0.82F,
-                electro.coreRgb, 0.62F * fade, 5, 10);
-        // 4) 球心微微前推面向摄像机的高频闪烁像素四角电磁星芒
-        Vec3 starPos = center.subtract(camLook.scale(orbR * 0.32D));
-        float starScale = orbR * (1.32F + 0.22F * Mth.sin(age * 0.95F + phase));
+                el.midRgb, 0.24F * fade, 5, 10);
+        // 4) 球心精致小巧的像素四角电磁星芒（点睛高光而不糊住整颗球面）
+        Vec3 starPos = center.subtract(camLook.scale(orbR * 0.30D));
+        float starScale = orbR * (0.78F + 0.12F * Mth.sin(age * 0.95F + phase));
         drawOrbBillboardQuad(mat, vc, starPos, starScale, age * 0.16F + phase * 0.3F, camRight, camUp,
-                ORB_TILE_STAR, electro.coreRgb, 0.94F * fade);
+                ORB_TILE_STAR, el.midRgb, 0.46F * fade);
     }
 
     // ==================== Pass 6C: 全套高压像素闪电加法自发光层 ====================
@@ -1474,9 +1474,9 @@ public final class HypostasisWorldVfxRenderer {
             double p1 = hashSigned(s + 11) * 1.15D;
             double a2 = a1 + 1.55D + hashSigned(s + 23) * 0.75D;
             double p2 = -p1 * 0.85D + hashSigned(s + 37) * 0.45D;
-            Vec3 start = spherePt(center, radius * 1.05F, p1, a1);
-            Vec3 end = spherePt(center, radius * 1.18F, p2, a2);
-            drawJaggedLightning(mat, vc, start, end, radius * 0.42F, s, 4, 0.030F * fade, electro, 0.90F * fade);
+            Vec3 start = spherePt(center, radius * 1.12F, p1, a1);
+            Vec3 end = spherePt(center, radius * 1.26F, p2, a2);
+            drawJaggedLightning(mat, vc, start, end, radius * 0.38F, s, 4, 0.024F * fade, electro, 0.68F * fade);
         }
     }
 
@@ -1832,8 +1832,8 @@ public final class HypostasisWorldVfxRenderer {
                 float j2 = hashSigned(seed * 97 + i * 37) * env;
                 cur = cur.add(n1.scale(j1)).add(n2.scale(j2));
             }
-            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 2.45F, el.midRgb, alpha * 0.74F);
-            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 0.82F, el.coreRgb, alpha * 0.98F);
+            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 2.55F, el.midRgb, alpha * 0.62F);
+            drawSolidCrossRay(mat, vc, prev, cur, halfWidth * 0.48F, el.coreRgb, alpha * 0.78F);
 
             // 在第 1/3 和 2/3 节点处伸出锐利的分叉小支流电蛇！
             if (segments >= 7 && (i == segments / 3 || i == (segments * 2) / 3)) {
