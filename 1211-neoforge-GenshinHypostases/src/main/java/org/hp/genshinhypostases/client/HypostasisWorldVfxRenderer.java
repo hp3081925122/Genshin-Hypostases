@@ -46,8 +46,6 @@ import org.joml.Matrix4f;
 // 结合 6 张原生低分辨率 Minecraft 像素风零黑边纹理（全部关闭双线性模糊，强制最近邻锐利像素采样），
 // 配合 3D 剑气弧、分叉锯齿闪电链、立体双螺旋流光风带与专属几何技能体，呈现契合方块世界的首领战斗视觉。
 public final class HypostasisWorldVfxRenderer {
-    private static final ResourceLocation WHITE_TEX =
-            ResourceLocation.withDefaultNamespace("textures/misc/white.png");
     private static final ResourceLocation TEX_MAGIC_CIRCLE =
             ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_magic_circle.png");
     private static final ResourceLocation TEX_TELEGRAPH_RING =
@@ -60,6 +58,8 @@ public final class HypostasisWorldVfxRenderer {
             ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_hex_shield.png");
     private static final ResourceLocation TEX_BUBBLE_SHELL =
             ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_bubble_shell.png");
+    private static final ResourceLocation TEX_PIXEL_SOLIDS =
+            ResourceLocation.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_pixel_solids.png");
 
     // 全部关闭双线性模糊（blur=false），强制最近邻采样，保持 Minecraft 原生硬朗像素颗粒质感
     private static final RenderType RT_MAGIC_CIRCLE = createParticleVfxType("gh_vfx_circle", TEX_MAGIC_CIRCLE, false);
@@ -68,7 +68,19 @@ public final class HypostasisWorldVfxRenderer {
     private static final RenderType RT_ENERGY_STREAM = createParticleVfxType("gh_vfx_stream", TEX_ENERGY_STREAM, false);
     private static final RenderType RT_HEX_SHIELD = createParticleVfxType("gh_vfx_hex", TEX_HEX_SHIELD, false);
     private static final RenderType RT_BUBBLE_SHELL = createParticleVfxType("gh_vfx_bubble", TEX_BUBBLE_SHELL, false);
-    private static final RenderType RT_WHITE_CORE = createParticleVfxType("gh_vfx_core", WHITE_TEX, false);
+    private static final RenderType RT_PIXEL_SOLIDS = createParticleVfxType("gh_vfx_solids", TEX_PIXEL_SOLIDS, false);
+
+    // 64x64 像素 3D 实体特效图集（4x4 每格 16x16）的行列编号常量
+    private static final int T_SHELL_CUBE = 0;       // (0,0) 无相外壳棱块面
+    private static final int T_SHELL_BRIGHT = 1;     // (1,0) 无相外壳亮纹面
+    private static final int T_GEO_STELE = 2;        // (2,0) 玄岩金纹石碑面
+    private static final int T_CRYSTAL_CORE = 3;     // (3,0) 元素结晶八面体
+    private static final int T_ICE_SPIKE = 4;        // (0,1) 冰晶锐利尖锥
+    private static final int T_DENDRO_VINE = 5;      // (1,1) 荆棘藤蔓刺面
+    private static final int T_PYRO_WING = 6;        // (2,1) 炽焰火蝶翅与火舌
+    private static final int T_HYDRO_BODY = 7;       // (3,1) 晶莹海豚水体与浪花
+    private static final int T_PIXEL_LIGHTNING = 8;  // (0,2) 像素锯齿高压电弧
+    private static final int T_BRIGHT_CORE = 9;      // (1,2) 通用亮白微颗粒核
 
     private static RenderType createParticleVfxType(String name, ResourceLocation tex, boolean blur) {
         return RenderType.create(
@@ -192,10 +204,10 @@ public final class HypostasisWorldVfxRenderer {
         renderSmoothBubbleShellsPass(mat, vcBubble, bosses, fxList, pt);
         buffers.endBatch(RT_BUBBLE_SHELL);
 
-        // Pass 5: 3D 专属实体几何、分叉锯齿闪电链与精简元素碎屑
-        VertexConsumer vcCore = buffers.getBuffer(RT_WHITE_CORE);
+        // Pass 5: 像素风 3D 专属实体几何（冰锥/荆棘/石碑/雷球/火蝶/海豚/翻滚方块）与像素锯齿闪电链
+        VertexConsumer vcCore = buffers.getBuffer(RT_PIXEL_SOLIDS);
         renderCoresAndLightningPass(mat, vcCore, bosses, fxList, prisms, piths, electroPillarsByOwner, pt);
-        buffers.endBatch(RT_WHITE_CORE);
+        buffers.endBatch(RT_PIXEL_SOLIDS);
 
         poseStack.popPose();
     }
@@ -832,17 +844,17 @@ public final class HypostasisWorldVfxRenderer {
                     }
                     Vec3 sp = base.add(Math.cos(ang) * r, 0.04D, Math.sin(ang) * r);
                     Vec3 tip = sp.add(-Math.cos(ang) * (0.45D + sway), 2.35D, -Math.sin(ang) * (0.45D + sway));
-                    drawCrystalConeSpike(mat, vc, sp, tip, 0.30F, HypostasisElement.DENDRO.midRgb, 0.84F);
-                    drawCrystalConeSpike(mat, vc, sp, tip.lerp(sp, 0.16D), 0.15F, HypostasisElement.DENDRO.coreRgb, 0.96F);
+                    drawCrystalConeSpike(mat, vc, sp, tip, 0.30F, T_DENDRO_VINE, HypostasisElement.DENDRO.midRgb, 0.88F);
+                    drawCrystalConeSpike(mat, vc, sp, tip.lerp(sp, 0.16D), 0.15F, T_DENDRO_VINE, HypostasisElement.DENDRO.coreRgb, 0.96F);
                 }
-                // 在被火烧开的缺口两侧燃起跃动火星火舌，清晰标示逃生通道！
+                // 在被火烧开的缺口两侧燃起跃动像素火星火舌，清晰标示逃生通道！
                 float gap = dendro.getBurnedGapAngle();
                 if (gap > -100.0F) {
                     float flick = 0.95F + 0.25F * Mth.sin((dendro.tickCount + pt) * 0.7F);
                     for (double edgeAng : new double[]{gap - 0.56D, gap + 0.56D}) {
                         Vec3 ep = base.add(Math.cos(edgeAng) * r, 0.10D, Math.sin(edgeAng) * r);
-                        drawCrystalConeSpike(mat, vc, ep, ep.add(0.0D, 1.45D * flick, 0.0D), 0.32F, HypostasisElement.PYRO.midRgb, 0.86F);
-                        drawCrystalConeSpike(mat, vc, ep, ep.add(0.0D, 1.05D * flick, 0.0D), 0.16F, HypostasisElement.PYRO.coreRgb, 0.96F);
+                        drawCrystalConeSpike(mat, vc, ep, ep.add(0.0D, 1.45D * flick, 0.0D), 0.34F, T_PYRO_WING, HypostasisElement.PYRO.midRgb, 0.90F);
+                        drawCrystalConeSpike(mat, vc, ep, ep.add(0.0D, 1.05D * flick, 0.0D), 0.16F, T_BRIGHT_CORE, HypostasisElement.PYRO.coreRgb, 0.96F);
                     }
                 }
             }
@@ -912,8 +924,9 @@ public final class HypostasisWorldVfxRenderer {
                             drawCrystalConeSpike(mat, vc, tail, tip, 0.24F * sc, el.midRgb, 0.76F);
                             drawCrystalConeSpike(mat, vc, tail.lerp(tip, 0.15D), tip, 0.12F * sc, el.coreRgb, 0.96F);
                         } else if (el == HypostasisElement.ELECTRO) {
-                            // 无相之雷：高频自旋雷壳棱方体 + 缠绕锯齿小电弧
+                            // 无相之雷：像素雷壳棱方体 + 反向自旋雷晶内核 + 缠绕像素锯齿电弧
                             draw3DCubePrism(mat, vc, pos, 0.28F * sc, age * 0.42F, age * 0.28F, el.midRgb, el.coreRgb, 0.90F);
+                            drawOctahedronCrystal(mat, vc, pos, 0.20F * sc, 0.20F * sc, -age * 0.55F, el.coreRgb, 0.98F);
                             Vec3 a1 = pos.add(Math.cos(age * 0.6F) * 0.42F * sc, 0.22F * sc, Math.sin(age * 0.6F) * 0.42F * sc);
                             Vec3 a2 = pos.subtract(Math.cos(age * 0.6F) * 0.42F * sc, 0.22F * sc, Math.sin(age * 0.6F) * 0.42F * sc);
                             drawJaggedLightning(mat, vc, a1, a2, 0.16F, boltStep * 17 + fx.getId(), 4, 0.032F, el, 0.88F);
@@ -923,21 +936,21 @@ public final class HypostasisWorldVfxRenderer {
                         } else if (el == HypostasisElement.ANEMO) {
                             // 无相之风：高压缩风核配双层交叉疾风尖翼
                             drawOctahedronCrystal(mat, vc, pos, 0.28F * sc, 0.28F * sc, age * 0.45F, el.coreRgb, 0.96F);
-                            drawCrystalConeSpike(mat, vc, pos.add(-0.45D * sc, 0.0D, 0.0D), pos.add(0.45D * sc, 0.0D, 0.0D), 0.14F * sc, el.midRgb, 0.72F);
-                            drawCrystalConeSpike(mat, vc, pos.add(0.0D, 0.0D, -0.45D * sc), pos.add(0.0D, 0.0D, 0.45D * sc), 0.14F * sc, el.midRgb, 0.72F);
+                            drawCrystalConeSpike(mat, vc, pos.add(-0.45D * sc, 0.0D, 0.0D), pos.add(0.45D * sc, 0.0D, 0.0D), 0.14F * sc, T_CRYSTAL_CORE, el.midRgb, 0.78F);
+                            drawCrystalConeSpike(mat, vc, pos.add(0.0D, 0.0D, -0.45D * sc), pos.add(0.0D, 0.0D, 0.45D * sc), 0.14F * sc, T_CRYSTAL_CORE, el.midRgb, 0.78F);
                         } else if (el == HypostasisElement.PYRO) {
                             // 无相之火：炽烈多面熔岩火球（白金内核 + 反向自旋熔岩外壳 + 逆向烈焰尾锥）
                             Vec3 vel = fx.getDeltaMovement();
                             Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
                             drawOctahedronCrystal(mat, vc, pos, 0.26F * sc, 0.26F * sc, age * 0.48F, el.coreRgb, 0.98F);
                             draw3DCubePrism(mat, vc, pos, 0.24F * sc, -age * 0.38F, age * 0.32F, el.midRgb, el.coreRgb, 0.86F);
-                            drawCrystalConeSpike(mat, vc, pos, pos.subtract(dir.scale(0.95D * sc)), 0.24F * sc, el.midRgb, 0.76F);
+                            drawCrystalConeSpike(mat, vc, pos, pos.subtract(dir.scale(0.95D * sc)), 0.24F * sc, T_PYRO_WING, el.midRgb, 0.82F);
                         } else if (el == HypostasisElement.HYDRO) {
                             // 无相之水：流线型碧海激流水枪弹体
                             Vec3 vel = fx.getDeltaMovement();
                             Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
                             drawCrystalConeSpike(mat, vc, pos.subtract(dir.scale(0.75D * sc)), pos.add(dir.scale(0.65D * sc)),
-                                    0.24F * sc, el.midRgb, 0.82F);
+                                    0.24F * sc, T_HYDRO_BODY, el.midRgb, 0.86F);
                             drawOctahedronCrystal(mat, vc, pos, 0.18F * sc, 0.18F * sc, age * 0.35F, el.coreRgb, 0.96F);
                         } else if (el == HypostasisElement.DENDRO) {
                             // 无相之草「泥淖飞球」：带 6 枚外挑棘刺的腐化孢子球
@@ -946,7 +959,7 @@ public final class HypostasisWorldVfxRenderer {
                             for (int spk = 0; spk < 6; spk++) {
                                 double a = age * 0.25D + spk * (Math.PI / 3.0D);
                                 Vec3 tip = pos.add(Math.cos(a) * 0.56D * sc, (spk % 2 == 0 ? 0.26D : -0.26D) * sc, Math.sin(a) * 0.56D * sc);
-                                drawCrystalConeSpike(mat, vc, pos, tip, 0.11F * sc, el.coreRgb, 0.92F);
+                                drawCrystalConeSpike(mat, vc, pos, tip, 0.11F * sc, T_DENDRO_VINE, el.coreRgb, 0.94F);
                             }
                         } else {
                             drawOctahedronCrystal(mat, vc, pos, 0.24F * sc, 0.42F * sc, age * 0.25F, el.midRgb, 0.72F);
@@ -1142,6 +1155,45 @@ public final class HypostasisWorldVfxRenderer {
         putUvVertex(mat, vc, p1, u1, v0, rgb, alpha);
         putUvVertex(mat, vc, p2, u1, v1, rgb, alpha);
         putUvVertex(mat, vc, p3, u0, v1, rgb, alpha);
+    }
+
+    // 采样 64x64 四宫格像素图集的单个 16x16 矩形面（微内缩防最近邻采样串格渗边）
+    private static void drawTileQuad(Matrix4f mat, VertexConsumer vc, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3,
+                                     int tileId, float[] rgb, float alpha) {
+        if (alpha <= 0.004F) {
+            return;
+        }
+        int col = tileId & 3;
+        int row = tileId >> 2;
+        float eps = 0.002F;
+        float u0 = col * 0.25F + eps;
+        float v0 = row * 0.25F + eps;
+        float u1 = (col + 1) * 0.25F - eps;
+        float v1 = (row + 1) * 0.25F - eps;
+        putUvVertex(mat, vc, p0, u0, v0, rgb, alpha);
+        putUvVertex(mat, vc, p1, u1, v0, rgb, alpha);
+        putUvVertex(mat, vc, p2, u1, v1, rgb, alpha);
+        putUvVertex(mat, vc, p3, u0, v1, rgb, alpha);
+    }
+
+    // 采样 64x64 像素图集的三角锥面：尖端严格对齐格子顶部正中，底边对应格子下沿，零斜拉畸变
+    private static void drawTileTriQuad(Matrix4f mat, VertexConsumer vc, Vec3 tip, Vec3 baseA, Vec3 baseB,
+                                        int tileId, float[] rgb, float alpha) {
+        if (alpha <= 0.004F) {
+            return;
+        }
+        int col = tileId & 3;
+        int row = tileId >> 2;
+        float eps = 0.002F;
+        float u0 = col * 0.25F + eps;
+        float v0 = row * 0.25F + eps;
+        float u1 = (col + 1) * 0.25F - eps;
+        float v1 = (row + 1) * 0.25F - eps;
+        float uMid = (u0 + u1) * 0.5F;
+        putUvVertex(mat, vc, tip, uMid, v0, rgb, alpha);
+        putUvVertex(mat, vc, baseA, u0, v1, rgb, alpha);
+        putUvVertex(mat, vc, baseB, u1, v1, rgb, alpha);
+        putUvVertex(mat, vc, tip, uMid, v0, rgb, alpha);
     }
 
     private static void drawMagicCircleQuad(Matrix4f mat, VertexConsumer vc, Vec3 center, float radius,
@@ -1482,13 +1534,15 @@ public final class HypostasisWorldVfxRenderer {
         }
         Vec3 dir = axis.normalize();
         Vec3 refUp = Math.abs(dir.y) > 0.92D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
-        Vec3 s1 = dir.cross(refUp).normalize().scale(hw);
-        Vec3 s2 = dir.cross(s1).normalize().scale(hw);
-        drawUvQuad(mat, vc, start.subtract(s1), end.subtract(s1), end.add(s1), start.add(s1), 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha);
-        drawUvQuad(mat, vc, start.subtract(s2), end.subtract(s2), end.add(s2), start.add(s2), 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha);
+        // 像素闪电格子含上下透明留白边距，适度放宽包络半宽保持清晰电弧厚度
+        float visualHw = hw * 1.65F;
+        Vec3 s1 = dir.cross(refUp).normalize().scale(visualHw);
+        Vec3 s2 = dir.cross(s1).normalize().scale(visualHw);
+        drawTileQuad(mat, vc, start.subtract(s1), end.subtract(s1), end.add(s1), start.add(s1), T_PIXEL_LIGHTNING, rgb, alpha);
+        drawTileQuad(mat, vc, start.subtract(s2), end.subtract(s2), end.add(s2), start.add(s2), T_PIXEL_LIGHTNING, rgb, alpha);
     }
 
-    // 立体旋转菱形八面体元素晶核（替代过去粗糙的小圆球）
+    // 立体旋转菱形八面体元素像素晶核
     private static void drawOctahedronCrystal(Matrix4f mat, VertexConsumer vc, Vec3 center,
                                               float radius, float halfHeight, float spinRad,
                                               float[] rgb, float alpha) {
@@ -1502,14 +1556,20 @@ public final class HypostasisWorldVfxRenderer {
         for (int i = 0; i < 4; i++) {
             Vec3 a = eq[i];
             Vec3 b = eq[(i + 1) % 4];
-            drawUvQuad(mat, vc, top, a, b, top, 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha);
-            drawUvQuad(mat, vc, bot, b, a, bot, 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha * 0.88F);
+            drawTileTriQuad(mat, vc, top, a, b, T_CRYSTAL_CORE, rgb, alpha);
+            drawTileTriQuad(mat, vc, bot, b, a, T_CRYSTAL_CORE, rgb, alpha * 0.88F);
         }
     }
 
-    // 立体 3D 四棱冰锥尖刺（沿 base → tip 方向拉伸的四面锥体）
+    // 立体 3D 四棱像素尖锥（默认使用冰晶尖锥像素纹理）
     private static void drawCrystalConeSpike(Matrix4f mat, VertexConsumer vc, Vec3 base, Vec3 tip,
                                              float baseRadius, float[] rgb, float alpha) {
+        drawCrystalConeSpike(mat, vc, base, tip, baseRadius, T_ICE_SPIKE, rgb, alpha);
+    }
+
+    // 立体 3D 四棱像素尖锥（支持按元素指定图集格子：冰锥/荆棘藤/火舌/水体/晶核）
+    private static void drawCrystalConeSpike(Matrix4f mat, VertexConsumer vc, Vec3 base, Vec3 tip,
+                                             float baseRadius, int tileId, float[] rgb, float alpha) {
         if (alpha <= 0.01F || baseRadius <= 0.005F) {
             return;
         }
@@ -1531,7 +1591,7 @@ public final class HypostasisWorldVfxRenderer {
             Vec3 a = ring[i];
             Vec3 b = ring[(i + 1) % 4];
             float shade = (i % 2 == 0) ? 1.0F : 0.86F;
-            drawUvQuad(mat, vc, tip, a, b, tip, 0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha * shade);
+            drawTileTriQuad(mat, vc, tip, a, b, tileId, rgb, alpha * shade);
         }
     }
 
@@ -1588,10 +1648,12 @@ public final class HypostasisWorldVfxRenderer {
                 {0, 2, 6, 4}, {1, 5, 7, 3}
         };
         for (int f = 0; f < faces.length; f++) {
-            float shade = (f % 2 == 0) ? 0.96F : 0.78F;
-            float[] rgb = (f == 2 || f == 3) ? edgeRgb : outerRgb;
-            drawUvQuad(mat, vc, v[faces[f][0]], v[faces[f][1]], v[faces[f][2]], v[faces[f][3]],
-                    0.5F, 0.5F, 0.5F, 0.5F, rgb, alpha * shade);
+            float shade = (f % 2 == 0) ? 0.96F : 0.82F;
+            boolean isBrightFace = (f == 2 || f == 3);
+            float[] rgb = isBrightFace ? edgeRgb : outerRgb;
+            int tileId = isBrightFace ? T_SHELL_BRIGHT : T_SHELL_CUBE;
+            drawTileQuad(mat, vc, v[faces[f][0]], v[faces[f][1]], v[faces[f][2]], v[faces[f][3]],
+                    tileId, rgb, alpha * shade);
         }
     }
 
@@ -1614,12 +1676,12 @@ public final class HypostasisWorldVfxRenderer {
         }
         for (int i = 0; i < 4; i++) {
             int n = (i + 1) % 4;
-            float shade = (i % 2 == 0) ? 0.92F : 0.76F;
-            drawUvQuad(mat, vc, bot[i], bot[n], top[n], top[i], 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.82F * shade);
-            drawUvQuad(mat, vc, apex, top[i], top[n], apex, 0.5F, 0.5F, 0.5F, 0.5F, el.coreRgb, alpha * 0.94F);
+            float shade = (i % 2 == 0) ? 0.96F : 0.82F;
+            drawTileQuad(mat, vc, top[i], top[n], bot[n], bot[i], T_GEO_STELE, el.midRgb, alpha * 0.90F * shade);
+            drawTileTriQuad(mat, vc, apex, top[i], top[n], T_CRYSTAL_CORE, el.coreRgb, alpha * 0.96F);
         }
         // 中央贯通熔金岩脉内柱
-        drawCrystalConeSpike(mat, vc, groundPos.add(0.0D, 0.05D, 0.0D), apex, 0.28F * scale, el.coreRgb, alpha * 0.96F);
+        drawCrystalConeSpike(mat, vc, groundPos.add(0.0D, 0.05D, 0.0D), apex, 0.28F * scale, T_CRYSTAL_CORE, el.coreRgb, alpha * 0.96F);
         // 底座四周 4 块崩裂翻起的玄岩石块
         for (int k = 0; k < 4; k++) {
             double a = yawRad + k * (Math.PI * 0.5D) + 0.45D;
@@ -1641,7 +1703,7 @@ public final class HypostasisWorldVfxRenderer {
 
         // 炽白发光蝶身
         drawCrystalConeSpike(mat, vc, center.subtract(fwd.scale(0.32D * scale)),
-                center.add(fwd.scale(0.38D * scale)), 0.09F * scale, el.coreRgb, alpha * 0.96F);
+                center.add(fwd.scale(0.38D * scale)), 0.09F * scale, T_BRIGHT_CORE, el.coreRgb, alpha * 0.96F);
 
         float flapRad = Mth.sin(flapPhase) * 0.78F;
         double cf = Math.cos(flapRad);
@@ -1649,23 +1711,23 @@ public final class HypostasisWorldVfxRenderer {
 
         for (int side : new int[]{-1, 1}) {
             Vec3 wingAxis = right.scale(side * cf).add(up.scale(sf));
-            // 上前翅（宽大炽金主翅）
-            Vec3 fBase1 = center.add(fwd.scale(0.24D * scale));
-            Vec3 fBase2 = center.subtract(fwd.scale(0.04D * scale));
-            Vec3 fTip1 = center.add(fwd.scale(0.46D * scale)).add(wingAxis.scale(0.88D * scale));
-            Vec3 fTip2 = center.subtract(fwd.scale(0.10D * scale)).add(wingAxis.scale(0.66D * scale));
-            drawUvQuad(mat, vc, fBase1, fTip1, fTip2, fBase2, 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.86F);
+            // 上前翅（宽大炽金像素火蝶主翅，左缘翅根对齐贴图 u0、右缘锯齿火羽对齐贴图 u1）
+            Vec3 fBase1 = center.add(fwd.scale(0.26D * scale));
+            Vec3 fBase2 = center.subtract(fwd.scale(0.06D * scale));
+            Vec3 fTip1 = center.add(fwd.scale(0.48D * scale)).add(wingAxis.scale(0.92D * scale));
+            Vec3 fTip2 = center.subtract(fwd.scale(0.12D * scale)).add(wingAxis.scale(0.70D * scale));
+            drawTileQuad(mat, vc, fBase1, fTip1, fTip2, fBase2, T_PYRO_WING, el.midRgb, alpha * 0.92F);
             // 前翅内缘耀金高光脉
             Vec3 fGlow1 = fBase1.lerp(fTip1, 0.62D);
             Vec3 fGlow2 = fBase2.lerp(fTip2, 0.58D);
-            drawUvQuad(mat, vc, fBase1, fGlow1, fGlow2, fBase2, 0.5F, 0.5F, 0.5F, 0.5F, el.coreRgb, alpha * 0.95F);
+            drawTileQuad(mat, vc, fBase1, fGlow1, fGlow2, fBase2, T_PYRO_WING, el.coreRgb, alpha * 0.95F);
 
-            // 下后翅（尾翼窄长火羽）
+            // 下后翅（尾翼窄长像素火羽）
             Vec3 hBase1 = center.subtract(fwd.scale(0.04D * scale));
-            Vec3 hBase2 = center.subtract(fwd.scale(0.34D * scale));
-            Vec3 hTip1 = center.subtract(fwd.scale(0.14D * scale)).add(wingAxis.scale(0.56D * scale));
-            Vec3 hTip2 = center.subtract(fwd.scale(0.54D * scale)).add(wingAxis.scale(0.38D * scale));
-            drawUvQuad(mat, vc, hBase1, hTip1, hTip2, hBase2, 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.80F);
+            Vec3 hBase2 = center.subtract(fwd.scale(0.36D * scale));
+            Vec3 hTip1 = center.subtract(fwd.scale(0.14D * scale)).add(wingAxis.scale(0.60D * scale));
+            Vec3 hTip2 = center.subtract(fwd.scale(0.56D * scale)).add(wingAxis.scale(0.42D * scale));
+            drawTileQuad(mat, vc, hBase1, hTip1, hTip2, hBase2, T_PYRO_WING, el.midRgb, alpha * 0.86F);
         }
     }
 
@@ -1681,34 +1743,34 @@ public final class HypostasisWorldVfxRenderer {
         Vec3 up = right.cross(fwd).normalize();
 
         HypostasisElement el = HypostasisElement.HYDRO;
-        // 头部与尖喙（向前延伸流线锥）
+        // 头部与尖喙（向前延伸流线像素水体锥）
         Vec3 headBase = center.add(fwd.scale(0.18D * scale));
         Vec3 snoutTip = center.add(fwd.scale(1.38D * scale));
-        drawCrystalConeSpike(mat, vc, headBase, snoutTip, 0.42F * scale, el.midRgb, alpha * 0.84F);
-        drawCrystalConeSpike(mat, vc, headBase, snoutTip.lerp(headBase, 0.15D), 0.24F * scale, el.coreRgb, alpha * 0.96F);
+        drawCrystalConeSpike(mat, vc, headBase, snoutTip, 0.42F * scale, T_HYDRO_BODY, el.midRgb, alpha * 0.88F);
+        drawCrystalConeSpike(mat, vc, headBase, snoutTip.lerp(headBase, 0.15D), 0.24F * scale, T_HYDRO_BODY, el.coreRgb, alpha * 0.96F);
 
         // 尾躯干（向后修长收尖）
         Vec3 tailTip = center.subtract(fwd.scale(1.45D * scale));
-        drawCrystalConeSpike(mat, vc, headBase, tailTip, 0.40F * scale, el.midRgb, alpha * 0.80F);
-        drawCrystalConeSpike(mat, vc, headBase, tailTip.lerp(headBase, 0.20D), 0.20F * scale, el.coreRgb, alpha * 0.92F);
+        drawCrystalConeSpike(mat, vc, headBase, tailTip, 0.40F * scale, T_HYDRO_BODY, el.midRgb, alpha * 0.84F);
+        drawCrystalConeSpike(mat, vc, headBase, tailTip.lerp(headBase, 0.20D), 0.20F * scale, T_HYDRO_BODY, el.coreRgb, alpha * 0.92F);
 
         // 标志性后掠背鳍
         Vec3 df1 = center.add(fwd.scale(0.22D * scale)).add(up.scale(0.28D * scale));
         Vec3 df2 = center.subtract(fwd.scale(0.32D * scale)).add(up.scale(0.24D * scale));
         Vec3 dfTip = center.subtract(fwd.scale(0.45D * scale)).add(up.scale(0.96D * scale));
-        drawUvQuad(mat, vc, df1, dfTip, df2, df1, 0.5F, 0.5F, 0.5F, 0.5F, el.coreRgb, alpha * 0.94F);
+        drawTileTriQuad(mat, vc, dfTip, df1, df2, T_HYDRO_BODY, el.coreRgb, alpha * 0.94F);
 
         // 左右对称胸鳍与水平扇形尾鳍
         for (int side : new int[]{-1, 1}) {
             Vec3 pBase1 = center.add(fwd.scale(0.32D * scale)).add(right.scale(side * 0.22D * scale));
             Vec3 pBase2 = center.subtract(fwd.scale(0.08D * scale)).add(right.scale(side * 0.20D * scale));
             Vec3 pTip = center.subtract(fwd.scale(0.30D * scale)).add(right.scale(side * 0.88D * scale)).subtract(up.scale(0.22D * scale));
-            drawUvQuad(mat, vc, pBase1, pTip, pBase2, pBase1, 0.5F, 0.5F, 0.5F, 0.5F, el.midRgb, alpha * 0.86F);
+            drawTileTriQuad(mat, vc, pTip, pBase1, pBase2, T_HYDRO_BODY, el.midRgb, alpha * 0.88F);
 
             Vec3 tBase = center.subtract(fwd.scale(1.18D * scale));
             Vec3 tWing = center.subtract(fwd.scale(1.68D * scale)).add(right.scale(side * 0.72D * scale));
             Vec3 tEnd = center.subtract(fwd.scale(1.48D * scale));
-            drawUvQuad(mat, vc, tBase, tWing, tEnd, tBase, 0.5F, 0.5F, 0.5F, 0.5F, el.coreRgb, alpha * 0.94F);
+            drawTileTriQuad(mat, vc, tWing, tBase, tEnd, T_HYDRO_BODY, el.coreRgb, alpha * 0.94F);
         }
     }
 
@@ -1769,18 +1831,18 @@ public final class HypostasisWorldVfxRenderer {
             Vec3 crest = center.add(right.scale(t * halfW)).add(fwd.scale(arch + 1.10D)).add(0.0D, h, 0.0D);
             float flutter = 0.25F + 0.20F * Mth.sin(age * 0.65F + k * 1.1F);
             drawCrystalConeSpike(mat, vc, crest, crest.add(fwd.scale(0.55D)).add(0.0D, -0.35D + flutter, 0.0D),
-                    0.18F, HypostasisElement.HYDRO.coreRgb, alpha * 0.90F);
+                    0.18F, T_HYDRO_BODY, HypostasisElement.HYDRO.coreRgb, alpha * 0.90F);
         }
     }
 
-    // 无相之草「荆棘地刺」专属：破土扭曲主藤蔓 + 第 34 刻爆生放射状次级荧光尖刺
+    // 无相之草「荆棘地刺」专属：破土扭曲像素荆棘主藤蔓 + 第 34 刻爆生放射状次级荧光尖刺
     private static void drawDendroVineSpike3D(Matrix4f mat, VertexConsumer vc, Vec3 groundPos,
                                               float scale, float yawRad, float age) {
         HypostasisElement el = HypostasisElement.DENDRO;
         if (age < HypostasisFxEntity.VINE_SPIKE_WARN_TICKS) {
             float pre = Mth.clamp(age / HypostasisFxEntity.VINE_SPIKE_WARN_TICKS, 0.0F, 1.0F);
             drawCrystalConeSpike(mat, vc, groundPos, groundPos.add(0.0D, 0.65D * pre * scale, 0.0D),
-                    0.26F * scale, el.coreRgb, 0.78F * pre);
+                    0.26F * scale, T_DENDRO_VINE, el.coreRgb, 0.82F * pre);
             return;
         }
         float postFirst = age - HypostasisFxEntity.VINE_SPIKE_WARN_TICKS;
@@ -1791,14 +1853,14 @@ public final class HypostasisWorldVfxRenderer {
             return;
         }
 
-        // 三段扭曲攀升的荆棘主藤蔓
+        // 三段扭曲攀升的像素荆棘主藤蔓
         Vec3 p0 = groundPos;
         Vec3 p1 = groundPos.add(Math.cos(yawRad) * 0.28D * scale, 1.15D * popEase * scale, Math.sin(yawRad) * 0.28D * scale);
         Vec3 p2 = groundPos.add(Math.cos(yawRad + 1.4D) * 0.32D * scale, 2.30D * popEase * scale, Math.sin(yawRad + 1.4D) * 0.32D * scale);
         Vec3 tip = groundPos.add(Math.cos(yawRad + 2.4D) * 0.16D * scale, 3.45D * popEase * scale, Math.sin(yawRad + 2.4D) * 0.16D * scale);
-        drawCrystalConeSpike(mat, vc, p0, p1.add(0.0D, 0.25D, 0.0D), 0.38F * scale, el.midRgb, 0.88F * fade);
-        drawCrystalConeSpike(mat, vc, p1, p2.add(0.0D, 0.25D, 0.0D), 0.30F * scale, el.midRgb, 0.88F * fade);
-        drawCrystalConeSpike(mat, vc, p2, tip, 0.22F * scale, el.coreRgb, 0.96F * fade);
+        drawCrystalConeSpike(mat, vc, p0, p1.add(0.0D, 0.25D, 0.0D), 0.38F * scale, T_DENDRO_VINE, el.midRgb, 0.92F * fade);
+        drawCrystalConeSpike(mat, vc, p1, p2.add(0.0D, 0.25D, 0.0D), 0.30F * scale, T_DENDRO_VINE, el.midRgb, 0.92F * fade);
+        drawCrystalConeSpike(mat, vc, p2, tip, 0.22F * scale, T_DENDRO_VINE, el.coreRgb, 0.96F * fade);
 
         // 初次破土期藤身自带 6 根小侧刺
         for (int i = 0; i < 6; i++) {
@@ -1806,7 +1868,7 @@ public final class HypostasisWorldVfxRenderer {
             Vec3 root = p0.lerp(tip, hRatio);
             double a = yawRad + i * 1.15D;
             Vec3 spTip = root.add(Math.cos(a) * 0.72D * popEase * scale, 0.22D * scale, Math.sin(a) * 0.72D * popEase * scale);
-            drawCrystalConeSpike(mat, vc, root, spTip, 0.13F * scale, el.coreRgb, 0.90F * fade);
+            drawCrystalConeSpike(mat, vc, root, spTip, 0.13F * scale, T_DENDRO_VINE, el.coreRgb, 0.92F * fade);
         }
 
         // 第 34 刻爆生次级尖刺：藤身向外猛烈长出 10 根修长荧光荆棘大刺！
@@ -1819,8 +1881,8 @@ public final class HypostasisWorldVfxRenderer {
                 double a = yawRad + k * 0.6283D + 0.4D;
                 Vec3 spTip = root.add(Math.cos(a) * 1.95D * secEase * scale, (0.35D - (k % 2) * 0.25D) * scale,
                         Math.sin(a) * 1.95D * secEase * scale);
-                drawCrystalConeSpike(mat, vc, root, spTip, 0.20F * scale, el.midRgb, 0.82F * fade);
-                drawCrystalConeSpike(mat, vc, root, root.lerp(spTip, 0.88D), 0.10F * scale, el.coreRgb, 0.98F * fade);
+                drawCrystalConeSpike(mat, vc, root, spTip, 0.20F * scale, T_DENDRO_VINE, el.midRgb, 0.88F * fade);
+                drawCrystalConeSpike(mat, vc, root, root.lerp(spTip, 0.88D), 0.10F * scale, T_DENDRO_VINE, el.coreRgb, 0.98F * fade);
             }
         }
     }
