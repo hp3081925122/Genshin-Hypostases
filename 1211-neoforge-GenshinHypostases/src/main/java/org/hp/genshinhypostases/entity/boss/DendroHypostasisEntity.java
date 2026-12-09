@@ -25,6 +25,7 @@ import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.ModRegistry;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.DendroThornWallEntity;
 import org.hp.genshinhypostases.entity.sub.DendroVineSpikeEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.jetbrains.annotations.Nullable;
@@ -48,12 +49,15 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
 
     private static final double MAX_ARENA_RADIUS = 15.0D;
     private static final int PURIFICATION_DURATION_TICKS = 440;
-    private static final float NO_GAP = -999.0F;
+    private static final float RING_START_RADIUS = 8.4F;
+    private static final float RING_END_RADIUS = 2.2F;
 
     private static final EntityDataAccessor<Float> CONTRACTING_RING_RADIUS =
             SynchedEntityData.defineId(DendroHypostasisEntity.class, EntityDataSerializers.FLOAT);
-    private static final EntityDataAccessor<Float> RING_BURNED_GAP_ANGLE =
+    private static final EntityDataAccessor<Float> RING_BASE_ANGLE =
             SynchedEntityData.defineId(DendroHypostasisEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> RING_BURNED_MASK =
+            SynchedEntityData.defineId(DendroHypostasisEntity.class, EntityDataSerializers.INT);
 
     private Vec3 bounceDir = Vec3.ZERO;
     private float purificationProgress = 0.0F;
@@ -61,6 +65,7 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
     private int directCoreDendroCooldown = 0;
     private int ringCooldown = 120;
     private int lastSkillId = -1;
+    private int aliveThornWallSegments = 0;
 
     public DendroHypostasisEntity(EntityType<? extends DendroHypostasisEntity> type, Level level) {
         super(type, level, HypostasisElement.DENDRO);
@@ -70,7 +75,8 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(CONTRACTING_RING_RADIUS, -1.0F);
-        builder.define(RING_BURNED_GAP_ANGLE, NO_GAP);
+        builder.define(RING_BASE_ANGLE, 0.0F);
+        builder.define(RING_BURNED_MASK, 0);
     }
 
     @Override
@@ -96,18 +102,25 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
         return this.entityData.get(CONTRACTING_RING_RADIUS);
     }
 
-    public float getBurnedGapAngle() {
-        return this.entityData.get(RING_BURNED_GAP_ANGLE);
+    public int getBurnedSegmentsMask() {
+        return this.entityData.get(RING_BURNED_MASK);
     }
 
-    // 供客户端 3D 荆棘壁渲染与服务端碰撞判定共享：检测某方位角是否落在玩家用火烧开的逃生缺口（±32°）内
+    public double resolveRingGroundY(double x, double z) {
+        return findGroundY(x, this.getY(), z);
+    }
+
+    // 供客户端贴地光环渲染共享：按 6 段 60° 扇区位掩码判断该方位角对应藤丛段是否已被火烧毁
     public boolean isAngleInBurnedGap(double angleRad) {
-        float gap = this.entityData.get(RING_BURNED_GAP_ANGLE);
-        if (gap < -100.0F) {
+        int mask = this.entityData.get(RING_BURNED_MASK);
+        if (mask == 0) {
             return false;
         }
-        double diff = Math.atan2(Math.sin(angleRad - gap), Math.cos(angleRad - gap));
-        return Math.abs(diff) <= 0.56D;
+        float baseAngle = this.entityData.get(RING_BASE_ANGLE);
+        double rel = angleRad - baseAngle;
+        rel = ((rel % Mth.TWO_PI) + Mth.TWO_PI) % Mth.TWO_PI;
+        int idx = (int) Math.floor((rel + (Math.PI / 6.0D)) / (Math.PI / 3.0D)) % DendroThornWallEntity.SEGMENT_COUNT;
+        return (mask & (1 << idx)) != 0;
     }
 
     @Override
@@ -157,12 +170,23 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
             return true;
         }
 
-        // 2. 荆棘囚环期间用火攻击 Boss 或藤壁：朝攻击者所在方位烧出逃生缺口！
+        // 2. 荆棘之环期间用火攻击 Boss 本体：顺势点燃攻击者所在方向上最近的未焚毁荆棘段，方便贴身作战时烧出缺口
         if (getStateId() == STATE_RING_OF_THORNS && incomingElement == HypostasisElement.PYRO
-                && this.entityData.get(RING_BURNED_GAP_ANGLE) < -100.0F) {
-            if (source.getEntity() != null) {
-                double ang = Math.atan2(source.getEntity().getZ() - this.getZ(), source.getEntity().getX() - this.getX());
-                burnRingEscapeGap(ang);
+                && source.getEntity() != null) {
+            double ang = Math.atan2(source.getEntity().getZ() - this.getZ(), source.getEntity().getX() - this.getX());
+            DendroThornWallEntity best = null;
+            double bestDiff = Double.MAX_VALUE;
+            for (DendroThornWallEntity seg : this.level().getEntitiesOfClass(DendroThornWallEntity.class,
+                    this.getBoundingBox().inflate(RING_START_RADIUS + 3.0D),
+                    e -> e.isAlive() && !e.isBurning() && e.getOwnerId() == this.getId())) {
+                double diff = Math.abs(Math.atan2(Math.sin(seg.getBaseAngleRad() - ang), Math.cos(seg.getBaseAngleRad() - ang)));
+                if (diff < bestDiff) {
+                    bestDiff = diff;
+                    best = seg;
+                }
+            }
+            if (best != null) {
+                best.igniteAndBurn();
             }
         }
 
@@ -178,27 +202,40 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
         return false;
     }
 
-    private void burnRingEscapeGap(double angleRad) {
-        if (this.entityData.get(RING_BURNED_GAP_ANGLE) >= -100.0F) {
+    // 单段荆棘藤丛被火元素烧毁时的回调：记录已焚扇区，若全部 6 段皆被烧毁则直接打断终段大爆并进入奖励露核窗口（还原「拒绝的刺」）
+    public void onThornWallSegmentBurned(int segIndex) {
+        if (segIndex < 0 || segIndex >= DendroThornWallEntity.SEGMENT_COUNT) {
             return;
         }
-        this.entityData.set(RING_BURNED_GAP_ANGLE, (float) angleRad);
-        float r = Math.max(2.0F, getContractingRingRadius());
-        Vec3 gapPos = this.position().add(Math.cos(angleRad) * r, 1.0D, Math.sin(angleRad) * r);
-        this.playSound(SoundEvents.FIRECHARGE_USE, 1.35F, 1.05F);
-        HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, gapPos, 2.0F);
+        int mask = this.entityData.get(RING_BURNED_MASK);
+        int bit = 1 << segIndex;
+        if ((mask & bit) != 0) {
+            return;
+        }
+        this.entityData.set(RING_BURNED_MASK, mask | bit);
+        this.aliveThornWallSegments = Math.max(0, this.aliveThornWallSegments - 1);
+        if (this.aliveThornWallSegments <= 0 && getStateId() == STATE_RING_OF_THORNS && getStateTick() < 75) {
+            this.entityData.set(CONTRACTING_RING_RADIUS, -1.0F);
+            this.entityData.set(RING_BURNED_MASK, 0);
+            this.playSound(SoundEvents.WOOD_BREAK, 1.45F, 0.85F);
+            this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.35F, 1.25F);
+            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO,
+                    this.position().add(0.0D, 1.3D, 0.0D), 2.15F);
+            enterCoreExposureWindow(76);
+        }
     }
 
     @Override
     protected void selectAndStartNextSkill(LivingEntity target, double distSqr) {
         this.entityData.set(CONTRACTING_RING_RADIUS, -1.0F);
-        this.entityData.set(RING_BURNED_GAP_ANGLE, NO_GAP);
+        this.entityData.set(RING_BURNED_MASK, 0);
+        this.aliveThornWallSegments = 0;
 
-        // 荆棘囚环按冷却穿插施放
+        // 荆棘之环按冷却穿插施放
         if (this.ringCooldown <= 0 && this.lastSkillId != STATE_RING_OF_THORNS && this.random.nextFloat() < 0.34F) {
             this.ringCooldown = 240;
             this.lastSkillId = STATE_RING_OF_THORNS;
-            this.entityData.set(CONTRACTING_RING_RADIUS, 10.5F);
+            this.entityData.set(CONTRACTING_RING_RADIUS, RING_START_RADIUS);
             switchState(STATE_RING_OF_THORNS, 88, "ring_of_thorns", false, true);
             return;
         }
@@ -357,59 +394,45 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
         }
     }
 
-    // ==================== 招式 5：荆棘囚环（施放期核心暴露！壁触 10% + 火烧缺口逃生 + 中心收拢 250% 大爆） ====================
+    // ==================== 招式 5：荆棘之环（施放期核心暴露！6 段独立可火烧弧形荆棘丛向内收拢 + 中心合拢 250% 大爆） ====================
     private void tickRingOfThorns(int st) {
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.5D, 0.0D);
         if (st == 10) {
             this.playSound(SoundEvents.CHERRY_WOOD_PLACE, 1.4F, 0.76F);
+            float baseAng = this.random.nextFloat() * Mth.TWO_PI;
+            this.entityData.set(RING_BASE_ANGLE, baseAng);
+            this.entityData.set(RING_BURNED_MASK, 0);
+            this.entityData.set(CONTRACTING_RING_RADIUS, RING_START_RADIUS);
+            this.aliveThornWallSegments = DendroThornWallEntity.SEGMENT_COUNT;
+            double contactMul = wikiMul(0.10D);
+            for (int k = 0; k < DendroThornWallEntity.SEGMENT_COUNT; k++) {
+                float segAng = baseAng + (float) ((Math.PI * 2.0D * k) / DendroThornWallEntity.SEGMENT_COUNT);
+                DendroThornWallEntity.spawnSegment(this.level(), this, k, segAng, RING_START_RADIUS, contactMul);
+            }
         }
         if (st >= 10 && st <= 74) {
             float progress = (st - 10) / 64.0F;
-            float r = Mth.lerp(progress, 10.5F, 2.0F);
+            float r = Mth.lerp(progress, RING_START_RADIUS, RING_END_RADIUS);
             this.entityData.set(CONTRACTING_RING_RADIUS, r);
-
-            // 检测玩家发射的火共鸣弹或着火目标贴近藤壁，自动烧开逃生缺口！
-            if (this.entityData.get(RING_BURNED_GAP_ANGLE) < -100.0F && st % 2 == 0) {
-                AABB ringSearch = this.getBoundingBox().inflate(r + 2.0D, 3.5D, r + 2.0D);
-                for (HypostasisFxEntity bolt : this.level().getEntitiesOfClass(HypostasisFxEntity.class, ringSearch,
-                        e -> e.isAlive() && e.getKind() == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT
-                                && e.getElement() == HypostasisElement.PYRO)) {
-                    double d = Math.hypot(bolt.getX() - this.getX(), bolt.getZ() - this.getZ());
-                    if (Math.abs(d - r) <= 1.85D) {
-                        burnRingEscapeGap(Math.atan2(bolt.getZ() - this.getZ(), bolt.getX() - this.getX()));
-                        bolt.discard();
-                        break;
-                    }
-                }
-            }
-
-            // 藤壁触碰伤害（10% 草伤，处于已烧穿逃生缺口方位内免伤！）
-            if (st % 6 == 0) {
-                AABB box = this.getBoundingBox().inflate(r + 1.2D, 3.0D, r + 1.2D);
-                float wallDmg = computeSkillDamage(wikiMul(0.10D));
-                for (LivingEntity v : this.level().getEntitiesOfClass(LivingEntity.class, box, this::isValidCombatTarget)) {
-                    double dx = v.getX() - this.getX();
-                    double dz = v.getZ() - this.getZ();
-                    double d = Math.hypot(dx, dz);
-                    if (Math.abs(d - r) <= 0.95D && !isAngleInBurnedGap(Math.atan2(dz, dx))) {
-                        inflictElementalHypostasisDamage(v, this, wallDmg, 0.28D, dx, dz, HypostasisElement.DENDRO, false);
-                    }
-                }
-            }
         } else if (st == 76) {
-            // 合拢到核心本体：触发 250% ATK 超大威力草爆！
+            // 仍有未烧毁荆棘段合拢到核心本体时，触发 250% ATK 超大威力草爆
+            boolean hasRemaining = this.aliveThornWallSegments > 0;
             this.entityData.set(CORE_EXPOSED, false);
             this.entityData.set(CONTRACTING_RING_RADIUS, -1.0F);
-            this.entityData.set(RING_BURNED_GAP_ANGLE, NO_GAP);
-            this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.55F, 0.88F);
-            HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.DENDRO, this.position().add(0.0D, 1.35D, 0.0D), 3.1F);
-            double gy = findGroundY(this.getX(), this.getY(), this.getZ());
-            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.DENDRO,
-                    new Vec3(this.getX(), gy, this.getZ()), 6.5F, wikiMul(0.80D));
-            dealAreaSkillDamage(this.position(), 4.8D, wikiMul(2.50D), 0.52D);
+            this.entityData.set(RING_BURNED_MASK, 0);
+            this.aliveThornWallSegments = 0;
+            if (hasRemaining) {
+                this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.55F, 0.88F);
+                HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.DENDRO, this.position().add(0.0D, 1.35D, 0.0D), 3.1F);
+                double gy = findGroundY(this.getX(), this.getY(), this.getZ());
+                HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.DENDRO,
+                        new Vec3(this.getX(), gy, this.getZ()), 6.5F, wikiMul(0.80D));
+                dealAreaSkillDamage(this.position(), 4.8D, wikiMul(2.50D), 0.52D);
+            }
         } else if (st >= 88) {
             this.entityData.set(CONTRACTING_RING_RADIUS, -1.0F);
-            this.entityData.set(RING_BURNED_GAP_ANGLE, NO_GAP);
+            this.entityData.set(RING_BURNED_MASK, 0);
+            this.aliveThornWallSegments = 0;
             enterCoreExposureWindow(52);
         }
     }
@@ -440,7 +463,8 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
     @Override
     protected void startRevivalPhase() {
         this.entityData.set(CONTRACTING_RING_RADIUS, -1.0F);
-        this.entityData.set(RING_BURNED_GAP_ANGLE, NO_GAP);
+        this.entityData.set(RING_BURNED_MASK, 0);
+        this.aliveThornWallSegments = 0;
 
         if (this.arenaHomePos != null) {
             Vec3 old = this.position().add(0.0D, 1.0D, 0.0D);

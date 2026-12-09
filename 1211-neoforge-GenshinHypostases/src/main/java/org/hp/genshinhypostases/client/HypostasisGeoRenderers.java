@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import org.hp.genshinhypostases.GenshinHypostases;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
@@ -19,6 +20,7 @@ import org.hp.genshinhypostases.entity.boss.PyroHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
 import org.hp.genshinhypostases.entity.sub.CryoFrostFruitEntity;
 import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.DendroThornWallEntity;
 import org.hp.genshinhypostases.entity.sub.DendroVineSpikeEntity;
 import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
 import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
@@ -239,6 +241,43 @@ public final class HypostasisGeoRenderers {
 
     public static DendroVineSpikeRenderer createDendroVineSpike(EntityRendererProvider.Context ctx) {
         return new DendroVineSpikeRenderer(ctx);
+    }
+
+    // 无相之草「荆棘之环」60° 单段弧形荆棘丛渲染器：
+    // 精确朝向圆环外侧并随当前收缩半径动态缩放切向弧宽，使 6 段实体自然无缝拼接为完整圆环
+    public static final class DendroThornWallRenderer extends SubEntityRenderer<DendroThornWallEntity> {
+        private static final float REF_RING_RADIUS = 5.625F;
+
+        public DendroThornWallRenderer(EntityRendererProvider.Context ctx) {
+            super(ctx, "dendro_thorn_wall", "dendro_thorn_wall",
+                    e -> rl("textures/entity/dendro_thorn_wall.png"), 0.60F);
+        }
+
+        @Override
+        public void render(DendroThornWallEntity entity, float entityYaw, float partialTick,
+                           PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+            poseStack.pushPose();
+            float deg = entity.getBaseAngleRad() * Mth.RAD_TO_DEG;
+            poseStack.mulPose(Axis.YP.rotationDegrees(-deg - 90.0F));
+            float r = entity.getRingRadius();
+            float scaleX = Mth.clamp(r / REF_RING_RADIUS, 0.50F, 1.50F);
+            float scaleZ = Mth.clamp(r / REF_RING_RADIUS, 0.75F, 1.25F);
+            poseStack.scale(scaleX, 1.0F, scaleZ);
+            super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
+            poseStack.popPose();
+        }
+
+        @Override
+        public boolean shouldRender(DendroThornWallEntity entity, Frustum camera, double camX, double camY, double camZ) {
+            if (super.shouldRender(entity, camera, camX, camY, camZ)) {
+                return true;
+            }
+            return camera.isVisible(entity.getBoundingBox().inflate(4.5D));
+        }
+    }
+
+    public static DendroThornWallRenderer createDendroThornWall(EntityRendererProvider.Context ctx) {
+        return new DendroThornWallRenderer(ctx);
     }
 
     private HypostasisGeoRenderers() {
