@@ -202,8 +202,7 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
         if (getConstructType() == TYPE_PYRO_TINDER) {
             ItemStack s = player.getItemInHand(hand);
             if (s.is(Items.WATER_BUCKET) || s.is(Items.POTION) || s.is(Items.WET_SPONGE)
-                    || s.is(Items.SNOWBALL) || s.is(Items.ICE) || s.is(Items.PACKED_ICE) || s.is(Items.BLUE_ICE)
-                    || s.is(ModRegistry.DEW_OF_REPUDIATION.get())) {
+                    || s.is(Items.SNOWBALL) || s.is(Items.ICE) || s.is(Items.PACKED_ICE) || s.is(Items.BLUE_ICE)) {
                 if (!this.level().isClientSide()) {
                     extinguishTinder();
                 }
@@ -217,7 +216,7 @@ public final class ElementalConstructEntity extends PathfinderMob implements Geo
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
         int cType = getConstructType();
         if (cType == TYPE_ANEMO_WIND_ORB) {
-            // 远程弓箭或共鸣弹射击风晶球也可将其击散收集
+            // 远程弓箭射击风晶球也可将其击散收集
             Entity owner = level.getEntity(getOwnerId());
             if (source.getEntity() instanceof Player collector) {
                 collector.addEffect(new MobEffectInstance(MobEffects.SPEED, 100, 0, true, false));

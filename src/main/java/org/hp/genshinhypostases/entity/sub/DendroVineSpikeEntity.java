@@ -132,17 +132,10 @@ public final class DendroVineSpikeEntity extends Entity implements GeoEntity {
             return;
         }
 
-        // 检测附近玩家火元素共鸣弹或自身着火，在二段爆刺前遇火立刻焚毁消除后续次级爆刺
-        if (this.tickCount >= 4 && this.tickCount < SECOND_TICKS) {
-            List<HypostasisFxEntity> pyroBolts = this.level().getEntitiesOfClass(HypostasisFxEntity.class,
-                    this.getBoundingBox().inflate(2.2D, 3.4D, 2.2D),
-                    e -> e.isAlive()
-                            && e.getKind() == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT
-                            && e.getElement() == HypostasisElement.PYRO);
-            if (!pyroBolts.isEmpty() || this.isOnFire()) {
-                burnAndDiscard();
-                return;
-            }
+        // 自身着火时在二段爆刺前立刻焚毁消除后续次级爆刺
+        if (this.tickCount >= 4 && this.tickCount < SECOND_TICKS && this.isOnFire()) {
+            burnAndDiscard();
+            return;
         }
 
         AbstractHypostasisEntity owner = resolveOwner();

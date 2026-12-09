@@ -99,7 +99,7 @@ public final class DendroHypostasisEntity extends AbstractHypostasisEntity {
         if (isInRevivalPhase()) {
             ItemStack s = player.getItemInHand(hand);
             if (s.is(Items.BONE_MEAL) || s.is(Items.WHEAT_SEEDS) || s.is(Items.OAK_SAPLING)
-                    || s.is(Items.MOSS_BLOCK) || s.is(Items.VINE) || s.is(ModRegistry.QUELLED_CREEPER.get())) {
+                    || s.is(Items.MOSS_BLOCK) || s.is(Items.VINE)) {
                 if (!this.level().isClientSide() && this.directCoreDendroCooldown <= 0) {
                     this.directCoreDendroCooldown = 8;
                     addPurificationProgress(0.00183F);

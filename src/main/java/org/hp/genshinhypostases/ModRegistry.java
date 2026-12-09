@@ -44,13 +44,12 @@ import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
-import org.hp.genshinhypostases.item.ElementalResonatorItem;
 import org.hp.genshinhypostases.item.HypostasisArenaCompassItem;
 import org.hp.genshinhypostases.item.HypostasisTrophyItem;
 import org.hp.genshinhypostases.worldgen.HypostasisArenaPiece;
 import org.hp.genshinhypostases.worldgen.HypostasisArenaStructure;
 
-// 统一注册七大无相 Boss、9 类机制子实体与特效实体、7 枚刷怪蛋、7 件官方突破战利品、七元素共鸣法杖与创造模式物品栏。
+// 统一注册七大无相 Boss、9 类机制子实体与特效实体、7 枚刷怪蛋、7 件官方突破战利品与创造模式物品栏。
 public final class ModRegistry {
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(Registries.ENTITY_TYPE, GenshinHypostases.MOD_ID);
@@ -145,7 +144,7 @@ public final class ModRegistry {
     public static final DeferredItem<SpawnEggItem> DENDRO_HYPOSTASIS_SPAWN_EGG = ITEMS.registerItem("dendro_hypostasis_spawn_egg",
             props -> new SpawnEggItem(props.spawnEgg(DENDRO_HYPOSTASIS.get())));
 
-    // ==================== 七大无相突破战利品与七元素共鸣法杖 ====================
+    // ==================== 七大无相突破战利品与场地构筑道具 ====================
 
     public static final DeferredItem<Item> LIGHTNING_PRISM = registerTrophy("lightning_prism", HypostasisElement.ELECTRO);
     public static final DeferredItem<Item> HURRICANE_SEED = registerTrophy("hurricane_seed", HypostasisElement.ANEMO);
@@ -154,9 +153,6 @@ public final class ModRegistry {
     public static final DeferredItem<Item> SMOLDERING_PEARL = registerTrophy("smoldering_pearl", HypostasisElement.PYRO);
     public static final DeferredItem<Item> DEW_OF_REPUDIATION = registerTrophy("dew_of_repudiation", HypostasisElement.HYDRO);
     public static final DeferredItem<Item> QUELLED_CREEPER = registerTrophy("quelled_creeper", HypostasisElement.DENDRO);
-
-    public static final DeferredItem<ElementalResonatorItem> ELEMENTAL_RESONATOR = ITEMS.registerItem("elemental_resonator",
-            props -> new ElementalResonatorItem(props.stacksTo(1).rarity(Rarity.EPIC)));
 
     public static final DeferredItem<HypostasisArenaCompassItem> HYPOSTASIS_ARENA_COMPASS = ITEMS.registerItem("hypostasis_arena_compass",
             props -> new HypostasisArenaCompassItem(props.stacksTo(1).rarity(Rarity.EPIC)));
@@ -175,7 +171,6 @@ public final class ModRegistry {
                         output.accept(PYRO_HYPOSTASIS_SPAWN_EGG.get());
                         output.accept(HYDRO_HYPOSTASIS_SPAWN_EGG.get());
                         output.accept(DENDRO_HYPOSTASIS_SPAWN_EGG.get());
-                        output.accept(ELEMENTAL_RESONATOR.get());
                         output.accept(HYPOSTASIS_ARENA_COMPASS.get());
                         output.accept(HYPOSTASIS_ALTAR_ITEM.get());
                         output.accept(LIGHTNING_PRISM.get());

@@ -52,7 +52,7 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_GEO_SHIELD_DOME = 6;
     public static final int KIND_HYDRO_HEAL_ORB = 7;
     public static final int KIND_HYDRO_TRAP_BUBBLE = 8;
-    public static final int KIND_PLAYER_ELEMENT_BOLT = 9;
+    // 编号 9 原为玩家共鸣弹（已移除，保留编号占位防止旧存档实体类型错位）
     // 编号 10 原为横扫刀光（已移除，保留编号占位防止旧存档实体类型错位）
     public static final int KIND_SLASH_ARC_DEPRECATED = 10;
     public static final int KIND_BLINK_TRAIL = 11;
@@ -162,11 +162,6 @@ public final class HypostasisFxEntity extends Entity {
 
     public float getAge(float partialTick) {
         return this.tickCount + partialTick;
-    }
-
-    @Nullable
-    public HypostasisElement getPlayerBoltElement() {
-        return getKind() == KIND_PLAYER_ELEMENT_BOLT ? getElement() : null;
     }
 
     public static ParticleOptions particleFor(HypostasisElement el) {
@@ -626,20 +621,6 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
-    public static void spawnPlayerElementalBolt(Level level, Player shooter, HypostasisElement el, Vec3 start, Vec3 vel) {
-        if (level.isClientSide()) {
-            return;
-        }
-        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
-        fx.setPos(start.x, start.y, start.z);
-        fx.setDeltaMovement(vel);
-        fx.entityData.set(KIND, KIND_PLAYER_ELEMENT_BOLT);
-        fx.entityData.set(ELEMENT_ORD, el.ordinal());
-        fx.entityData.set(OWNER_ID, shooter.getId());
-        fx.entityData.set(MAX_LIFE, 40);
-        level.addFreshEntity(fx);
-    }
-
     public static boolean isProtectedByGeoShieldDome(Level level, Entity entity) {
         AABB search = entity.getBoundingBox().inflate(4.0D);
         for (HypostasisFxEntity fx : level.getEntitiesOfClass(HypostasisFxEntity.class, search,
@@ -672,7 +653,6 @@ public final class HypostasisFxEntity extends Entity {
             case KIND_MOVING_TORNADO -> tickMovingTornado();
             case KIND_HYDRO_HEAL_ORB -> tickHydroHealOrb();
             case KIND_HYDRO_TRAP_BUBBLE -> tickHydroTrapBubble();
-            case KIND_PLAYER_ELEMENT_BOLT -> tickPlayerElementBolt();
             case KIND_HAZARD_ZONE -> tickHazardZone();
             case KIND_CRYO_ICE_SPIKE -> tickCryoIceSpike();
             case KIND_ELECTRO_CUBE_WAVE -> tickElectroCubeWave();
@@ -1103,35 +1083,24 @@ public final class HypostasisFxEntity extends Entity {
         this.setPos(getX() + vel.x, getY(), getZ() + vel.z);
     }
 
-    // 还原无相之风龙卷元素转化优先级（火 > 水 > 雷 > 冰）：接触玩家共鸣弹、场地火/水/雷/冰方块或附着目标后染色。
+    // 还原无相之风龙卷元素转化优先级（火 > 水 > 雷 > 冰）：接触场地火/水/雷/冰方块或附着目标后染色。
     private void tryAbsorbTornadoElement() {
         HypostasisElement absorbed = null;
-        AABB boltBox = this.getBoundingBox().inflate(2.5D, 3.0D, 2.5D);
-        for (HypostasisFxEntity fx : this.level().getEntitiesOfClass(HypostasisFxEntity.class, boltBox,
-                e -> e.isAlive() && e.getKind() == KIND_PLAYER_ELEMENT_BOLT)) {
-            HypostasisElement el = fx.getElement();
-            if (el == HypostasisElement.PYRO || el == HypostasisElement.HYDRO
-                    || el == HypostasisElement.ELECTRO || el == HypostasisElement.CRYO) {
-                absorbed = pickHigherAbsorptionPriority(absorbed, el);
-            }
-        }
-        if (absorbed == null) {
-            BlockPos center = this.blockPosition();
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    for (int dz = -1; dz <= 1; dz++) {
-                        BlockState st = this.level().getBlockState(center.offset(dx, dy, dz));
-                        if (st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.LAVA)
-                                || st.is(Blocks.CAMPFIRE) || st.is(Blocks.SOUL_CAMPFIRE) || st.is(Blocks.MAGMA_BLOCK)) {
-                            absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.PYRO);
-                        } else if (st.is(Blocks.WATER)) {
-                            absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.HYDRO);
-                        } else if (st.is(Blocks.LIGHTNING_ROD)) {
-                            absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.ELECTRO);
-                        } else if (st.is(Blocks.ICE) || st.is(Blocks.PACKED_ICE) || st.is(Blocks.BLUE_ICE)
-                                || st.is(Blocks.POWDER_SNOW) || st.is(Blocks.SNOW_BLOCK)) {
-                            absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.CRYO);
-                        }
+        BlockPos center = this.blockPosition();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockState st = this.level().getBlockState(center.offset(dx, dy, dz));
+                    if (st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.LAVA)
+                            || st.is(Blocks.CAMPFIRE) || st.is(Blocks.SOUL_CAMPFIRE) || st.is(Blocks.MAGMA_BLOCK)) {
+                        absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.PYRO);
+                    } else if (st.is(Blocks.WATER)) {
+                        absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.HYDRO);
+                    } else if (st.is(Blocks.LIGHTNING_ROD)) {
+                        absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.ELECTRO);
+                    } else if (st.is(Blocks.ICE) || st.is(Blocks.PACKED_ICE) || st.is(Blocks.BLUE_ICE)
+                            || st.is(Blocks.POWDER_SNOW) || st.is(Blocks.SNOW_BLOCK)) {
+                        absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.CRYO);
                     }
                 }
             }
@@ -1353,17 +1322,12 @@ public final class HypostasisFxEntity extends Entity {
         if (this.level().isClientSide()) {
             return;
         }
-        // 检测附近火元素共鸣弹或着火方块，遇火立刻焚毁消除后续次级爆刺！
-        if (this.tickCount >= 4 && this.tickCount < VINE_SPIKE_SECOND_TICKS) {
-            List<HypostasisFxEntity> pyroBolts = this.level().getEntitiesOfClass(HypostasisFxEntity.class,
-                    this.getBoundingBox().inflate(2.2D, 3.4D, 2.2D),
-                    e -> e.isAlive() && e.getKind() == KIND_PLAYER_ELEMENT_BOLT && e.getElement() == HypostasisElement.PYRO);
-            if (!pyroBolts.isEmpty() || this.isOnFire()) {
-                this.playSound(SoundEvents.FIRECHARGE_USE, 1.15F, 1.15F);
-                spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.3D, 0.0D), 1.55F);
-                this.discard();
-                return;
-            }
+        // 自身着火时在二段爆刺前立刻焚毁消除后续次级爆刺！
+        if (this.tickCount >= 4 && this.tickCount < VINE_SPIKE_SECOND_TICKS && this.isOnFire()) {
+            this.playSound(SoundEvents.FIRECHARGE_USE, 1.15F, 1.15F);
+            spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.3D, 0.0D), 1.55F);
+            this.discard();
+            return;
         }
 
         AbstractHypostasisEntity owner = resolveBossOwner();
@@ -1474,27 +1438,6 @@ public final class HypostasisFxEntity extends Entity {
             spawnBurst(this.level(), HypostasisElement.HYDRO, v.position().add(0.0D, 0.8D, 0.0D), 1.15F);
             this.discard();
         }
-    }
-
-    private void tickPlayerElementBolt() {
-        Vec3 cur = this.position();
-        Vec3 vel = this.getDeltaMovement();
-        if (this.level() instanceof ServerLevel sl) {
-            Entity shooter = sl.getEntity(this.entityData.get(OWNER_ID));
-            List<Entity> targets = sl.getEntities(this, this.getBoundingBox().expandTowards(vel).inflate(0.45D),
-                    e -> e.isAlive() && e != shooter && e.isPickable());
-            if (!targets.isEmpty()) {
-                Entity hit = targets.getFirst();
-                DamageSource src = shooter instanceof Player p
-                        ? this.damageSources().indirectMagic(this, p)
-                        : this.damageSources().magic();
-                hit.hurtServer(sl, src, 10.0F);
-                spawnBurst(sl, getElement(), hit.position().add(0.0D, hit.getBbHeight() * 0.5D, 0.0D), 0.95F);
-                this.discard();
-                return;
-            }
-        }
-        this.setPos(cur.x + vel.x, cur.y + vel.y, cur.z + vel.z);
     }
 
     @Override

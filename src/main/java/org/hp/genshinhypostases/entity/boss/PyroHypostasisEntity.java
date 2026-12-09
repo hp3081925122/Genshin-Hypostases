@@ -183,8 +183,7 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (isIgnited()) {
             ItemStack s = player.getItemInHand(hand);
-            if (s.is(Items.WATER_BUCKET) || s.is(Items.POTION) || s.is(Items.WET_SPONGE)
-                    || s.is(ModRegistry.DEW_OF_REPUDIATION.get())) {
+            if (s.is(Items.WATER_BUCKET) || s.is(Items.POTION) || s.is(Items.WET_SPONGE)) {
                 if (!this.level().isClientSide()) {
                     damagePyroShieldRatio(0.25F);
                     player.getCooldowns().addCooldown(s, 12);
