@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:ender_eye",
+    "minecraft:moss_block",
+    "minecraft:emerald"
+  ],
+  "result": {
+    "id": "genshin_hypostases:dendro_arena_eye"
+  }
+}

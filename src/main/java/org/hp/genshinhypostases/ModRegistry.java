@@ -44,7 +44,7 @@ import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
-import org.hp.genshinhypostases.item.HypostasisArenaCompassItem;
+import org.hp.genshinhypostases.item.HypostasisArenaEyeItem;
 import org.hp.genshinhypostases.item.HypostasisTrophyItem;
 import org.hp.genshinhypostases.worldgen.HypostasisArenaPiece;
 import org.hp.genshinhypostases.worldgen.HypostasisArenaStructure;
@@ -144,7 +144,7 @@ public final class ModRegistry {
     public static final DeferredItem<SpawnEggItem> DENDRO_HYPOSTASIS_SPAWN_EGG = ITEMS.registerItem("dendro_hypostasis_spawn_egg",
             props -> new SpawnEggItem(props.spawnEgg(DENDRO_HYPOSTASIS.get())));
 
-    // ==================== 七大无相突破战利品与场地构筑道具 ====================
+    // ==================== 七大无相突破战利品与场地寻迹之眼 ====================
 
     public static final DeferredItem<Item> LIGHTNING_PRISM = registerTrophy("lightning_prism", HypostasisElement.ELECTRO);
     public static final DeferredItem<Item> HURRICANE_SEED = registerTrophy("hurricane_seed", HypostasisElement.ANEMO);
@@ -154,8 +154,13 @@ public final class ModRegistry {
     public static final DeferredItem<Item> DEW_OF_REPUDIATION = registerTrophy("dew_of_repudiation", HypostasisElement.HYDRO);
     public static final DeferredItem<Item> QUELLED_CREEPER = registerTrophy("quelled_creeper", HypostasisElement.DENDRO);
 
-    public static final DeferredItem<HypostasisArenaCompassItem> HYPOSTASIS_ARENA_COMPASS = ITEMS.registerItem("hypostasis_arena_compass",
-            props -> new HypostasisArenaCompassItem(props.stacksTo(1).rarity(Rarity.EPIC)));
+    public static final DeferredItem<Item> ELECTRO_ARENA_EYE = registerArenaEye("electro_arena_eye", HypostasisElement.ELECTRO);
+    public static final DeferredItem<Item> ANEMO_ARENA_EYE = registerArenaEye("anemo_arena_eye", HypostasisElement.ANEMO);
+    public static final DeferredItem<Item> GEO_ARENA_EYE = registerArenaEye("geo_arena_eye", HypostasisElement.GEO);
+    public static final DeferredItem<Item> CRYO_ARENA_EYE = registerArenaEye("cryo_arena_eye", HypostasisElement.CRYO);
+    public static final DeferredItem<Item> PYRO_ARENA_EYE = registerArenaEye("pyro_arena_eye", HypostasisElement.PYRO);
+    public static final DeferredItem<Item> HYDRO_ARENA_EYE = registerArenaEye("hydro_arena_eye", HypostasisElement.HYDRO);
+    public static final DeferredItem<Item> DENDRO_ARENA_EYE = registerArenaEye("dendro_arena_eye", HypostasisElement.DENDRO);
 
     // ==================== 创造模式物品栏 ====================
 
@@ -171,7 +176,13 @@ public final class ModRegistry {
                         output.accept(PYRO_HYPOSTASIS_SPAWN_EGG.get());
                         output.accept(HYDRO_HYPOSTASIS_SPAWN_EGG.get());
                         output.accept(DENDRO_HYPOSTASIS_SPAWN_EGG.get());
-                        output.accept(HYPOSTASIS_ARENA_COMPASS.get());
+                        output.accept(ELECTRO_ARENA_EYE.get());
+                        output.accept(ANEMO_ARENA_EYE.get());
+                        output.accept(GEO_ARENA_EYE.get());
+                        output.accept(CRYO_ARENA_EYE.get());
+                        output.accept(PYRO_ARENA_EYE.get());
+                        output.accept(HYDRO_ARENA_EYE.get());
+                        output.accept(DENDRO_ARENA_EYE.get());
                         output.accept(HYPOSTASIS_ALTAR_ITEM.get());
                         output.accept(LIGHTNING_PRISM.get());
                         output.accept(HURRICANE_SEED.get());
@@ -218,6 +229,12 @@ public final class ModRegistry {
                 element,
                 "item.genshin_hypostases." + id + ".desc",
                 props.rarity(Rarity.EPIC).fireResistant()));
+    }
+
+    private static DeferredItem<Item> registerArenaEye(String id, HypostasisElement element) {
+        return ITEMS.registerItem(id, props -> new HypostasisArenaEyeItem(
+                element,
+                props.rarity(Rarity.UNCOMMON)));
     }
 
     public static void register(IEventBus modEventBus) {

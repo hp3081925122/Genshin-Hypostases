@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:ender_eye",
+    "minecraft:packed_ice",
+    "minecraft:snowball"
+  ],
+  "result": {
+    "id": "genshin_hypostases:cryo_arena_eye"
+  }
+}

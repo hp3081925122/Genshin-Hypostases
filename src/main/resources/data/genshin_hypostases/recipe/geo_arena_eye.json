@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:ender_eye",
+    "minecraft:gold_ingot",
+    "minecraft:deepslate"
+  ],
+  "result": {
+    "id": "genshin_hypostases:geo_arena_eye"
+  }
+}
