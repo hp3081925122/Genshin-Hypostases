@@ -1,0 +1,33 @@
+{
+  "startedUtc": "2026-12-09T11:23:22.501094+00:00",
+  "sha256": "94b2d09b1a831f1008267737a38bb29f4c2e34cf9ae4a8b891995104ab01ee74",
+  "metadata": {
+    "changelog": "## Initial Release (1.0.0)\n\n- Added all seven Genshin Impact Hypostasis bosses: Electro, Anemo, Geo, Cryo, Pyro, Hydro, and Dendro, each with dedicated skills, revival mechanics, and custom arena structures.\n- Added seven elemental **Eyes of the Hypostasis** to locate each boss's arena structure.\n- Added seven boss drop **Curios** universal-slot accessories with unique passive and combat effects.\n\n---\n\n## 首发版本（1.0.0）\n\n- 加入《原神》全部七大无相首领（雷、风、岩、冰、火、水、草），配备完整技能、复苏机制与专属场地结构。\n- 新增七种元素**无相寻迹之眼**，用于定位对应的无相场地结构。\n- 七大无相掉落物均作为 **Curios** 通用槽位饰品，佩戴后提供各自独立的属性或战斗机制效果。",
+    "changelogType": "markdown",
+    "displayName": "1.21.1-neoforge-GenshinHypostases-1.0.0",
+    "gameVersions": [
+      11779,
+      10150,
+      11135,
+      9638,
+      9639
+    ],
+    "releaseType": "release",
+    "relations": {
+      "projects": [
+        {
+          "slug": "geckolib",
+          "type": "requiredDependency"
+        },
+        {
+          "slug": "hpslib",
+          "type": "requiredDependency"
+        },
+        {
+          "slug": "curios",
+          "type": "requiredDependency"
+        }
+      ]
+    }
+  }
+}
