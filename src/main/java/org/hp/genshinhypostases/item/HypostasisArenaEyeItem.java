@@ -1,6 +1,5 @@
 package org.hp.genshinhypostases.item;
 
-import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -17,14 +16,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import org.hp.genshinhypostases.GenshinHypostases;
 import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
-import org.jetbrains.annotations.Nullable;
 
 // 七大无相场地结构定位之眼：右键投出后类似末影之眼飞向最近对应无相的专属场地结构，并伴随元素微粒爆发。
 public final class HypostasisArenaEyeItem extends Item {
@@ -89,12 +86,5 @@ public final class HypostasisArenaEyeItem extends Item {
             return InteractionResultHolder.success(stack);
         }
         return InteractionResultHolder.consume(stack);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
-        tooltipComponents.add(Component.translatable("item.genshin_hypostases.arena_eye.desc",
-                Component.translatable("arena.genshin_hypostases." + this.element.id))
-                .withStyle(this.element.chatColor));
     }
 }

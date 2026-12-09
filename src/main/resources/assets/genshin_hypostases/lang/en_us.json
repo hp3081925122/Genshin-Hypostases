@@ -63,7 +63,6 @@
   "item.genshin_hypostases.pyro_arena_eye": "Eye of the Pyro Hypostasis",
   "item.genshin_hypostases.hydro_arena_eye": "Eye of the Hydro Hypostasis",
   "item.genshin_hypostases.dendro_arena_eye": "Eye of the Dendro Hypostasis",
-  "item.genshin_hypostases.arena_eye.desc": "Right-click to throw and locate the nearest [%s]",
   "arena.genshin_hypostases.electro": "Electro Hypostasis Arena · Cape Oath Stone Ring",
   "arena.genshin_hypostases.anemo": "Anemo Hypostasis Arena · Stormbearer Ruined Colonnade",
   "arena.genshin_hypostases.geo": "Geo Hypostasis Arena · Guyun Stone Forest Islet",
