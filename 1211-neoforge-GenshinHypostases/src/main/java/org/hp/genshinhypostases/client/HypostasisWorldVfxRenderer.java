@@ -485,13 +485,6 @@ public final class HypostasisWorldVfxRenderer {
                     drawShockwaveQuad(mat, vc, base.add(0.0D, 0.18D + phase * 1.3D, 0.0D),
                             r, phase * 4.0F, HypostasisElement.ANEMO.midRgb, 0.58F * (1.0F - phase * 0.45F));
                 }
-            } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
-                // 荆棘之环地面收缩光圈：仅在尚未烧毁任何弧段时渲染完整外圈，烧穿后交由分段底环真实断开
-                if (dendro.getBurnedSegmentsMask() == 0) {
-                    float r = dendro.getContractingRingRadius();
-                    Vec3 base = lerpPos(dendro, pt).add(0.0D, 0.12D, 0.0D);
-                    drawShockwaveQuad(mat, vc, base, r * 1.05F, -(dendro.tickCount + pt) * 0.06F, HypostasisElement.DENDRO.midRgb, 0.58F);
-                }
             }
         }
 
@@ -625,11 +618,6 @@ public final class HypostasisWorldVfxRenderer {
                     drawHelicalStreamRibbon(mat, vc, base, 0.95F, 2.95F, 5.4F, 2.2F, phase, 0.44F, -t * 0.16F,
                             s == 0 ? HypostasisElement.HYDRO.coreRgb : HypostasisElement.HYDRO.midRgb, 0.82F, 24);
                 }
-            } else if (boss instanceof DendroHypostasisEntity dendro && dendro.getContractingRingRadius() > 0.5F) {
-                // 荆棘囚环贴地灵脉底环（去除原先横穿藤墙半腰的灰白塑料光带，仅保留贴地柔和翠绿根脉光圈，烧穿缺口同步断开）
-                float ringR = dendro.getContractingRingRadius();
-                Vec3 base = lerpPos(dendro, pt).add(0.0D, 0.06D, 0.0D);
-                drawGappedRingRibbon(mat, vc, base, ringR, 0.08F, 0.12F, -t * 0.06F, dendro, HypostasisElement.DENDRO.midRgb, 0.58F, 36);
             }
         }
 
@@ -1912,26 +1900,6 @@ public final class HypostasisWorldVfxRenderer {
             float u1 = uScroll + t1 * 3.0F;
             drawUvQuad(mat, vc, c0.subtract(up0), c1.subtract(up1), c1.add(up1), c0.add(up0),
                     u0, 0.0F, u1, 1.0F, rgb, alpha);
-        }
-    }
-
-    // 带燃烧缺口判定的荆棘囚环水平流光带：被火烧穿的 ±32° 扇区真实断开，方便玩家一眼辨识逃生缺口！
-    private static void drawGappedRingRibbon(Matrix4f mat, VertexConsumer vc, Vec3 base,
-                                             float radius, float yHeight, float halfHeight, float uScroll,
-                                             DendroHypostasisEntity dendro, float[] rgb, float alpha, int segments) {
-        for (int i = 0; i < segments; i++) {
-            double a0 = (Math.PI * 2.0D * i) / segments;
-            double a1 = (Math.PI * 2.0D * (i + 1)) / segments;
-            double mid = (a0 + a1) * 0.5D;
-            if (dendro.isAngleInBurnedGap(mid)) {
-                continue;
-            }
-            Vec3 p0 = base.add(Math.cos(a0) * radius, yHeight, Math.sin(a0) * radius);
-            Vec3 p1 = base.add(Math.cos(a1) * radius, yHeight, Math.sin(a1) * radius);
-            Vec3 up = new Vec3(0.0D, halfHeight, 0.0D);
-            float u0 = uScroll + (float) i / segments * 4.0F;
-            float u1 = uScroll + (float) (i + 1) / segments * 4.0F;
-            drawUvQuad(mat, vc, p0.subtract(up), p1.subtract(up), p1.add(up), p0.add(up), u0, 0.0F, u1, 1.0F, rgb, alpha);
         }
     }
 
