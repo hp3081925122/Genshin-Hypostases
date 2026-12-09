@@ -1,3 +1,13 @@
+buildscript {
+    repositories {
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT'
+    }
+}
+
 // 当前文件保留 Minecraft 1.20.1 Forge 开发、构建和运行配置。
 plugins {
     id 'eclipse'
@@ -6,9 +16,12 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
 
+apply plugin: 'org.spongepowered.mixin'
+
 repositories {
     mavenLocal()
     maven { url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
+    maven { url = 'https://maven.theillusivec4.top/' }
     maven {
         url = 'https://www.cursemaven.com'
         content {
@@ -66,18 +79,27 @@ minecraft {
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
+// 写入 Mixin refmap 与开发期配置，供雷饰品（物品冷却缩减）与风饰品（鞘翅加速）加载。
+mixin {
+    add sourceSets.main, "${project.mod_id}.refmap.json"
+    config "${project.mod_id}.mixins.json"
+}
+
 dependencies {
     minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
     // 开发环境通过 Composite Build 直接链接本地 1.20.1 Forge HPSlib（不套 fg.deobf）。
     implementation "org.hp.hpslib:hpslib:${project.hpslib_version}"
     // GeckoLib 4.8.4 提供 1.20.1 Forge 骨骼动画运行时。
     implementation fg.deobf("software.bernie.geckolib:geckolib-forge-1.20.1:${project.geckolib_version}")
+    // Curios API 提供 1.20.1 Forge 通用饰品槽位运行时。
+    implementation fg.deobf("top.theillusivec4.curios:curios-forge:${project.curios_version}")
     implementation fg.deobf("curse.maven:jei-238222:8778011")
     // Just Enough Characters 为客户端专用模组，runServer 时自动排除以避免专用服务端加载失败
     if (!gradle.startParameter.taskNames.any { it.toLowerCase().contains('server') }) {
         implementation fg.deobf("curse.maven:just-enough-characters-250702:8771525")
     }
     implementation fg.deobf("curse.maven:jade-324717:8479276")
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
 
 tasks.named('processResources', ProcessResources).configure {
@@ -90,6 +112,7 @@ tasks.named('processResources', ProcessResources).configure {
             loader_version_range: project.loader_version_range,
             geckolib_version_range: project.geckolib_version_range,
             hpslib_version_range: project.hpslib_version_range,
+            curios_version_range: project.curios_version_range,
             mod_id: project.mod_id,
             mod_name: project.mod_name,
             mod_license: project.mod_license,
@@ -112,7 +135,8 @@ tasks.named('jar', Jar).configure {
                 'Specification-Version': '1',
                 'Implementation-Title': project.name,
                 'Implementation-Version': project.jar.archiveVersion,
-                'Implementation-Vendor': project.mod_authors
+                'Implementation-Vendor': project.mod_authors,
+                'MixinConfigs': "${project.mod_id}.mixins.json"
         ])
     }
     finalizedBy 'reobfJar'

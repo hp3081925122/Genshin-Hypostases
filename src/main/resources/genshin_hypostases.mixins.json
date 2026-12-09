@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.hp.genshinhypostases.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "genshin_hypostases.refmap.json",
+  "mixins": [
+    "ServerItemCooldownsAccessor",
+    "ItemCooldownsMixin",
+    "LivingEntityElytraMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

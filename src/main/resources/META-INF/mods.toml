@@ -36,3 +36,10 @@ mandatory=true
 versionRange="${hpslib_version_range}"
 ordering="AFTER"
 side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="curios"
+mandatory=true
+versionRange="${curios_version_range}"
+ordering="AFTER"
+side="BOTH"
