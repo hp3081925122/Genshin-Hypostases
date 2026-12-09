@@ -13,6 +13,7 @@ group = project.mod_group_id
 repositories {
     mavenLocal()
     maven { url = 'https://maven.neoforged.net/releases' }
+    maven { url = 'https://maven.theillusivec4.top/' }
     maven {
         url = 'https://www.cursemaven.com'
         content {
@@ -69,6 +70,8 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 dependencies {
     implementation "org.hp.hpslib:hpslib:${project.hpslib_version}"
+    // Curios API 提供通用饰品槽位与属性修饰运行时。
+    implementation "top.theillusivec4.curios:curios-neoforge:${project.curios_version}"
     // GeckoLib 4.9.2 提供 1.21.1 NeoForge 骨骼动画运行时。
     implementation "curse.maven:geckolib-388172:8350073"
     implementation "curse.maven:jei-238222:8792638"
@@ -89,6 +92,7 @@ tasks.withType(ProcessResources).configureEach {
             loader_version_range: project.loader_version_range,
             geckolib_version_range: project.geckolib_version_range,
             hpslib_version_range: project.hpslib_version_range,
+            curios_version_range: project.curios_version_range,
             mod_id: project.mod_id,
             mod_name: project.mod_name,
             mod_license: project.mod_license,

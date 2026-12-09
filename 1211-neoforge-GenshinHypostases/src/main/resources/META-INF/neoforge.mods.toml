@@ -2,6 +2,9 @@ modLoader="javafml"
 loaderVersion="${loader_version_range}"
 license="${mod_license}"
 
+[[mixins]]
+config="genshin_hypostases.mixins.json"
+
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
@@ -34,5 +37,12 @@ side="BOTH"
 modId="hpslib"
 type="required"
 versionRange="${hpslib_version_range}"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="curios"
+type="required"
+versionRange="${curios_version_range}"
 ordering="AFTER"
 side="BOTH"

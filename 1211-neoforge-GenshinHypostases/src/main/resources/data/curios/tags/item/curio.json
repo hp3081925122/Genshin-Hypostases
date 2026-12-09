@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "genshin_hypostases:lightning_prism",
+    "genshin_hypostases:hurricane_seed",
+    "genshin_hypostases:basalt_pillar",
+    "genshin_hypostases:crystalline_bloom",
+    "genshin_hypostases:smoldering_pearl",
+    "genshin_hypostases:dew_of_repudiation",
+    "genshin_hypostases:quelled_creeper"
+  ]
+}

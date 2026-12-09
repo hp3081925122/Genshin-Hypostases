@@ -223,7 +223,7 @@ public final class ModRegistry {
         return ITEMS.register(id, () -> new HypostasisTrophyItem(
                 element,
                 "item.genshin_hypostases." + id + ".desc",
-                new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
+                new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant()));
     }
 
     private static DeferredItem<Item> registerArenaEye(String id, HypostasisElement element) {
