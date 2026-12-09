@@ -1,6 +1,5 @@
 package org.hp.genshinhypostases.item;
 
-import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -17,8 +16,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -85,14 +82,5 @@ public final class HypostasisArenaEyeItem extends Item {
             player.getCooldowns().addCooldown(stack, USE_COOLDOWN_TICKS);
         }
         return InteractionResult.SUCCESS_SERVER;
-    }
-
-    @Override
-    @SuppressWarnings("deprecation")
-    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
-                                Consumer<Component> builder, TooltipFlag tooltipFlag) {
-        builder.accept(Component.translatable("item.genshin_hypostases.arena_eye.desc",
-                Component.translatable("arena.genshin_hypostases." + this.element.id))
-                .withStyle(this.element.chatColor));
     }
 }
