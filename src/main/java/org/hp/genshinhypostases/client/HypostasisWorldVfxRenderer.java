@@ -602,10 +602,6 @@ public final class HypostasisWorldVfxRenderer {
                         -t * 0.45F, 1.48F, -t * 0.20F, HypostasisElement.PYRO.coreRgb, 0.90F);
                 drawTiltedStreamOrbit(mat, vc, c.add(0.0D, 0.20D, 0.0D), 2.10F, 0.30F,
                         -t * 0.50F, 1.48F, -t * 0.22F, HypostasisElement.PYRO.midRgb, 0.80F);
-            } else if (boss instanceof PyroHypostasisEntity pyro && pyro.isIgnited() && !pyro.isInRevivalPhase()) {
-                // 燃素态保留克制跃动火焰流带，取代原先的科幻蜂巢球壳
-                drawTiltedStreamOrbit(mat, vc, c, 1.62F, 0.22F, t * 0.15F, 0.42F, -t * 0.10F, HypostasisElement.PYRO.midRgb, 0.68F);
-                drawTiltedStreamOrbit(mat, vc, c, 1.50F, 0.16F, -t * 0.18F, -0.48F, -t * 0.12F, HypostasisElement.PYRO.coreRgb, 0.62F);
             } else if (boss instanceof HydroHypostasisEntity hydro && hydro.getStateId() == HydroHypostasisEntity.STATE_RAINSTORM_MAELSTROM
                     && hydro.getStateTick() >= 10 && hydro.getStateTick() <= 74) {
                 // 暴雨漩涡中心高速旋升的双螺旋水龙卷流光柱
