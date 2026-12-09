@@ -57,8 +57,7 @@ public final class HypostasisArenaEyeItem extends Item {
                     this.structureTag, player.blockPosition(), SEARCH_RADIUS_CHUNKS, false);
             if (targetPos == null) {
                 player.sendOverlayMessage(
-                        Component.translatable("message.genshin_hypostases.arena_eye_not_found",
-                                Component.translatable("arena.genshin_hypostases." + this.element.id))
+                        Component.translatable("message.genshin_hypostases.arena_eye_not_found")
                                 .withStyle(this.element.chatColor));
                 level.playSound(null, player.getX(), player.getY(), player.getZ(),
                         SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.7F, 0.55F);
