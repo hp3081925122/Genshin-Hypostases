@@ -60,8 +60,6 @@ import net.minecraft.world.phys.Vec3;
 import org.hp.genshinhypostases.GenshinHypostasesConfig;
 import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
-import org.hp.genshinhypostases.item.ElementalResonatorItem;
-import org.hp.genshinhypostases.item.HypostasisTrophyItem;
 import org.hp.hpslib.data.PlayerPersistentDataUtil;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -533,9 +531,6 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
     // 判断某伤害来源是否与当前无相属于同一元素（还原原神 BWIKI 无相天然免疫自身同元素伤害）
     protected boolean isSameElementImmuneDamage(DamageSource source) {
-        if (source.getDirectEntity() instanceof HypostasisFxEntity fx && fx.getPlayerBoltElement() == getElement()) {
-            return true;
-        }
         return switch (getElement()) {
             case PYRO -> source.is(DamageTypeTags.IS_FIRE);
             case CRYO -> source.is(DamageTypeTags.IS_FREEZING) || source.getDirectEntity() instanceof Snowball;
@@ -548,9 +543,6 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     // 供各无相与子实体统一查询：某次伤害/手持物品在 Minecraft 原版生存映射下代表什么元素属性
     @Nullable
     public static HypostasisElement detectIncomingElement(Level level, DamageSource source) {
-        if (source.getDirectEntity() instanceof HypostasisFxEntity fx && fx.getPlayerBoltElement() != null) {
-            return fx.getPlayerBoltElement();
-        }
         if (source.getDirectEntity() instanceof Snowball || source.is(DamageTypeTags.IS_FREEZING)) {
             return HypostasisElement.CRYO;
         }
@@ -568,12 +560,6 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         }
         if (source.getEntity() instanceof LivingEntity attacker) {
             ItemStack held = attacker.getMainHandItem();
-            if (held.getItem() instanceof HypostasisTrophyItem trophy) {
-                return trophy.getElement();
-            }
-            if (held.getItem() instanceof ElementalResonatorItem) {
-                return ElementalResonatorItem.getSelectedElement(held);
-            }
             if (held.is(Items.WATER_BUCKET) || held.is(Items.WET_SPONGE) || held.is(Items.POTION)) {
                 return HypostasisElement.HYDRO;
             }

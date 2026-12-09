@@ -26,8 +26,6 @@ import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.ModRegistry;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
-import org.hp.genshinhypostases.item.ElementalResonatorItem;
-import org.hp.genshinhypostases.item.HypostasisTrophyItem;
 import org.jetbrains.annotations.Nullable;
 
 // 无相场地中央「无相地脉复苏基座」方块实体：
@@ -84,9 +82,7 @@ public final class HypostasisAltarBlockEntity extends BlockEntity {
             return;
         }
 
-        boolean catalyst = held.is(Items.AMETHYST_SHARD)
-                || held.getItem() instanceof ElementalResonatorItem
-                || held.getItem() instanceof HypostasisTrophyItem;
+        boolean catalyst = held.is(Items.AMETHYST_SHARD);
         long now = level.getGameTime();
         if (!player.isCreative() && !catalyst && now < this.nextRespawnGameTime) {
             long secLeft = Math.max(1L, (this.nextRespawnGameTime - now + 19L) / 20L);
