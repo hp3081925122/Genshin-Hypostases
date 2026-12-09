@@ -1,0 +1,233 @@
+package org.hp.genshinhypostases;
+
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.levelgen.structure.StructureType;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraftforge.common.ForgeSpawnEggItem;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+import org.hp.genshinhypostases.block.HypostasisAltarBlock;
+import org.hp.genshinhypostases.block.HypostasisAltarBlockEntity;
+import org.hp.genshinhypostases.entity.boss.AnemoHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.CryoHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.DendroHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.ElectroHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.GeoHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.HydroHypostasisEntity;
+import org.hp.genshinhypostases.entity.boss.PyroHypostasisEntity;
+import org.hp.genshinhypostases.entity.sub.BasaltPillarEntity;
+import org.hp.genshinhypostases.entity.sub.CryoFrostFruitEntity;
+import org.hp.genshinhypostases.entity.sub.DendroPithEntity;
+import org.hp.genshinhypostases.entity.sub.DendroVineSpikeEntity;
+import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
+import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
+import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
+import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
+import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
+import org.hp.genshinhypostases.item.ElementalResonatorItem;
+import org.hp.genshinhypostases.item.HypostasisArenaCompassItem;
+import org.hp.genshinhypostases.item.HypostasisTrophyItem;
+import org.hp.genshinhypostases.worldgen.HypostasisArenaPiece;
+import org.hp.genshinhypostases.worldgen.HypostasisArenaStructure;
+
+// 统一注册七大无相 Boss、8 类机制子实体与特效实体、7 枚刷怪蛋、7 件官方突破战利品、七元素共鸣法杖与创造模式物品栏。
+public final class ModRegistry {
+    public static final DeferredRegister<EntityType<?>> ENTITIES =
+            DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, GenshinHypostases.MOD_ID);
+    public static final DeferredRegister<Block> BLOCKS =
+            DeferredRegister.create(ForgeRegistries.BLOCKS, GenshinHypostases.MOD_ID);
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
+            DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, GenshinHypostases.MOD_ID);
+    public static final DeferredRegister<Item> ITEMS =
+            DeferredRegister.create(ForgeRegistries.ITEMS, GenshinHypostases.MOD_ID);
+    public static final DeferredRegister<CreativeModeTab> CREATIVE_TABS =
+            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, GenshinHypostases.MOD_ID);
+    public static final DeferredRegister<StructureType<?>> STRUCTURE_TYPES =
+            DeferredRegister.create(Registries.STRUCTURE_TYPE, GenshinHypostases.MOD_ID);
+    public static final DeferredRegister<StructurePieceType> STRUCTURE_PIECES =
+            DeferredRegister.create(Registries.STRUCTURE_PIECE, GenshinHypostases.MOD_ID);
+
+    // ==================== 场地中心祭坛基座与世界生成结构 ====================
+
+    public static final RegistryObject<Block> HYPOSTASIS_ALTAR = BLOCKS.register("hypostasis_altar",
+            () -> new HypostasisAltarBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_PURPLE)
+                    .strength(30.0F, 1200.0F)
+                    .sound(SoundType.DEEPSLATE_TILES)
+                    .lightLevel(s -> 13)));
+
+    public static final RegistryObject<Item> HYPOSTASIS_ALTAR_ITEM = ITEMS.register("hypostasis_altar",
+            () -> new BlockItem(HYPOSTASIS_ALTAR.get(), new Item.Properties().rarity(Rarity.EPIC)));
+
+    public static final RegistryObject<BlockEntityType<HypostasisAltarBlockEntity>> HYPOSTASIS_ALTAR_BE =
+            BLOCK_ENTITIES.register("hypostasis_altar",
+                    () -> BlockEntityType.Builder.of(HypostasisAltarBlockEntity::new, HYPOSTASIS_ALTAR.get()).build(null));
+
+    public static final RegistryObject<StructureType<HypostasisArenaStructure>> HYPOSTASIS_ARENA_STRUCTURE =
+            STRUCTURE_TYPES.register("hypostasis_arena", () -> () -> HypostasisArenaStructure.CODEC);
+
+    public static final RegistryObject<StructurePieceType> HYPOSTASIS_ARENA_PIECE =
+            STRUCTURE_PIECES.register("hypostasis_arena_piece", () -> HypostasisArenaPiece::new);
+
+    // ==================== 七大无相 Boss 实体 ====================
+
+    public static final RegistryObject<EntityType<ElectroHypostasisEntity>> ELECTRO_HYPOSTASIS =
+            registerBoss("electro_hypostasis", ElectroHypostasisEntity::new, true);
+    public static final RegistryObject<EntityType<AnemoHypostasisEntity>> ANEMO_HYPOSTASIS =
+            registerBoss("anemo_hypostasis", AnemoHypostasisEntity::new, false);
+    public static final RegistryObject<EntityType<GeoHypostasisEntity>> GEO_HYPOSTASIS =
+            registerBoss("geo_hypostasis", GeoHypostasisEntity::new, true);
+    public static final RegistryObject<EntityType<CryoHypostasisEntity>> CRYO_HYPOSTASIS =
+            registerBoss("cryo_hypostasis", CryoHypostasisEntity::new, false);
+    public static final RegistryObject<EntityType<PyroHypostasisEntity>> PYRO_HYPOSTASIS =
+            registerBoss("pyro_hypostasis", PyroHypostasisEntity::new, true);
+    public static final RegistryObject<EntityType<HydroHypostasisEntity>> HYDRO_HYPOSTASIS =
+            registerBoss("hydro_hypostasis", HydroHypostasisEntity::new, false);
+    public static final RegistryObject<EntityType<DendroHypostasisEntity>> DENDRO_HYPOSTASIS =
+            registerBoss("dendro_hypostasis", DendroHypostasisEntity::new, false);
+
+    // ==================== 战场召唤物、复苏构造体与特效实体 ====================
+
+    public static final RegistryObject<EntityType<RevivalPrismEntity>> REVIVAL_PRISM =
+            registerMisc("revival_prism", RevivalPrismEntity::new, 1.05F, 1.85F, true);
+    public static final RegistryObject<EntityType<ElectroPrisonPillarEntity>> ELECTRO_PILLAR =
+            registerMisc("electro_pillar", ElectroPrisonPillarEntity::new, 0.85F, 2.45F, true);
+    public static final RegistryObject<EntityType<BasaltPillarEntity>> GEO_BASALT_PILLAR =
+            registerMisc("geo_basalt_pillar", BasaltPillarEntity::new, 1.45F, 2.75F, true);
+    public static final RegistryObject<EntityType<ElementalConstructEntity>> ELEMENTAL_CONSTRUCT =
+            registerMisc("elemental_construct", ElementalConstructEntity::new, 0.95F, 1.15F, true);
+    public static final RegistryObject<EntityType<CryoFrostFruitEntity>> CRYO_FROST_FRUIT =
+            registerMisc("cryo_frost_fruit", CryoFrostFruitEntity::new, 0.95F, 0.95F, false);
+    public static final RegistryObject<EntityType<HydroDropletEntity>> HYDRO_DROPLET =
+            registerMisc("hydro_droplet", HydroDropletEntity::new, 0.85F, 0.90F, true);
+    public static final RegistryObject<EntityType<DendroPithEntity>> DENDRO_PITH =
+            registerMisc("dendro_pith", DendroPithEntity::new, 1.05F, 1.35F, false);
+    public static final RegistryObject<EntityType<DendroVineSpikeEntity>> DENDRO_VINE_SPIKE =
+            registerMisc("dendro_vine_spike", DendroVineSpikeEntity::new, 1.35F, 2.65F, false);
+    public static final RegistryObject<EntityType<HypostasisFxEntity>> HYPOSTASIS_FX =
+            registerMisc("hypostasis_fx", HypostasisFxEntity::new, 0.60F, 0.60F, true);
+
+    // ==================== 刷怪蛋 ====================
+
+    public static final RegistryObject<Item> ELECTRO_HYPOSTASIS_SPAWN_EGG = ITEMS.register("electro_hypostasis_spawn_egg",
+            () -> new ForgeSpawnEggItem(ELECTRO_HYPOSTASIS, HypostasisElement.ELECTRO.eggPrimaryColor, HypostasisElement.ELECTRO.eggSecondaryColor, new Item.Properties()));
+    public static final RegistryObject<Item> ANEMO_HYPOSTASIS_SPAWN_EGG = ITEMS.register("anemo_hypostasis_spawn_egg",
+            () -> new ForgeSpawnEggItem(ANEMO_HYPOSTASIS, HypostasisElement.ANEMO.eggPrimaryColor, HypostasisElement.ANEMO.eggSecondaryColor, new Item.Properties()));
+    public static final RegistryObject<Item> GEO_HYPOSTASIS_SPAWN_EGG = ITEMS.register("geo_hypostasis_spawn_egg",
+            () -> new ForgeSpawnEggItem(GEO_HYPOSTASIS, HypostasisElement.GEO.eggPrimaryColor, HypostasisElement.GEO.eggSecondaryColor, new Item.Properties()));
+    public static final RegistryObject<Item> CRYO_HYPOSTASIS_SPAWN_EGG = ITEMS.register("cryo_hypostasis_spawn_egg",
+            () -> new ForgeSpawnEggItem(CRYO_HYPOSTASIS, HypostasisElement.CRYO.eggPrimaryColor, HypostasisElement.CRYO.eggSecondaryColor, new Item.Properties()));
+    public static final RegistryObject<Item> PYRO_HYPOSTASIS_SPAWN_EGG = ITEMS.register("pyro_hypostasis_spawn_egg",
+            () -> new ForgeSpawnEggItem(PYRO_HYPOSTASIS, HypostasisElement.PYRO.eggPrimaryColor, HypostasisElement.PYRO.eggSecondaryColor, new Item.Properties()));
+    public static final RegistryObject<Item> HYDRO_HYPOSTASIS_SPAWN_EGG = ITEMS.register("hydro_hypostasis_spawn_egg",
+            () -> new ForgeSpawnEggItem(HYDRO_HYPOSTASIS, HypostasisElement.HYDRO.eggPrimaryColor, HypostasisElement.HYDRO.eggSecondaryColor, new Item.Properties()));
+    public static final RegistryObject<Item> DENDRO_HYPOSTASIS_SPAWN_EGG = ITEMS.register("dendro_hypostasis_spawn_egg",
+            () -> new ForgeSpawnEggItem(DENDRO_HYPOSTASIS, HypostasisElement.DENDRO.eggPrimaryColor, HypostasisElement.DENDRO.eggSecondaryColor, new Item.Properties()));
+
+    // ==================== 七大无相突破战利品与七元素共鸣法杖 ====================
+
+    public static final RegistryObject<Item> LIGHTNING_PRISM = registerTrophy("lightning_prism", HypostasisElement.ELECTRO);
+    public static final RegistryObject<Item> HURRICANE_SEED = registerTrophy("hurricane_seed", HypostasisElement.ANEMO);
+    public static final RegistryObject<Item> BASALT_PILLAR = registerTrophy("basalt_pillar", HypostasisElement.GEO);
+    public static final RegistryObject<Item> CRYSTALLINE_BLOOM = registerTrophy("crystalline_bloom", HypostasisElement.CRYO);
+    public static final RegistryObject<Item> SMOLDERING_PEARL = registerTrophy("smoldering_pearl", HypostasisElement.PYRO);
+    public static final RegistryObject<Item> DEW_OF_REPUDIATION = registerTrophy("dew_of_repudiation", HypostasisElement.HYDRO);
+    public static final RegistryObject<Item> QUELLED_CREEPER = registerTrophy("quelled_creeper", HypostasisElement.DENDRO);
+
+    public static final RegistryObject<Item> ELEMENTAL_RESONATOR = ITEMS.register("elemental_resonator",
+            () -> new ElementalResonatorItem(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));
+
+    public static final RegistryObject<Item> HYPOSTASIS_ARENA_COMPASS = ITEMS.register("hypostasis_arena_compass",
+            () -> new HypostasisArenaCompassItem(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));
+
+    // ==================== 创造模式物品栏 ====================
+
+    public static final RegistryObject<CreativeModeTab> MAIN_TAB = CREATIVE_TABS.register("main",
+            () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.genshin_hypostases.main"))
+                    .icon(() -> new ItemStack(LIGHTNING_PRISM.get()))
+                    .displayItems((params, output) -> {
+                        output.accept(ELECTRO_HYPOSTASIS_SPAWN_EGG.get());
+                        output.accept(ANEMO_HYPOSTASIS_SPAWN_EGG.get());
+                        output.accept(GEO_HYPOSTASIS_SPAWN_EGG.get());
+                        output.accept(CRYO_HYPOSTASIS_SPAWN_EGG.get());
+                        output.accept(PYRO_HYPOSTASIS_SPAWN_EGG.get());
+                        output.accept(HYDRO_HYPOSTASIS_SPAWN_EGG.get());
+                        output.accept(DENDRO_HYPOSTASIS_SPAWN_EGG.get());
+                        output.accept(ELEMENTAL_RESONATOR.get());
+                        output.accept(HYPOSTASIS_ARENA_COMPASS.get());
+                        output.accept(HYPOSTASIS_ALTAR_ITEM.get());
+                        output.accept(LIGHTNING_PRISM.get());
+                        output.accept(HURRICANE_SEED.get());
+                        output.accept(BASALT_PILLAR.get());
+                        output.accept(CRYSTALLINE_BLOOM.get());
+                        output.accept(SMOLDERING_PEARL.get());
+                        output.accept(DEW_OF_REPUDIATION.get());
+                        output.accept(QUELLED_CREEPER.get());
+                    })
+                    .build());
+
+    private static <T extends Entity> RegistryObject<EntityType<T>> registerBoss(
+            String id, EntityType.EntityFactory<T> factory, boolean fireImmune) {
+        return ENTITIES.register(id, () -> {
+            EntityType.Builder<T> b = EntityType.Builder.of(factory, MobCategory.MONSTER)
+                    .sized(1.85F, 2.35F)
+                    .clientTrackingRange(10)
+                    .updateInterval(1);
+            if (fireImmune) {
+                b.fireImmune();
+            }
+            return b.build(id);
+        });
+    }
+
+    private static <T extends Entity> RegistryObject<EntityType<T>> registerMisc(
+            String id, EntityType.EntityFactory<T> factory, float w, float h, boolean fireImmune) {
+        return ENTITIES.register(id, () -> {
+            EntityType.Builder<T> b = EntityType.Builder.of(factory, MobCategory.MISC)
+                    .sized(w, h)
+                    .clientTrackingRange(10)
+                    .updateInterval(1);
+            if (fireImmune) {
+                b.fireImmune();
+            }
+            return b.build(id);
+        });
+    }
+
+    private static RegistryObject<Item> registerTrophy(String id, HypostasisElement element) {
+        return ITEMS.register(id, () -> new HypostasisTrophyItem(
+                element,
+                "item.genshin_hypostases." + id + ".desc",
+                new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
+    }
+
+    public static void register(IEventBus modEventBus) {
+        BLOCKS.register(modEventBus);
+        BLOCK_ENTITIES.register(modEventBus);
+        ENTITIES.register(modEventBus);
+        ITEMS.register(modEventBus);
+        CREATIVE_TABS.register(modEventBus);
+        STRUCTURE_TYPES.register(modEventBus);
+        STRUCTURE_PIECES.register(modEventBus);
+    }
+
+    private ModRegistry() {
+    }
+}

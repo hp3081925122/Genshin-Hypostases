@@ -1,30 +1,42 @@
 # Gradle 与构建缓存
-**/.gradle/
+.gradle/
+build/
 **/build/
-**/out/
-**/bin/
-**/run/
-**/runs/
-**/logs/
-**/crash-reports/
+out/
+bin/
 
 # IDE 与系统临时文件
-**/.idea/
-**/.vscode/
-**/*.iml
-**/*.ipr
-**/*.iws
-**/.DS_Store
-**/Thumbs.db
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+hs_err_pid*
 
-# 其他 Minecraft 版本独立工作树目录（当前分支为 1.21.1-neoforge）
-1201-*/
-1192-*/
-2612-*/
-262-*/
-263-*/
+# 运行目录与日志
+run/
+run-server/
+run-data/
+runs/
+logs/
+crash-reports/
+*.log
 
-# 迁移过程文档、盘点清单与比对报告（仅本地保留，不推送至远程仓库）
+# 打包产物（保留 Gradle wrapper）
+*.jar
+*.war
+*.nar
+*.ear
+*.zip
+*.tar.gz
+*.rar
+!gradle-wrapper.jar
+!gradle/wrapper/
+!gradle/wrapper/**
+
+# 本地迁移过程文档（严禁推送至远程仓库）
 迁移文档.md
 *迁移文档*.md
 *比对报告*.md

@@ -1,0 +1,22 @@
+pluginManagement {
+    repositories {
+        // 使用 ForgeGradle 所需的官方插件仓库。
+        gradlePluginPortal()
+        maven {
+            name = 'MinecraftForge'
+            url = 'https://maven.minecraftforge.net/'
+        }
+    }
+}
+
+rootProject.name = 'genshin_hypostases'
+
+// 开发环境通过 Composite Build 直接链接本地 1.20.1 Forge HPSlib 工程。
+def hpslibDir = file(providers.gradleProperty('hpslibDir').orElse('E:/模组/HPSlib/1201-forge-HPSlib').get())
+if (hpslibDir.isDirectory()) {
+    includeBuild(hpslibDir) {
+        dependencySubstitution {
+            substitute(module('org.hp.hpslib:hpslib')).using(project(':'))
+        }
+    }
+}
