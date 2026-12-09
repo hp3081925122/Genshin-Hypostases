@@ -1,21 +1,19 @@
 package org.hp.genshinhypostases.item;
 
-import com.google.common.collect.LinkedHashMultimap;
-import com.google.common.collect.Multimap;
 import java.util.function.Consumer;
-import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
+import org.hp.genshinhypostases.GenshinHypostases;
 import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.curio.HypostasisCurioHelper;
+import top.theillusivec4.curios.api.CurioAttributeModifiers;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
@@ -52,20 +50,23 @@ public final class HypostasisTrophyItem extends Item implements ICurioItem {
     }
 
     @Override
-    public Multimap<Holder<Attribute>, AttributeModifier> getAttributeModifiers(
-            SlotContext slotContext, Identifier id, ItemStack stack) {
-        Multimap<Holder<Attribute>, AttributeModifier> modifiers = LinkedHashMultimap.create();
+    public CurioAttributeModifiers getDefaultCurioAttributeModifiers(ItemStack stack) {
+        // Curios 15.0.0（26.1.2）通过 CurioAttributeModifiers + SlotTypePredicate.ANY 声明全槽位属性修饰并自动展示 Tooltip
+        Identifier modId = Identifier.fromNamespaceAndPath(
+                GenshinHypostases.MOD_ID, "curio_" + this.element.id);
+        CurioAttributeModifiers.Builder builder = CurioAttributeModifiers.builder();
         switch (this.element) {
-            case GEO -> modifiers.put(Attributes.ARMOR,
-                    new AttributeModifier(id, PERCENT_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-            case PYRO -> modifiers.put(Attributes.ATTACK_DAMAGE,
-                    new AttributeModifier(id, PERCENT_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-            case HYDRO -> modifiers.put(Attributes.MAX_HEALTH,
-                    new AttributeModifier(id, PERCENT_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            case GEO -> builder.addModifier(Attributes.ARMOR,
+                    new AttributeModifier(modId, PERCENT_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            case PYRO -> builder.addModifier(Attributes.ATTACK_DAMAGE,
+                    new AttributeModifier(modId, PERCENT_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            case HYDRO -> builder.addModifier(Attributes.MAX_HEALTH,
+                    new AttributeModifier(modId, PERCENT_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             default -> {
+                return CurioAttributeModifiers.EMPTY;
             }
         }
-        return modifiers;
+        return builder.build();
     }
 
     @Override
