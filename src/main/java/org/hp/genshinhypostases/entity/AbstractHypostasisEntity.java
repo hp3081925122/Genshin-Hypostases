@@ -675,7 +675,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         super.dropCustomDeathLoot(level, damageSource, recentlyHit);
         Item trophy = getTrophyDropItem();
         if (trophy != null) {
-            ItemEntity drop = this.spawnAtLocation(level, new ItemStack(trophy, 2 + this.random.nextInt(3)));
+            ItemEntity drop = this.spawnAtLocation(level, new ItemStack(trophy, 1));
             if (drop != null) {
                 drop.setGlowingTag(true);
             }
