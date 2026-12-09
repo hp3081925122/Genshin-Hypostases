@@ -82,6 +82,6 @@
   "message.genshin_hypostases.altar_boss_active": "A Hypostasis is already active at this altar! Defeat it before summoning again!",
   "message.genshin_hypostases.altar_cooldown": "Leyline energy is recharging (%ss remaining); right-click with an Amethyst Shard to awaken immediately!",
   "message.genshin_hypostases.altar_summoned": "Leyline energy converged — %s has awakened at the altar!",
-  "message.genshin_hypostases.arena_eye_not_found": "No trace of [%s] detected nearby",
+  "message.genshin_hypostases.arena_eye_not_found": "Could not find structure",
   "message.genshin_hypostases.arena_built": "Constructed [%s] and awakened its guardian Hypostasis!"
 }

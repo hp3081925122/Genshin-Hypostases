@@ -82,6 +82,6 @@
   "message.genshin_hypostases.altar_boss_active": "当前祭坛已有无相首领正在镇守，击败后方可再次唤醒！",
   "message.genshin_hypostases.altar_cooldown": "地脉能量正在汇聚（剩余 %s 秒）；手持紫水晶碎片右键可立即唤醒！",
   "message.genshin_hypostases.altar_summoned": "地脉元素重新凝结，%s已降临祭坛！",
-  "message.genshin_hypostases.arena_eye_not_found": "附近未感应到【%s】的气息",
+  "message.genshin_hypostases.arena_eye_not_found": "找不到对应结构",
   "message.genshin_hypostases.arena_built": "已构筑完成【%s】并唤醒镇守无相！"
 }
