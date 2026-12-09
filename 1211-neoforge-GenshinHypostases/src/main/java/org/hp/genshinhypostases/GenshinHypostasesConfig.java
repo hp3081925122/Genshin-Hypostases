@@ -112,7 +112,7 @@ public final class GenshinHypostasesConfig {
                 .comment("自然生成的无相场地在玩家首次靠近祭坛时是否自动唤醒首只镇守无相")
                 .define("arena_initial_guardian_spawn", true);
         ARENA_RESPAWN_COOLDOWN_SECONDS = builder
-                .comment("场地中心无相复苏祭坛再次召唤首领的自然冷却时间（秒，手持紫水晶碎片或共鸣法杖可立即唤醒）")
+                .comment("场地中心无相复苏祭坛再次召唤首领的自然冷却时间（秒，手持紫水晶碎片可立即唤醒）")
                 .defineInRange("arena_respawn_cooldown_seconds", 180, 5, 86_400);
         builder.pop();
 

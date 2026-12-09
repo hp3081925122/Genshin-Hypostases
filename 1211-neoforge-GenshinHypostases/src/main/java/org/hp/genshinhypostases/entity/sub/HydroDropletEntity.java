@@ -195,11 +195,10 @@ public final class HydroDropletEntity extends PathfinderMob implements GeoEntity
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack s = player.getItemInHand(hand);
         boolean isDendro = s.is(Items.BONE_MEAL) || s.is(Items.MOSS_BLOCK) || s.is(Items.VINE)
-                || s.is(Items.OAK_SAPLING) || s.is(ModRegistry.QUELLED_CREEPER.get());
+                || s.is(Items.OAK_SAPLING);
         boolean isCryo = s.is(Items.ICE) || s.is(Items.PACKED_ICE) || s.is(Items.BLUE_ICE)
-                || s.is(Items.SNOWBALL) || s.is(ModRegistry.CRYSTALLINE_BLOOM.get());
-        boolean isPyro = s.is(Items.FLINT_AND_STEEL) || s.is(Items.FIRE_CHARGE)
-                || s.is(ModRegistry.SMOLDERING_PEARL.get());
+                || s.is(Items.SNOWBALL);
+        boolean isPyro = s.is(Items.FLINT_AND_STEEL) || s.is(Items.FIRE_CHARGE);
         if (isDendro || isCryo || isPyro) {
             if (!this.level().isClientSide) {
                 if (s.is(Items.FLINT_AND_STEEL)) {

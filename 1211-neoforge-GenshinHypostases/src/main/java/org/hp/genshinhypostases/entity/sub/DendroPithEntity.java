@@ -120,9 +120,9 @@ public final class DendroPithEntity extends PathfinderMob implements GeoEntity {
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack s = player.getItemInHand(hand);
         boolean isDendroItem = s.is(Items.BONE_MEAL) || s.is(Items.WHEAT_SEEDS) || s.is(Items.OAK_SAPLING)
-                || s.is(Items.MOSS_BLOCK) || s.is(Items.VINE) || s.is(ModRegistry.QUELLED_CREEPER.get());
+                || s.is(Items.MOSS_BLOCK) || s.is(Items.VINE);
         boolean isElectroItem = s.is(Items.REDSTONE) || s.is(Items.REDSTONE_BLOCK) || s.is(Items.LIGHTNING_ROD)
-                || s.is(Items.TRIDENT) || s.is(ModRegistry.LIGHTNING_PRISM.get());
+                || s.is(Items.TRIDENT);
 
         if (isDendroItem && getPithState() == STATE_WITHERED) {
             if (!this.level().isClientSide) {

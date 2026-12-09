@@ -16,7 +16,7 @@ import net.minecraft.world.level.Level;
 import org.hp.genshinhypostases.HypostasisElement;
 
 // 七大无相击败后掉落的官方突破战利品（雷光棱镜、飓风之种、玄岩之塔、晶凝之华、阴燃之珠、排异之露、灭诤草蔓）：
-// 右键可激发对应元素赐福，同时可直接用于触发其他无相的元素破盾、灭火与草芯净化反应。
+// 右键可激发对应元素赐福效果。
 public final class HypostasisTrophyItem extends Item {
     private final HypostasisElement element;
     private final String descKey;

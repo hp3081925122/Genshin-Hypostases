@@ -140,8 +140,7 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
 
     private static boolean isWarmStack(ItemStack s) {
         return s.is(Items.TORCH) || s.is(Items.CAMPFIRE) || s.is(Items.LANTERN)
-                || s.is(Items.FLINT_AND_STEEL) || s.is(Items.BLAZE_ROD) || s.is(Items.LAVA_BUCKET)
-                || s.is(ModRegistry.SMOLDERING_PEARL.get());
+                || s.is(Items.FLINT_AND_STEEL) || s.is(Items.BLAZE_ROD) || s.is(Items.LAVA_BUCKET);
     }
 
     private static boolean isNearWarmHeatSource(Player p) {
@@ -449,8 +448,7 @@ public final class CryoHypostasisEntity extends AbstractHypostasisEntity {
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (isInRevivalPhase()) {
             ItemStack s = player.getItemInHand(hand);
-            if (s.is(Items.FLINT_AND_STEEL) || s.is(Items.FIRE_CHARGE) || s.is(Items.LAVA_BUCKET)
-                    || s.is(ModRegistry.SMOLDERING_PEARL.get())) {
+            if (s.is(Items.FLINT_AND_STEEL) || s.is(Items.FIRE_CHARGE) || s.is(Items.LAVA_BUCKET)) {
                 if (!this.level().isClientSide) {
                     if (s.is(Items.FLINT_AND_STEEL)) {
                         s.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));

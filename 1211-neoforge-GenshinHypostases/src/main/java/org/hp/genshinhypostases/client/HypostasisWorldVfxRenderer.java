@@ -700,7 +700,7 @@ public final class HypostasisWorldVfxRenderer {
                         drawFlowingBeamWithAlpha(mat, vc, pos, end, 0.24F * fade, -age * 0.22F, el, fade * 0.75F);
                     }
                 }
-                case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
+                case HypostasisFxEntity.KIND_HOMING_SHARD -> {
                     Vec3 vel = fx.getDeltaMovement();
                     float sc = Math.max(0.85F, fx.getParam());
                     Vec3 dir = vel.lengthSqr() > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
@@ -959,10 +959,10 @@ public final class HypostasisWorldVfxRenderer {
             float progress = Mth.clamp(age / maxLife, 0.0F, 1.0F);
 
             switch (fx.getKind()) {
-                case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
+                case HypostasisFxEntity.KIND_HOMING_SHARD -> {
                     float sc = Math.max(0.85F, fx.getParam());
                     if (el == HypostasisElement.ELECTRO) {
-                        // 无相之雷追踪雷球/玩家雷弹：内嵌原版末影水晶式对角斜立高速自旋的 3D 像素紫晶方块核
+                        // 无相之雷追踪雷球：内嵌原版末影水晶式对角斜立高速自旋的 3D 像素紫晶方块核
                         float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
                         float orbR = 0.34F * sc * pulse;
                         drawEndCrystalCube(mat, vc, pos, orbR * 0.44F, orbR * 0.56F, age * 0.34F + fx.getId(), camPos, el.midRgb, 0.92F);
@@ -1259,7 +1259,7 @@ public final class HypostasisWorldVfxRenderer {
                             ORB_TILE_CORE, el.haloRgb, 0.94F * fade);
                 }
             } else if ((el == HypostasisElement.ELECTRO || el == HypostasisElement.PYRO)
-                    && (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT)) {
+                    && kind == HypostasisFxEntity.KIND_HOMING_SHARD) {
                 // 仅绘制纯粹不旋转的深邃暗紫/暗熔岩球体腔底，彻底去除原先半透明层发灰的准星外圈
                 float sc = Math.max(0.85F, fx.getParam());
                 float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
@@ -1294,7 +1294,7 @@ public final class HypostasisWorldVfxRenderer {
                     drawElectroOrbAdditiveLayers(mat, vc, orbPos, orbR, age, i * 1.15F, fade, camRight, camUp, camLook, el);
                 }
             } else if ((el == HypostasisElement.ELECTRO || el == HypostasisElement.PYRO)
-                    && (kind == HypostasisFxEntity.KIND_HOMING_SHARD || kind == HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT)) {
+                    && kind == HypostasisFxEntity.KIND_HOMING_SHARD) {
                 float sc = Math.max(0.85F, fx.getParam());
                 float pulse = 0.95F + 0.08F * Mth.sin(age * 0.80F + fx.getId());
                 float orbR = (el == HypostasisElement.PYRO ? 0.38F : 0.34F) * sc * pulse;
@@ -1493,7 +1493,7 @@ public final class HypostasisWorldVfxRenderer {
                         }
                     }
                 }
-                case HypostasisFxEntity.KIND_HOMING_SHARD, HypostasisFxEntity.KIND_PLAYER_ELEMENT_BOLT -> {
+                case HypostasisFxEntity.KIND_HOMING_SHARD -> {
                     float sc = Math.max(0.85F, fx.getParam());
                     drawElectroOrbSurfaceArcs(mat, vc, pos, 0.34F * sc, boltStep,
                             fx.getId() * 23, 2, 1.0F, camRight, camUp, camLook);
