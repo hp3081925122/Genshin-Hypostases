@@ -1,0 +1,16 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "genshin_hypostases:item/dendro_hypostasis_spawn_egg",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 2507299
+      },
+      {
+        "type": "minecraft:constant",
+        "value": 8843180
+      }
+    ]
+  }
+}

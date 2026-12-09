@@ -1,0 +1,16 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "genshin_hypostases:item/cryo_hypostasis_spawn_egg",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 1126226
+      },
+      {
+        "type": "minecraft:constant",
+        "value": 12248829
+      }
+    ]
+  }
+}

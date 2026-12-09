@@ -1,0 +1,16 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "genshin_hypostases:item/anemo_hypostasis_spawn_egg",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 1523000
+      },
+      {
+        "type": "minecraft:constant",
+        "value": 6220500
+      }
+    ]
+  }
+}

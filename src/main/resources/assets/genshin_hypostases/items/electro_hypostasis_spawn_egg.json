@@ -1,0 +1,16 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "genshin_hypostases:item/electro_hypostasis_spawn_egg",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 2824519
+      },
+      {
+        "type": "minecraft:constant",
+        "value": 13073919
+      }
+    ]
+  }
+}

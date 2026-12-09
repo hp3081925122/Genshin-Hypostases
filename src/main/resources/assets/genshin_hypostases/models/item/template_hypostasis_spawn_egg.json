@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "genshin_hypostases:item/spawn_egg_base",
+    "layer1": "genshin_hypostases:item/spawn_egg_overlay"
+  }
+}
