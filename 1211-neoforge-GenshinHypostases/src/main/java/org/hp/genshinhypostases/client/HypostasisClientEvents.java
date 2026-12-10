@@ -4,14 +4,23 @@ import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.hp.genshinhypostases.GenshinHypostases;
 import org.hp.genshinhypostases.ModRegistry;
 
 // 客户端渲染器注册与 3D 世界特效渲染阶段分发（遵循 NeoForge 21.1.267 自动总线路由规范，不写已弃用的 bus 参数）。
 @EventBusSubscriber(modid = GenshinHypostases.MOD_ID, value = Dist.CLIENT)
 public final class HypostasisClientEvents {
+
+    @SubscribeEvent
+    public static void onRegisterClientExtensions(RegisterClientExtensionsEvent event) {
+        event.registerItem(HomaClientHandler.createClientExtensions(), ModRegistry.STAFF_OF_HOMA.get());
+    }
 
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -46,6 +55,23 @@ public final class HypostasisClientEvents {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             HypostasisWorldVfxRenderer.renderAll(event);
         }
+    }
+
+    @SubscribeEvent
+    public static void onMovementInputUpdate(MovementInputUpdateEvent event) {
+        HomaClientHandler.onMovementInput(event);
+    }
+
+    @SubscribeEvent
+    public static void onClientPlayerTickPre(PlayerTickEvent.Pre event) {
+        if (event.getEntity().level().isClientSide) {
+            HomaClientHandler.onClientPlayerTickPre(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        HomaClientHandler.clear();
     }
 
     private HypostasisClientEvents() {

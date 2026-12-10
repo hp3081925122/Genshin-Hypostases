@@ -1,0 +1,33 @@
+{
+  "startedUtc": "2026-12-10T16:10:43.984419+00:00",
+  "sha256": "3f527845567f882fd928ca67d4c8bdd06a86ff188b8c593a772cf1b04b51f98d",
+  "metadata": {
+    "changelog": "## New Polearm Weapons (1.0.2)\n\n- Added **Staff of Homa**, craftable from the Pyro Hypostasis drop (Smoldering Pearl) with custom 3D model, extended entity reach, +20% Max Health, HP-scaling bonus damage (+5% Max Health, plus an extra +12% below 50% Health), and a hold right-click charged attack combo (horizontal crimson sweep into forward blazing lunge thrust) featuring custom first-person and third-person animations and shader-compatible 3D flame VFX.\n- Added **Vortex Vanquisher**, craftable from the Geo Hypostasis drop (Basalt Pillar) with custom 3D model, high attack damage, extended entity reach, +6 Armor, and +4 Armor Toughness.\n\n---\n\n## 新增五星长柄武器（1.0.2）\n\n- 新增**护摩之杖**：由无相之火掉落物「阴燃之珠」锻造，拥有专属 3D 像素建模、额外攻击距离、+20% 最大生命值与自身生命值增伤被动（造成伤害增加自身 5% 生命值，血量低于 50% 时额外增加 12% 生命值），并支持长按右键重击连段（先横扫再向前烈焰穿刺），配套定制第一/第三人称动作与光影兼容 3D 炽焰特效。\n- 新增**贯虹之槊**：由无相之岩掉落物「玄岩之塔」锻造，拥有专属 3D 像素建模、高额攻击力、额外攻击距离，以及 +6 护甲与 +4 盔甲韧性加成。",
+    "changelogType": "markdown",
+    "displayName": "26.1.2-neoforge-GenshinHypostases-1.0.2",
+    "gameVersions": [
+      16082,
+      10150,
+      14454,
+      9638,
+      9639
+    ],
+    "releaseType": "release",
+    "relations": {
+      "projects": [
+        {
+          "slug": "geckolib",
+          "type": "requiredDependency"
+        },
+        {
+          "slug": "hpslib",
+          "type": "requiredDependency"
+        },
+        {
+          "slug": "curios",
+          "type": "requiredDependency"
+        }
+      ]
+    }
+  }
+}
