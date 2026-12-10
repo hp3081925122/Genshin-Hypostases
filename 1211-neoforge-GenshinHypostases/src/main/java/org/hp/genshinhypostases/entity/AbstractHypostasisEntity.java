@@ -63,6 +63,8 @@ import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.hp.hpslib.data.PlayerPersistentDataUtil;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -72,6 +74,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 // 七大无相系列公共基类：统一实现一次性配置属性写入、多段压制连招链、远距元素闪现突袭、超质壳保护/核心暴露、百分比双阶段狂暴与复苏拦截。
 public abstract class AbstractHypostasisEntity extends Monster implements GeoEntity {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AbstractHypostasisEntity.class);
     public static final int STATE_GUARD_MOVE = 0;
     public static final int STATE_IDLE = 1;
     public static final int STATE_CORE_EXPOSE = 2;
@@ -121,7 +124,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     public static AttributeSupplier.Builder createBaseHypostasisAttributes() {
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, 500.0D)
-                .add(Attributes.ATTACK_DAMAGE, 17.5D)
+                .add(Attributes.ATTACK_DAMAGE, 11.5D)
                 .add(Attributes.ARMOR, 14.0D)
                 .add(Attributes.ARMOR_TOUGHNESS, 8.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
@@ -263,6 +266,11 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     public boolean inflictElementalHypostasisDamage(LivingEntity victim, @Nullable Entity directSource, float totalDamage,
                                                     double knockbackStrength, double rx, double rz,
                                                     HypostasisElement afflictionElement, boolean bypassShortInvul) {
+        if (!bypassShortInvul && victim.invulnerableTime > 10) {
+            LOGGER.debug("Hypostasis damage skipped during invulnerable frames: elem={}, target={}, invul={}",
+                    afflictionElement.id, victim.getScoreboardName(), victim.invulnerableTime);
+            return false;
+        }
         if (bypassShortInvul) {
             victim.invulnerableTime = 0;
         }
@@ -276,15 +284,17 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         boolean hitPhys = physPart > 0.05F && victim.hurt(physSrc, physPart);
 
         boolean hitElem = false;
-        if (elemPart > 0.05F && victim.isAlive()) {
+        if (elemPart > 0.05F && victim.isAlive() && (physPart <= 0.05F || hitPhys)) {
             int prevInvul = victim.invulnerableTime;
             victim.invulnerableTime = 0;
             DamageSource magicSrc = this.damageSources().indirectMagic(directSource != null ? directSource : this, this);
             hitElem = victim.hurt(magicSrc, elemPart);
-            victim.invulnerableTime = Math.max(prevInvul, 10);
+            victim.invulnerableTime = Math.max(prevInvul, 20);
         }
 
         if (hitPhys || hitElem) {
+            LOGGER.debug("Hypostasis damage dealt: elem={}, target={}, total={}, phys={}, magic={}",
+                    afflictionElement.id, victim.getScoreboardName(), totalDamage, physPart, elemPart);
             applyControlledKnockback(victim, knockbackStrength, rx, rz);
             applyElementalAfflictionFor(victim, afflictionElement);
             return true;
@@ -296,21 +306,32 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
     public boolean inflictSplitElementalAndPhysicalDamage(LivingEntity victim, @Nullable Entity directSource,
                                                           float elemDamage, float physDamage,
                                                           double knockbackStrength, double rx, double rz) {
+        if (victim.invulnerableTime > 10) {
+            LOGGER.debug("Hypostasis split damage skipped during invulnerable frames: elem={}, target={}, invul={}",
+                    getElement().id, victim.getScoreboardName(), victim.invulnerableTime);
+            return false;
+        }
+        float pierceRatio = GenshinHypostasesConfig.ELEMENTAL_PIERCE_RATIO.get().floatValue();
+        float totalPhys = physDamage + elemDamage * (1.0F - pierceRatio);
+        float magicPart = elemDamage * pierceRatio;
+
         DamageSource physSrc = directSource != null && directSource != this
                 ? this.damageSources().mobProjectile(directSource, this)
                 : this.damageSources().mobAttack(this);
-        boolean hitPhys = physDamage > 0.05F && victim.hurt(physSrc, physDamage);
+        boolean hitPhys = totalPhys > 0.05F && victim.hurt(physSrc, totalPhys);
 
         boolean hitElem = false;
-        if (elemDamage > 0.05F && victim.isAlive()) {
+        if (magicPart > 0.05F && victim.isAlive() && (totalPhys <= 0.05F || hitPhys)) {
             int prevInvul = victim.invulnerableTime;
             victim.invulnerableTime = 0;
             DamageSource magicSrc = this.damageSources().indirectMagic(directSource != null ? directSource : this, this);
-            hitElem = victim.hurt(magicSrc, elemDamage);
-            victim.invulnerableTime = Math.max(prevInvul, 10);
+            hitElem = victim.hurt(magicSrc, magicPart);
+            victim.invulnerableTime = Math.max(prevInvul, 20);
         }
 
         if (hitPhys || hitElem) {
+            LOGGER.debug("Hypostasis split damage dealt: elem={}, target={}, phys={}, magic={}",
+                    getElement().id, victim.getScoreboardName(), totalPhys, magicPart);
             applyControlledKnockback(victim, knockbackStrength, rx, rz);
             applyElementalAffliction(victim);
             return true;

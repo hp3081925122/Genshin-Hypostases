@@ -1,0 +1,33 @@
+{
+  "startedUtc": "2026-12-10T14:45:32.229615+00:00",
+  "sha256": "15cc52b717fe72f166f78c1600b5c3e1c98a8fc40fb7b39743eb1d69e73a3169",
+  "metadata": {
+    "changelog": "## Combat Balance & Damage Fix (1.0.1)\n\n- Fixed an invulnerability-frame bypass bug in hybrid physical/magic skill damage where overlapping AoEs, multi-hit beams, or rapid projectiles could bypass i-frames and repeatedly deal armor-ignoring magic damage.\n- Removed duplicate same-cast damage overlap on Pyro Hypostasis Nuke, Geo Hypostasis Shockwave / High Resonance, and Anemo Hypostasis Vacuum Implosion expanding shockwaves (the accompanying rings are now visual-only).\n- Rebalanced all seven Hypostasis bosses for fair, engaging fights in Netherite armor: lowered base attack damage (10.5–12.5), normalized wiki skill scale to 1.0, reduced armor-piercing magic ratio from 36% to 12%, and softened enraged/overdrive damage bonuses (1.10x / 1.20x).\n- Bumped config sections to \u000b3 so existing worlds automatically pick up the rebalanced defaults.\n\n---\n\n## 战斗数值平衡与无敌帧修复（1.0.1）\n\n- 修复混合伤害结算中无条件清零目标无敌帧的 Bug，避免重叠范围技、多发弹幕与高频激光穿透无敌帧反复触发无视护甲的魔法真伤导致秒杀。\n- 移除无相之火核爆、无相之岩震荡波/地脉共振、无相之风真空爆裂的“本体直伤 + 伴生扩散波”双重叠伤（伴生扩散波改为纯视觉波纹）。\n- 按下界合金套正常周旋的难度定位重平衡七大无相伤害：下调基础攻击力（10.5～12.5）、统一招式缩放为 1.0、将元素穿甲魔法占比由 36% 降至 12%，并收缓狂暴/超载阶段增幅（1.10 / 1.20）。\n- 配置文件节点升级至 \u000b3，已有存档更新后将自动应用新的平衡默认值。",
+    "changelogType": "markdown",
+    "displayName": "1.20.1-forge-GenshinHypostases-1.0.1",
+    "gameVersions": [
+      9990,
+      7498,
+      8326,
+      9638,
+      9639
+    ],
+    "releaseType": "release",
+    "relations": {
+      "projects": [
+        {
+          "slug": "geckolib",
+          "type": "requiredDependency"
+        },
+        {
+          "slug": "hpslib",
+          "type": "requiredDependency"
+        },
+        {
+          "slug": "curios",
+          "type": "requiredDependency"
+        }
+      ]
+    }
+  }
+}

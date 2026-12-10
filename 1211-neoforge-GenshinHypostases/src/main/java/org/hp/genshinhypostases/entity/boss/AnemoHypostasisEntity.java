@@ -315,7 +315,7 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
                 }
             }
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.ANEMO,
-                    new Vec3(this.getX(), gy, this.getZ()), 14.5F, scaledRatio(RATIO_VACUUM_DOT * 2.0D));
+                    new Vec3(this.getX(), gy, this.getZ()), 14.5F, 0.0D);
             HypostasisFxEntity.spawnUpwardWindField(this.level(), new Vec3(this.getX(), gy, this.getZ()), 200);
             ElementalConstructEntity.spawnAnemoWindOrb(this.level(), this,
                     new Vec3(this.getX(), gy + 4.0D, this.getZ()), 240, HypostasisElement.ANEMO);

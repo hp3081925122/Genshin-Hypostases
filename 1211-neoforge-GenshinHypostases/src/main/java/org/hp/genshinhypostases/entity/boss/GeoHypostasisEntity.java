@@ -402,7 +402,7 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.3F, 0.82F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, new Vec3(origin.x, gy + 0.8D, origin.z), 2.5F);
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
-                    new Vec3(origin.x, gy, origin.z), 12.5F, scaledRatio(RATIO_SHOCKWAVE * 0.5D));
+                    new Vec3(origin.x, gy, origin.z), 12.5F, 0.0D);
             float dmg = computeSkillDamage(scaledRatio(RATIO_SHOCKWAVE));
             double r = 11.5D;
             AABB box = new AABB(origin.x - r, gy - 1.5D, origin.z - r, origin.x + r, gy + 4.0D, origin.z + r);
@@ -438,12 +438,12 @@ public final class GeoHypostasisEntity extends AbstractHypostasisEntity {
             for (BasaltPillarEntity p : pillars) {
                 HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, p.position().add(0.0D, 0.9D, 0.0D), 2.2F);
                 HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
-                        p.position(), 13.5F, scaledRatio(RATIO_TREMORS * 0.45D), true);
+                        p.position(), 13.5F, 0.0D, true);
             }
             double gy = findGroundY(this.getX(), this.getY(), this.getZ());
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.GEO, this.position().add(0.0D, 1.2D, 0.0D), 2.8F);
             HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.GEO,
-                    new Vec3(this.getX(), gy, this.getZ()), 17.5F, scaledRatio(RATIO_TREMORS * 0.45D), true);
+                    new Vec3(this.getX(), gy, this.getZ()), 17.5F, 0.0D, true);
 
             float dmg = computeSkillDamage(scaledRatio(RATIO_TREMORS));
             AABB arena = this.getBoundingBox().inflate(18.5D, 6.0D, 18.5D);

@@ -982,7 +982,7 @@ public final class HypostasisFxEntity extends Entity {
     }
 
     private void tickExpandingWave() {
-        if (this.level().isClientSide || this.tickCount > WAVE_TOTAL_TICKS) {
+        if (this.level().isClientSide || this.tickCount > WAVE_TOTAL_TICKS || this.dmgMultiplier <= 0.0D) {
             return;
         }
         AbstractHypostasisEntity owner = resolveBossOwner();
