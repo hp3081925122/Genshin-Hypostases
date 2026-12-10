@@ -2,8 +2,11 @@ package org.hp.genshinhypostases.client;
 
 import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.hp.genshinhypostases.GenshinHypostases;
@@ -48,6 +51,23 @@ public final class HypostasisClientEvents {
             if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
                 HypostasisWorldVfxRenderer.renderAll(event);
             }
+        }
+
+        @SubscribeEvent
+        public static void onMovementInputUpdate(MovementInputUpdateEvent event) {
+            HomaClientHandler.onMovementInput(event);
+        }
+
+        @SubscribeEvent
+        public static void onClientPlayerTick(TickEvent.PlayerTickEvent event) {
+            if (event.phase == TickEvent.Phase.START && event.player.level().isClientSide) {
+                HomaClientHandler.onClientPlayerTickStart(event);
+            }
+        }
+
+        @SubscribeEvent
+        public static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+            HomaClientHandler.clear();
         }
 
         private ForgeBusEvents() {

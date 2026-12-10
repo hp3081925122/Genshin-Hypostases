@@ -9,6 +9,9 @@
     "ItemCooldownsMixin",
     "LivingEntityElytraMixin"
   ],
+  "client": [
+    "HumanoidModelHomaMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

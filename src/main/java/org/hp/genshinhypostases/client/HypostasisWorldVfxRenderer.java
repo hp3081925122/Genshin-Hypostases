@@ -833,6 +833,13 @@ public final class HypostasisWorldVfxRenderer {
                                 HypostasisElement.HYDRO, 0.78F * fade * dropFade);
                     }
                 }
+                case HypostasisFxEntity.KIND_HOMA_SWEEP -> {
+                    drawHomaSweepArc(mat, vc, pos, fx.getAuxA(), fx.getParam(), age, maxLife);
+                }
+                case HypostasisFxEntity.KIND_HOMA_THRUST -> {
+                    Vec3 anchor = resolveHomaAnchor(fx, pos, pt);
+                    drawHomaThrustSpear(mat, vc, anchor, fx.getAuxA(), age, maxLife);
+                }
                 default -> {
                 }
             }
@@ -1221,6 +1228,13 @@ public final class HypostasisWorldVfxRenderer {
                         }
                     }
                 }
+                case HypostasisFxEntity.KIND_HOMA_SWEEP -> {
+                    drawHomaSweepEmbers(mat, vc, pos, fx.getAuxA(), fx.getParam(), age, maxLife, camPos);
+                }
+                case HypostasisFxEntity.KIND_HOMA_THRUST -> {
+                    Vec3 anchor = resolveHomaAnchor(fx, pos, pt);
+                    drawHomaThrustButterflies(mat, vc, anchor, fx.getAuxA(), age, maxLife);
+                }
                 default -> {
                 }
             }
@@ -1335,6 +1349,16 @@ public final class HypostasisWorldVfxRenderer {
                         age * 0.22F + fx.getId(), camRight, camUp, ORB_TILE_HALO, el.midRgb, 0.68F * fade);
                 drawOrbBillboardQuad(mat, vc, pos.subtract(camLook.scale(0.15D)), sc * 1.35F,
                         -age * 0.18F, camRight, camUp, ORB_TILE_STAR, el.coreRgb, 0.92F * fade);
+            } else if (kind == HypostasisFxEntity.KIND_HOMA_THRUST) {
+                // 护摩穿刺枪尖炽金星芒点睛闪光（位于枪尖前方，不遮挡第一人称中央视野）
+                float fade = progress > 0.70F ? (1.0F - progress) / 0.30F : Math.min(1.0F, age / 1.3F);
+                Vec3 anchor = resolveHomaAnchor(fx, pos, pt);
+                float yawRad = fx.getAuxA() * Mth.DEG_TO_RAD;
+                Vec3 fwd = new Vec3(-Mth.sin(yawRad), 0.0D, Mth.cos(yawRad));
+                Vec3 tipPos = anchor.add(fwd.scale(2.20D));
+                float[] homaTipCol = {1.00F, 0.62F, 0.24F};
+                drawOrbBillboardQuad(mat, vc, tipPos, 0.56F * fade, age * 0.35F, camRight, camUp,
+                        ORB_TILE_STAR, homaTipCol, 0.88F * fade);
             }
         }
     }
@@ -2935,6 +2959,218 @@ public final class HypostasisWorldVfxRenderer {
             if (isPerspectiveFrontFace(p0, p1, p2, outNormal, camPos)) {
                 drawUvQuad(mat, vc, p0, p1, p2, p3, u0, v0, u1, v1, shades[f], alpha);
             }
+        }
+    }
+
+    // ==================== 护摩之杖重击专属 3D 炽焰横扫与朱赤枪芒穿刺特效 ====================
+
+    private static Vec3 resolveHomaAnchor(HypostasisFxEntity fx, Vec3 fallbackPos, float pt) {
+        int ownerId = fx.getOwnerId();
+        if (ownerId >= 0) {
+            Entity owner = fx.level().getEntity(ownerId);
+            if (owner != null && owner.isAlive()) {
+                return lerpPos(owner, pt).add(0.0D, 0.98D, 0.0D);
+            }
+        }
+        return fallbackPos;
+    }
+
+    // 第一段横扫：156° 宽幅朱赤金焰 3D 新月斩击弧带（带水平弧面与竖向焰刃厚度，一/三人称皆立体锋利）
+    private static void drawHomaSweepArc(Matrix4f mat, VertexConsumer vc, Vec3 origin,
+                                         float yawDeg, float radius, float age, float maxLife) {
+        float progress = Mth.clamp(age / Math.max(1.0F, maxLife), 0.0F, 1.0F);
+        float leadT = Mth.clamp(age / 2.6F, 0.16F, 1.0F);
+        float tailT = Mth.clamp((age - 1.3F) / Math.max(1.0F, maxLife - 1.3F), 0.0F, 0.94F);
+        if (leadT <= tailT + 0.02F) {
+            return;
+        }
+        float fade = (1.0F - progress * progress);
+        if (fade <= 0.01F) {
+            return;
+        }
+        float yawRad = yawDeg * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(-Mth.sin(yawRad), 0.0D, Mth.cos(yawRad));
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        Vec3 center = origin.add(fwd.scale(0.22D));
+
+        float[] crimson = {0.96F, 0.16F, 0.08F};
+        float[] flameGold = {1.00F, 0.90F, 0.48F};
+        int segs = 18;
+        float span = leadT - tailT;
+        for (int i = 0; i < segs; i++) {
+            float lt0 = (float) i / segs;
+            float lt1 = (float) (i + 1) / segs;
+            float f0 = tailT + lt0 * span;
+            float f1 = tailT + lt1 * span;
+            double a0 = Mth.lerp(f0, 78.0F, -78.0F) * Mth.DEG_TO_RAD;
+            double a1 = Mth.lerp(f1, 78.0F, -78.0F) * Mth.DEG_TO_RAD;
+
+            Vec3 dir0 = fwd.scale(Math.cos(a0)).add(right.scale(Math.sin(a0)));
+            Vec3 dir1 = fwd.scale(Math.cos(a1)).add(right.scale(Math.sin(a1)));
+            double y0 = Math.sin(a0) * 0.26D;
+            double y1 = Math.sin(a1) * 0.26D;
+
+            float prof0 = Mth.sin(lt0 * Mth.PI) * (0.45F + 0.55F * lt0);
+            float prof1 = Mth.sin(lt1 * Mth.PI) * (0.45F + 0.55F * lt1);
+            float wOut0 = 0.88F * prof0;
+            float wOut1 = 0.88F * prof1;
+
+            Vec3 out0 = center.add(dir0.scale(radius)).add(0.0D, y0, 0.0D);
+            Vec3 out1 = center.add(dir1.scale(radius)).add(0.0D, y1, 0.0D);
+            Vec3 in0 = center.add(dir0.scale(Math.max(0.45F, radius - wOut0))).add(0.0D, y0 - 0.06D * prof0, 0.0D);
+            Vec3 in1 = center.add(dir1.scale(Math.max(0.45F, radius - wOut1))).add(0.0D, y1 - 0.06D * prof1, 0.0D);
+
+            float u0 = -age * 0.30F + lt0 * 2.4F;
+            float u1 = -age * 0.30F + lt1 * 2.4F;
+            drawUvQuad(mat, vc, in0, in1, out1, out0, u0, 0.0F, u1, 1.0F, crimson, 0.88F * fade);
+
+            Vec3 finUp0 = new Vec3(0.0D, 0.16D * prof0, 0.0D);
+            Vec3 finUp1 = new Vec3(0.0D, 0.16D * prof1, 0.0D);
+            drawUvQuad(mat, vc, out0.subtract(finUp0), out1.subtract(finUp1), out1.add(finUp1), out0.add(finUp0),
+                    u0, 0.0F, u1, 1.0F, crimson, 0.72F * fade);
+
+            Vec3 coreOut0 = center.add(dir0.scale(radius + 0.08F)).add(0.0D, y0 + 0.02D, 0.0D);
+            Vec3 coreOut1 = center.add(dir1.scale(radius + 0.08F)).add(0.0D, y1 + 0.02D, 0.0D);
+            Vec3 coreIn0 = center.add(dir0.scale(Math.max(0.55F, radius - 0.30F * prof0))).add(0.0D, y0 + 0.02D, 0.0D);
+            Vec3 coreIn1 = center.add(dir1.scale(Math.max(0.55F, radius - 0.30F * prof1))).add(0.0D, y1 + 0.02D, 0.0D);
+            drawUvQuad(mat, vc, coreIn0, coreIn1, coreOut1, coreOut0, u0 * 1.3F, 0.0F, u1 * 1.3F, 1.0F, flameGold, 0.96F * fade);
+        }
+    }
+
+    // 第二段穿刺：高速向前突进的 8 面 3D 炽焰枪芒锥 + 金白枪芯 + 双螺旋朱赤烈焰丝带
+    private static void drawHomaThrustSpear(Matrix4f mat, VertexConsumer vc, Vec3 anchor,
+                                            float yawDeg, float age, float maxLife) {
+        float progress = Mth.clamp(age / Math.max(1.0F, maxLife), 0.0F, 1.0F);
+        float fade = progress > 0.70F ? (1.0F - progress) / 0.30F : Math.min(1.0F, age / 1.3F);
+        if (fade <= 0.01F) {
+            return;
+        }
+        float yawRad = yawDeg * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(-Mth.sin(yawRad), 0.0D, Mth.cos(yawRad));
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
+
+        float[] deepCrimson = {0.90F, 0.14F, 0.08F};
+        float[] brightFlame = {1.00F, 0.42F, 0.10F};
+        float[] coreGold = {1.00F, 0.94F, 0.62F};
+
+        Vec3 tip = anchor.add(fwd.scale(2.35D));
+        Vec3 mid = anchor.add(fwd.scale(0.85D));
+        Vec3 tail = anchor.subtract(fwd.scale(1.25D));
+
+        int sides = 8;
+        float roll = age * 0.34F;
+        float uScroll = -age * 0.56F;
+        for (int i = 0; i < sides; i++) {
+            double a0 = roll + (Math.PI * 2.0D * i) / sides;
+            double a1 = roll + (Math.PI * 2.0D * (i + 1)) / sides;
+            Vec3 r0 = right.scale(Math.cos(a0)).add(up.scale(Math.sin(a0)));
+            Vec3 r1 = right.scale(Math.cos(a1)).add(up.scale(Math.sin(a1)));
+
+            Vec3 t0 = tip.add(r0.scale(0.025D));
+            Vec3 t1 = tip.add(r1.scale(0.025D));
+            Vec3 m0 = mid.add(r0.scale(0.50D));
+            Vec3 m1 = mid.add(r1.scale(0.50D));
+            Vec3 b0 = tail.add(r0.scale(0.34D));
+            Vec3 b1 = tail.add(r1.scale(0.34D));
+
+            drawUvQuad(mat, vc, m0, m1, t1, t0, uScroll, 0.0F, uScroll + 1.4F, 1.0F, brightFlame, 0.84F * fade);
+            drawUvQuad(mat, vc, b0, b1, m1, m0, uScroll - 1.2F, 0.0F, uScroll, 1.0F, deepCrimson, 0.66F * fade);
+        }
+
+        Vec3 coreTip = anchor.add(fwd.scale(2.32D));
+        Vec3 coreBase = anchor.subtract(fwd.scale(0.55D));
+        Vec3 cSide1 = right.scale(0.20D);
+        Vec3 cSide2 = up.scale(0.20D);
+        drawUvQuad(mat, vc, coreBase.subtract(cSide1), coreBase.add(cSide1), coreTip, coreTip,
+                uScroll * 1.2F, 0.0F, uScroll * 1.2F + 1.6F, 1.0F, coreGold, 0.92F * fade);
+        drawUvQuad(mat, vc, coreBase.subtract(cSide2), coreBase.add(cSide2), coreTip, coreTip,
+                uScroll * 1.2F, 0.0F, uScroll * 1.2F + 1.6F, 1.0F, coreGold, 0.92F * fade);
+
+        int segs = 18;
+        for (int s = 0; s < 2; s++) {
+            double phase = age * 0.60D + s * Math.PI;
+            float[] ribbonCol = (s == 0) ? deepCrimson : brightFlame;
+            for (int i = 0; i < segs; i++) {
+                float f0 = (float) i / segs;
+                float f1 = (float) (i + 1) / segs;
+                double z0 = Mth.lerp(f0, 2.05F, -1.65F);
+                double z1 = Mth.lerp(f1, 2.05F, -1.65F);
+                double rad0 = Mth.lerp(f0, 0.08F, 0.66F);
+                double rad1 = Mth.lerp(f1, 0.08F, 0.66F);
+                double ang0 = phase + f0 * Math.PI * 2.8D;
+                double ang1 = phase + f1 * Math.PI * 2.8D;
+
+                Vec3 n0 = right.scale(Math.cos(ang0)).add(up.scale(Math.sin(ang0)));
+                Vec3 n1 = right.scale(Math.cos(ang1)).add(up.scale(Math.sin(ang1)));
+                Vec3 p0 = anchor.add(fwd.scale(z0)).add(n0.scale(rad0));
+                Vec3 p1 = anchor.add(fwd.scale(z1)).add(n1.scale(rad1));
+                float hw0 = 0.14F * Mth.sin(f0 * Mth.PI);
+                float hw1 = 0.14F * Mth.sin(f1 * Mth.PI);
+                Vec3 tan0 = right.scale(-Math.sin(ang0)).add(up.scale(Math.cos(ang0))).scale(hw0);
+                Vec3 tan1 = right.scale(-Math.sin(ang1)).add(up.scale(Math.cos(ang1))).scale(hw1);
+
+                drawUvQuad(mat, vc, p0.subtract(tan0), p1.subtract(tan1), p1.add(tan1), p0.add(tan0),
+                        uScroll + f0 * 2.5F, 0.0F, uScroll + f1 * 2.5F, 1.0F, ribbonCol, 0.80F * fade);
+            }
+        }
+    }
+
+    // 第一段横扫边缘飞溅的 3D 炽焰像素余烬棱块
+    private static void drawHomaSweepEmbers(Matrix4f mat, VertexConsumer vc, Vec3 origin,
+                                            float yawDeg, float radius, float age, float maxLife, Vec3 camPos) {
+        float progress = Mth.clamp(age / Math.max(1.0F, maxLife), 0.0F, 1.0F);
+        float fade = 1.0F - progress;
+        if (fade <= 0.02F) {
+            return;
+        }
+        float yawRad = yawDeg * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(-Mth.sin(yawRad), 0.0D, Mth.cos(yawRad));
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        float[] emberMid = {0.98F, 0.28F, 0.10F};
+        float[] emberCore = {1.00F, 0.88F, 0.45F};
+        for (int i = 0; i < 5; i++) {
+            float f = (i + 0.5F) / 5.0F;
+            double ang = Mth.lerp(f, 64.0F, -64.0F) * Mth.DEG_TO_RAD;
+            Vec3 dir = fwd.scale(Math.cos(ang)).add(right.scale(Math.sin(ang)));
+            double r = radius * (0.86D + progress * 0.35D);
+            Vec3 p = origin.add(dir.scale(r)).add(0.0D, Math.sin(ang) * 0.24D + progress * 0.32D, 0.0D);
+            draw3DCubePrism(mat, vc, p, 0.085F * fade, age * 0.40F + i, age * 0.35F, camPos, emberMid, emberCore, 0.92F * fade);
+        }
+    }
+
+    // 第二段穿刺尾流翩跹散落的 4 只胡桃标志性朱赤像素火蝶翅影
+    private static void drawHomaThrustButterflies(Matrix4f mat, VertexConsumer vc, Vec3 anchor,
+                                                  float yawDeg, float age, float maxLife) {
+        float progress = Mth.clamp(age / Math.max(1.0F, maxLife), 0.0F, 1.0F);
+        float fade = progress > 0.72F ? (1.0F - progress) / 0.28F : Math.min(1.0F, age / 1.5F);
+        if (fade <= 0.02F) {
+            return;
+        }
+        float yawRad = yawDeg * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(-Mth.sin(yawRad), 0.0D, Mth.cos(yawRad));
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
+        float[] crimsonWing = {1.00F, 0.30F, 0.12F};
+
+        for (int b = 0; b < 4; b++) {
+            float sideSign = (b % 2 == 0) ? 1.0F : -1.0F;
+            double backDist = 0.55D + b * 0.42D + progress * 0.55D;
+            double sideOff = sideSign * (0.58D + (b / 2) * 0.34D + Math.sin(age * 0.55D + b * 1.4D) * 0.12D);
+            double yOff = ((b % 2 == 0) ? 0.26D : -0.18D) + Math.cos(age * 0.65D + b) * 0.14D;
+            Vec3 center = anchor.subtract(fwd.scale(backDist)).add(right.scale(sideOff)).add(0.0D, yOff, 0.0D);
+
+            double flap = Math.sin(age * 1.45D + b * 1.7D) * 0.65D;
+            float wingSpan = 0.24F * (1.0F - progress * 0.25F);
+            Vec3 wL = right.scale(-Math.cos(flap) * wingSpan).add(up.scale(Math.sin(flap) * wingSpan));
+            Vec3 wR = right.scale(Math.cos(flap) * wingSpan).add(up.scale(Math.sin(flap) * wingSpan));
+            Vec3 nose = fwd.scale(0.18D);
+            Vec3 tail = fwd.scale(-0.18D);
+
+            drawTileQuad(mat, vc, center.add(nose), center.add(nose).add(wL), center.add(tail).add(wL), center.add(tail),
+                    T_PYRO_WING, crimsonWing, 0.90F * fade);
+            drawTileQuad(mat, vc, center.add(nose), center.add(tail), center.add(tail).add(wR), center.add(nose).add(wR),
+                    T_PYRO_WING, crimsonWing, 0.90F * fade);
         }
     }
 

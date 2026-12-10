@@ -76,6 +76,8 @@ public final class HypostasisFxEntity extends Entity {
     public static final int KIND_HYDRO_RAINSTORM = 21;
     public static final int KIND_DENDRO_VINE_SPIKE = 22;
     public static final int KIND_DENDRO_THROW_CUBE = 23;
+    public static final int KIND_HOMA_SWEEP = 24;
+    public static final int KIND_HOMA_THRUST = 25;
 
     public static final int VINE_SPIKE_WARN_TICKS = 10;
     public static final int VINE_SPIKE_SECOND_TICKS = 34;
@@ -156,8 +158,17 @@ public final class HypostasisFxEntity extends Entity {
         return this.entityData.get(AUX_C);
     }
 
+    public int getOwnerId() {
+        return this.entityData.get(OWNER_ID);
+    }
+
     public int getMaxLife() {
         return this.entityData.get(MAX_LIFE);
+    }
+
+    public void shortenRemainingLife(int remainingTicks) {
+        int capped = Math.min(getMaxLife(), this.tickCount + Math.max(1, remainingTicks));
+        this.entityData.set(MAX_LIFE, Math.max(1, capped));
     }
 
     public float getAge(float partialTick) {
@@ -621,6 +632,42 @@ public final class HypostasisFxEntity extends Entity {
         level.addFreshEntity(fx);
     }
 
+    // 护摩之杖重击第一段：前方水平朱赤烈焰新月横扫刀光
+    @Nullable
+    public static HypostasisFxEntity spawnHomaSweep(Level level, Player owner, float yawDeg) {
+        if (level.isClientSide) {
+            return null;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(owner.getX(), owner.getY() + 1.05D, owner.getZ());
+        fx.entityData.set(KIND, KIND_HOMA_SWEEP);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.PYRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, 3.35F);
+        fx.entityData.set(AUX_A, yawDeg);
+        fx.entityData.set(MAX_LIFE, 8);
+        level.addFreshEntity(fx);
+        return fx;
+    }
+
+    // 护摩之杖重击第二段：随玩家高速前冲的 3D 朱赤枪芒锥与双螺旋赤焰带
+    @Nullable
+    public static HypostasisFxEntity spawnHomaThrust(Level level, Player owner, float yawDeg, int lifeTicks) {
+        if (level.isClientSide) {
+            return null;
+        }
+        HypostasisFxEntity fx = new HypostasisFxEntity(ModRegistry.HYPOSTASIS_FX.get(), level);
+        fx.setPos(owner.getX(), owner.getY() + 0.98D, owner.getZ());
+        fx.entityData.set(KIND, KIND_HOMA_THRUST);
+        fx.entityData.set(ELEMENT_ORD, HypostasisElement.PYRO.ordinal());
+        fx.entityData.set(OWNER_ID, owner.getId());
+        fx.entityData.set(PARAM, 1.0F);
+        fx.entityData.set(AUX_A, yawDeg);
+        fx.entityData.set(MAX_LIFE, Math.max(4, lifeTicks));
+        level.addFreshEntity(fx);
+        return fx;
+    }
+
     public static boolean isProtectedByGeoShieldDome(Level level, Entity entity) {
         AABB search = entity.getBoundingBox().inflate(4.0D);
         for (HypostasisFxEntity fx : level.getEntitiesOfClass(HypostasisFxEntity.class, search,
@@ -665,6 +712,7 @@ public final class HypostasisFxEntity extends Entity {
             case KIND_HYDRO_RAINSTORM -> tickHydroRainstorm();
             case KIND_DENDRO_VINE_SPIKE -> tickDendroVineSpike();
             case KIND_DENDRO_THROW_CUBE -> tickDendroThrowCube();
+            case KIND_HOMA_THRUST -> tickHomaThrust();
             default -> {
             }
         }
@@ -678,6 +726,17 @@ public final class HypostasisFxEntity extends Entity {
                 }
             }
             this.discard();
+        }
+    }
+
+    private void tickHomaThrust() {
+        Entity owner = this.level().getEntity(getOwnerId());
+        if (owner != null && owner.isAlive()) {
+            this.setPos(owner.getX(), owner.getY() + 0.98D, owner.getZ());
+            if (this.level().isClientSide && owner instanceof Player) {
+                org.hp.genshinhypostases.client.HomaClientHandler.markRemoteThrustActive(
+                        owner.getId(), this.level().getGameTime());
+            }
         }
     }
 

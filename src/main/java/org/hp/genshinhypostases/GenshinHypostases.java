@@ -14,6 +14,7 @@ import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
 import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
+import org.hp.genshinhypostases.network.HypostasisNetwork;
 
 // 原神无相系列整合模组（1.20.1 Forge）主入口：完成配置、注册表与全部生物属性初始化。
 @Mod(GenshinHypostases.MOD_ID)
@@ -24,6 +25,7 @@ public final class GenshinHypostases {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, GenshinHypostasesConfig.SPEC);
         ModRegistry.register(modEventBus);
+        HypostasisNetwork.register();
         modEventBus.addListener(GenshinHypostases::onEntityAttributeCreation);
     }
 
