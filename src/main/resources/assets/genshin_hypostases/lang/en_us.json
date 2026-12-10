@@ -51,6 +51,8 @@
   "item.genshin_hypostases.dew_of_repudiation": "Dew of Repudiation",
   "item.genshin_hypostases.quelled_creeper": "Quelled Creeper",
   "item.genshin_hypostases.quelled_creeper.desc": "Direct attacks restore 1 HP (1s cooldown)",
+  "item.genshin_hypostases.staff_of_homa": "Staff of Homa",
+  "item.genshin_hypostases.staff_of_homa.desc": "Melee attacks deal bonus damage equal to 5% Max Health (12% below 50% Health)",
   "block.genshin_hypostases.hypostasis_altar": "Hypostasis Leyline Revival Altar",
   "item.genshin_hypostases.hypostasis_altar": "Hypostasis Leyline Revival Altar",
   "item.genshin_hypostases.electro_arena_eye": "Eye of the Electro Hypostasis",
