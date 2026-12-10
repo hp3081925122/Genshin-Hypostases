@@ -47,6 +47,7 @@ import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
 import org.hp.genshinhypostases.item.HypostasisArenaEyeItem;
 import org.hp.genshinhypostases.item.HypostasisTrophyItem;
 import org.hp.genshinhypostases.item.StaffOfHomaItem;
+import org.hp.genshinhypostases.item.VortexVanquisherItem;
 import org.hp.genshinhypostases.worldgen.HypostasisArenaPiece;
 import org.hp.genshinhypostases.worldgen.HypostasisArenaStructure;
 
@@ -166,6 +167,9 @@ public final class ModRegistry {
     public static final DeferredItem<Item> STAFF_OF_HOMA = ITEMS.registerItem("staff_of_homa",
             props -> new StaffOfHomaItem(StaffOfHomaItem.configureProperties(props)));
 
+    public static final DeferredItem<Item> VORTEX_VANQUISHER = ITEMS.registerItem("vortex_vanquisher",
+            props -> new VortexVanquisherItem(VortexVanquisherItem.configureProperties(props)));
+
     // ==================== 创造模式物品栏 ====================
 
     public static final Supplier<CreativeModeTab> MAIN_TAB = CREATIVE_TABS.register("main",
@@ -196,6 +200,7 @@ public final class ModRegistry {
                         output.accept(DEW_OF_REPUDIATION.get());
                         output.accept(QUELLED_CREEPER.get());
                         output.accept(STAFF_OF_HOMA.get());
+                        output.accept(VORTEX_VANQUISHER.get());
                     })
                     .build());
 

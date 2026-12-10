@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "N": "minecraft:netherite_ingot",
+    "P": "genshin_hypostases:basalt_pillar",
+    "O": "minecraft:obsidian"
+  },
+  "pattern": [
+    "GNG",
+    "GPG",
+    " O "
+  ],
+  "result": {
+    "id": "genshin_hypostases:vortex_vanquisher"
+  }
+}
