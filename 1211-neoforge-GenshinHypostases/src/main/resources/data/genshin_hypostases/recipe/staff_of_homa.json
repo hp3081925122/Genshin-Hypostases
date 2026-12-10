@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "N": {
+      "item": "minecraft:netherite_ingot"
+    },
+    "P": {
+      "item": "genshin_hypostases:smoldering_pearl"
+    },
+    "B": {
+      "item": "minecraft:blaze_rod"
+    }
+  },
+  "pattern": [
+    "GNG",
+    "GPG",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "id": "genshin_hypostases:staff_of_homa"
+  }
+}
