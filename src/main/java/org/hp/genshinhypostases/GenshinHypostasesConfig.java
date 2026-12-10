@@ -53,19 +53,19 @@ public final class GenshinHypostasesConfig {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
 
         builder.comment("七大无相各自的基础属性配置（仅在首次生成时通过 NBT 标记写入一次，不覆盖后续指令或 KubeJS 调整）")
-                .push("boss_attributes_v2");
+                .push("boss_attributes_v3");
 
-        defineBossAttr(builder, HypostasisElement.ELECTRO, "无相之雷 (Aleph)", 500.0D, 17.5D, 14.0D);
-        defineBossAttr(builder, HypostasisElement.ANEMO, "无相之风 (Beth)", 460.0D, 16.5D, 12.0D);
-        defineBossAttr(builder, HypostasisElement.GEO, "无相之岩 (Gimel)", 560.0D, 18.5D, 18.0D);
-        defineBossAttr(builder, HypostasisElement.CRYO, "无相之冰 (Daleth)", 500.0D, 17.5D, 15.0D);
-        defineBossAttr(builder, HypostasisElement.PYRO, "无相之火 (Ayin)", 520.0D, 19.0D, 14.0D);
-        defineBossAttr(builder, HypostasisElement.HYDRO, "无相之水 (He)", 540.0D, 20.5D, 13.0D);
-        defineBossAttr(builder, HypostasisElement.DENDRO, "无相之草 (Zayin)", 540.0D, 18.0D, 14.0D);
+        defineBossAttr(builder, HypostasisElement.ELECTRO, "无相之雷 (Aleph)", 500.0D, 11.0D, 14.0D);
+        defineBossAttr(builder, HypostasisElement.ANEMO, "无相之风 (Beth)", 460.0D, 10.5D, 12.0D);
+        defineBossAttr(builder, HypostasisElement.GEO, "无相之岩 (Gimel)", 560.0D, 12.0D, 18.0D);
+        defineBossAttr(builder, HypostasisElement.CRYO, "无相之冰 (Daleth)", 500.0D, 11.0D, 15.0D);
+        defineBossAttr(builder, HypostasisElement.PYRO, "无相之火 (Ayin)", 520.0D, 12.0D, 14.0D);
+        defineBossAttr(builder, HypostasisElement.HYDRO, "无相之水 (He)", 540.0D, 12.5D, 13.0D);
+        defineBossAttr(builder, HypostasisElement.DENDRO, "无相之草 (Zayin)", 540.0D, 11.5D, 14.0D);
         builder.pop();
 
         builder.comment("无相系列多段连招节奏、双阶段百分比狂暴、防御与场地复苏配置")
-                .push("combat_tempo_v2");
+                .push("combat_tempo_v3");
         FOLLOW_RANGE = builder
                 .comment("无相系列索敌与追击范围")
                 .defineInRange("follow_range", 52.0D, 16.0D, 128.0D);
@@ -77,13 +77,13 @@ public final class GenshinHypostasesConfig {
                 .defineInRange("overdrive_health_ratio", 0.25D, 0.05D, 0.85D);
         ENRAGED_DAMAGE_BONUS = builder
                 .comment("二阶段狂暴态技能伤害倍率增幅系数")
-                .defineInRange("enraged_damage_bonus", 1.20D, 1.0D, 5.0D);
+                .defineInRange("enraged_damage_bonus", 1.10D, 1.0D, 5.0D);
         OVERDRIVE_DAMAGE_BONUS = builder
                 .comment("25% 血量深渊超载态技能伤害倍率增幅系数")
-                .defineInRange("overdrive_damage_bonus", 1.35D, 1.0D, 5.0D);
+                .defineInRange("overdrive_damage_bonus", 1.20D, 1.0D, 5.0D);
         ELEMENTAL_PIERCE_RATIO = builder
                 .comment("技能总伤害中转化为穿透普通护甲的元素魔法伤害占比（总伤害仍严格由基础攻击力*倍率决定）")
-                .defineInRange("elemental_pierce_ratio", 0.36D, 0.0D, 1.0D);
+                .defineInRange("elemental_pierce_ratio", 0.12D, 0.0D, 1.0D);
         SHELL_DAMAGE_REDUCTION = builder
                 .comment("超质壳闭合保护核心期间的减伤比例（默认 0.75，即闭合时受 25% 伤害；设为 1.0 为完全免疫）")
                 .defineInRange("shell_damage_reduction", 0.75D, 0.0D, 1.0D);
@@ -117,43 +117,43 @@ public final class GenshinHypostasesConfig {
         builder.pop();
 
         builder.comment("技能伤害倍率分级配置（最终伤害 = 当前无相基础攻击力 * 对应技能倍率 * 阶段增幅）")
-                .push("skill_multipliers_v2");
+                .push("skill_multipliers_v3");
         PROJECTILE_SKILL_MULTIPLIER = builder
                 .comment("高频弹幕/追踪晶弹/阵雨/冰锥单发伤害倍率")
-                .defineInRange("projectile_multiplier", 0.92D, 0.1D, 50.0D);
+                .defineInRange("projectile_multiplier", 0.75D, 0.1D, 50.0D);
         LIGHT_SKILL_MULTIPLIER = builder
                 .comment("轻段连招/光墙/扩散浪潮/长鞭初段伤害倍率")
-                .defineInRange("light_skill_multiplier", 1.22D, 0.1D, 50.0D);
+                .defineInRange("light_skill_multiplier", 1.00D, 0.1D, 50.0D);
         MEDIUM_SKILL_MULTIPLIER = builder
                 .comment("中段招式/高速冲锋/旋转激光/天雷/跃豚扑击伤害倍率")
-                .defineInRange("medium_skill_multiplier", 1.50D, 0.1D, 50.0D);
+                .defineInRange("medium_skill_multiplier", 1.25D, 0.1D, 50.0D);
         HEAVY_SKILL_MULTIPLIER = builder
                 .comment("重击招式/巨岩锤/猜拳终段/刺球终跳/双浪合掌伤害倍率")
-                .defineInRange("heavy_skill_multiplier", 1.82D, 0.1D, 50.0D);
+                .defineInRange("heavy_skill_multiplier", 1.50D, 0.1D, 50.0D);
         ULTIMATE_SKILL_MULTIPLIER = builder
                 .comment("蓄力大招/高频地脉共振爆破/真空风暴爆发/荆棘收拢绞杀伤害倍率")
-                .defineInRange("ultimate_skill_multiplier", 2.55D, 0.1D, 100.0D);
+                .defineInRange("ultimate_skill_multiplier", 2.00D, 0.1D, 100.0D);
         ELECTRO_WIKI_DAMAGE_SCALE = builder
-                .comment("无相之雷精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.35）")
-                .defineInRange("electro_wiki_damage_scale", 1.35D, 0.2D, 20.0D);
+                .comment("无相之雷精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.00）")
+                .defineInRange("electro_wiki_damage_scale", 1.00D, 0.2D, 20.0D);
         ANEMO_WIKI_DAMAGE_SCALE = builder
-                .comment("无相之风精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
-                .defineInRange("anemo_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
+                .comment("无相之风精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.00）")
+                .defineInRange("anemo_wiki_damage_scale", 1.00D, 0.2D, 20.0D);
         GEO_WIKI_DAMAGE_SCALE = builder
-                .comment("无相之岩精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
-                .defineInRange("geo_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
+                .comment("无相之岩精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.00）")
+                .defineInRange("geo_wiki_damage_scale", 1.00D, 0.2D, 20.0D);
         CRYO_WIKI_DAMAGE_SCALE = builder
-                .comment("无相之冰精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
-                .defineInRange("cryo_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
+                .comment("无相之冰精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.00）")
+                .defineInRange("cryo_wiki_damage_scale", 1.00D, 0.2D, 20.0D);
         PYRO_WIKI_DAMAGE_SCALE = builder
-                .comment("无相之火精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
-                .defineInRange("pyro_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
+                .comment("无相之火精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.00）")
+                .defineInRange("pyro_wiki_damage_scale", 1.00D, 0.2D, 20.0D);
         HYDRO_WIKI_DAMAGE_SCALE = builder
-                .comment("无相之水精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.25）")
-                .defineInRange("hydro_wiki_damage_scale", 1.25D, 0.2D, 20.0D);
+                .comment("无相之水精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.00）")
+                .defineInRange("hydro_wiki_damage_scale", 1.00D, 0.2D, 20.0D);
         DENDRO_WIKI_DAMAGE_SCALE = builder
-                .comment("无相之草精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.30）")
-                .defineInRange("dendro_wiki_damage_scale", 1.30D, 0.2D, 20.0D);
+                .comment("无相之草精确招式倍率总缩放系数（各招严格按原神标准 % ATK 倍率再乘此系数，默认 1.00）")
+                .defineInRange("dendro_wiki_damage_scale", 1.00D, 0.2D, 20.0D);
         builder.pop();
 
         SPEC = builder.build();

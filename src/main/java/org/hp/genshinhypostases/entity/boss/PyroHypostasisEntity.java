@@ -580,7 +580,7 @@ public final class PyroHypostasisEntity extends AbstractHypostasisEntity {
             this.playSound(SoundEvents.GENERIC_EXPLODE, 1.8F, 0.65F);
             this.playSound(SoundEvents.TRIDENT_THUNDER, 1.25F, 0.75F);
             HypostasisFxEntity.spawnBurst(this.level(), HypostasisElement.PYRO, this.position().add(0.0D, 1.6D, 0.0D), 3.6F);
-            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.PYRO, groundCenter, 16.0F, wikiMul(0.80D));
+            HypostasisFxEntity.spawnExpandingWave(this.level(), this, HypostasisElement.PYRO, groundCenter, 16.0F, 0.0D);
 
             // 严格还原原神：全场地 16 格 250% ATK 毁灭性火伤且穿透短暂无敌帧（bypassShortInvul = true）
             double r = 16.0D;
