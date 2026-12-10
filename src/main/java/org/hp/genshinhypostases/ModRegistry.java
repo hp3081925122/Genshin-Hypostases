@@ -46,6 +46,7 @@ import org.hp.genshinhypostases.entity.sub.HypostasisFxEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
 import org.hp.genshinhypostases.item.HypostasisArenaEyeItem;
 import org.hp.genshinhypostases.item.HypostasisTrophyItem;
+import org.hp.genshinhypostases.item.StaffOfHomaItem;
 import org.hp.genshinhypostases.worldgen.HypostasisArenaPiece;
 import org.hp.genshinhypostases.worldgen.HypostasisArenaStructure;
 
@@ -162,6 +163,9 @@ public final class ModRegistry {
     public static final DeferredItem<Item> HYDRO_ARENA_EYE = registerArenaEye("hydro_arena_eye", HypostasisElement.HYDRO);
     public static final DeferredItem<Item> DENDRO_ARENA_EYE = registerArenaEye("dendro_arena_eye", HypostasisElement.DENDRO);
 
+    public static final DeferredItem<Item> STAFF_OF_HOMA = ITEMS.registerItem("staff_of_homa",
+            props -> new StaffOfHomaItem(StaffOfHomaItem.configureProperties(props)));
+
     // ==================== 创造模式物品栏 ====================
 
     public static final Supplier<CreativeModeTab> MAIN_TAB = CREATIVE_TABS.register("main",
@@ -191,6 +195,7 @@ public final class ModRegistry {
                         output.accept(SMOLDERING_PEARL.get());
                         output.accept(DEW_OF_REPUDIATION.get());
                         output.accept(QUELLED_CREEPER.get());
+                        output.accept(STAFF_OF_HOMA.get());
                     })
                     .build());
 
