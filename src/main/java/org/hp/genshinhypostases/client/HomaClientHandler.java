@@ -10,6 +10,7 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -71,9 +72,13 @@ public final class HomaClientHandler {
     public static IClientItemExtensions createClientExtensions() {
         return new IClientItemExtensions() {
             @Override
-            public boolean applyForgeHandTransform(PoseStack poseStack, LocalPlayer player, HumanoidArm arm,
+            public boolean applyForgeHandTransform(PoseStack poseStack, PlayerRenderState playerRenderState, HumanoidArm arm,
                                                    ItemStack itemInHand, float partialTick,
                                                    float equipProcess, float swingProcess) {
+                LocalPlayer player = Minecraft.getInstance().player;
+                if (player == null) {
+                    return false;
+                }
                 return HomaClientHandler.applyFirstPersonTransform(
                         poseStack, player, arm, itemInHand, partialTick);
             }
@@ -334,9 +339,9 @@ public final class HomaClientHandler {
                                              float tx, float ty, float tz,
                                              float yawDeg, float pitchDeg, float rollDeg) {
         poseStack.translate(tx * side, ty, tz);
-        poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg * side));
-        poseStack.mulPose(Axis.XP.rotationDegrees(pitchDeg));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(rollDeg * side));
+        poseStack.rotate(Axis.YP.rotationDegrees(yawDeg * side));
+        poseStack.rotate(Axis.XP.rotationDegrees(pitchDeg));
+        poseStack.rotate(Axis.ZP.rotationDegrees(rollDeg * side));
     }
 
     // ==================== 第三人称与联机可见手臂/躯干横扫与前刺动画 ====================

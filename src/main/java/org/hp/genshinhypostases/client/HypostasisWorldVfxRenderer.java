@@ -1,15 +1,15 @@
 package org.hp.genshinhypostases.client;
 
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.pipeline.DepthStencilState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,7 +22,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.OutputTarget;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -75,11 +74,7 @@ public final class HypostasisWorldVfxRenderer {
     private static final Identifier TEX_ELECTRO_ORB =
             Identifier.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "textures/vfx/vfx_electro_orb.png");
 
-    // 绑定原版粒子渲染缓冲目标（炫彩画质与光影下写入 particlesTarget，高品质/流畅画质自动回退至主渲染目标）
-    private static final OutputTarget PARTICLES_OUTPUT_TARGET = new OutputTarget(
-            "particles_target", () -> Minecraft.getInstance().levelRenderer.particlesTarget());
-
-    // MC 26.2 启用 Reverse-Z 深度缓冲，因此不写深度且保留遮挡测试时使用 CompareOp.GREATER_THAN_OR_EQUAL
+    // MC 26.3 启用 RenderPearl 与 Reverse-Z 深度缓冲，因此不写深度且保留遮挡测试时使用 CompareOp.GREATER_THAN_OR_EQUAL
     private static final RenderPipeline VFX_TRANSLUCENT_PARTICLE_PIPELINE = RenderPipeline.builder(RenderPipelines.PARTICLE_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "pipeline/vfx_translucent_particle"))
             .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR))
@@ -145,7 +140,6 @@ public final class HypostasisWorldVfxRenderer {
                 RenderSetup.builder(VFX_TRANSLUCENT_PARTICLE_PIPELINE)
                         .withTexture("Sampler0", tex, () -> RenderSystem.getSamplerCache().getRepeat(filter))
                         .useLightmap()
-                        .setOutputTarget(PARTICLES_OUTPUT_TARGET)
                         .sortOnUpload()
                         .createRenderSetup());
     }
@@ -158,7 +152,6 @@ public final class HypostasisWorldVfxRenderer {
                 RenderSetup.builder(VFX_ADDITIVE_PARTICLE_PIPELINE)
                         .withTexture("Sampler0", tex, () -> RenderSystem.getSamplerCache().getRepeat(filter))
                         .useLightmap()
-                        .setOutputTarget(PARTICLES_OUTPUT_TARGET)
                         .sortOnUpload()
                         .createRenderSetup());
     }

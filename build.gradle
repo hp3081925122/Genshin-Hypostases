@@ -1,4 +1,4 @@
-// 当前文件保留 Minecraft 26.2 NeoForge 开发、构建和运行配置。
+// 当前文件保留 Minecraft 26.3 NeoForge 开发、构建和运行配置。
 plugins {
     id 'java-library'
     id 'eclipse'
@@ -84,10 +84,10 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 dependencies {
     implementation "net.neoforged:neoforge:${project.neo_version}"
     implementation "org.hp.hpslib:hpslib:${project.hpslib_version}"
-    // Curios API 提供通用饰品槽位与属性修饰运行时（26.2 NeoForge）。
+    // Curios API 提供通用饰品槽位与属性修饰运行时（26.3 NeoForge）。
     implementation "top.theillusivec4.curios:curios-neoforge:${project.curios_version}"
-    // GeckoLib 5.5.8 提供 26.2 NeoForge 骨骼动画运行时。
-    implementation "maven.modrinth:8BmcQJ2H:bJFLNISP"
+    // GeckoLib 5.5.7 提供 26.3 NeoForge 骨骼动画运行时。
+    implementation "maven.modrinth:8BmcQJ2H:2s1O42FX"
 }
 
 tasks.withType(ProcessResources).configureEach {

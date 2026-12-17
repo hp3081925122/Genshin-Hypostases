@@ -983,7 +983,7 @@ public final class HypostasisFxEntity extends Entity {
                     if (dx * dx + dz * dz <= r * r && !isProtectedByGeoShieldDome(this.level(), v)) {
                         if (owner.inflictElementalHypostasisDamage(v, this, dmg, 0.36D, -dx, -dz, HypostasisElement.GEO, false)) {
                             v.setDeltaMovement(v.getDeltaMovement().x, Math.max(v.getDeltaMovement().y, 0.38D), v.getDeltaMovement().z);
-                            v.hurtMarked = true;
+                            v.needsSync = true;
                         }
                     }
                 }
@@ -1083,7 +1083,7 @@ public final class HypostasisFxEntity extends Entity {
             Vec3 dv = player.getDeltaMovement();
             if (player.getY() < getY() + 5.8D) {
                 player.setDeltaMovement(dv.x, Math.max(dv.y, 0.44D), dv.z);
-                player.hurtMarked = true;
+                player.needsSync = true;
             }
             if (!this.level().isClientSide()) {
                 player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 50, 0, true, false));
@@ -1134,7 +1134,7 @@ public final class HypostasisFxEntity extends Entity {
                     if (owner.inflictElementalHypostasisDamage(v, this, dmg, 0.20D,
                             getX() - v.getX(), getZ() - v.getZ(), getElement(), false)) {
                         v.setDeltaMovement(v.getDeltaMovement().x, 0.40D, v.getDeltaMovement().z);
-                        v.hurtMarked = true;
+                        v.needsSync = true;
                     }
                 }
             }

@@ -275,13 +275,13 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return false;
         }
-        if (!bypassShortInvul && victim.invulnerableTime > 10) {
+        if (!bypassShortInvul && victim.damageCooldownTime > 10) {
             LOGGER.debug("Hypostasis damage skipped during invulnerable frames: elem={}, target={}, invul={}",
-                    afflictionElement.id, victim.getScoreboardName(), victim.invulnerableTime);
+                    afflictionElement.id, victim.getScoreboardName(), victim.damageCooldownTime);
             return false;
         }
         if (bypassShortInvul) {
-            victim.invulnerableTime = 0;
+            victim.damageCooldownTime = 0;
         }
         float pierceRatio = GenshinHypostasesConfig.ELEMENTAL_PIERCE_RATIO.get().floatValue();
         float physPart = totalDamage * (1.0F - pierceRatio);
@@ -294,11 +294,11 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
         boolean hitElem = false;
         if (elemPart > 0.05F && victim.isAlive() && (physPart <= 0.05F || hitPhys)) {
-            int prevInvul = victim.invulnerableTime;
-            victim.invulnerableTime = 0;
+            int prevInvul = victim.damageCooldownTime;
+            victim.damageCooldownTime = 0;
             DamageSource magicSrc = this.damageSources().indirectMagic(directSource != null ? directSource : this, this);
             hitElem = victim.hurtServer(serverLevel, magicSrc, elemPart);
-            victim.invulnerableTime = Math.max(prevInvul, 20);
+            victim.damageCooldownTime = Math.max(prevInvul, 20);
         }
 
         if (hitPhys || hitElem) {
@@ -318,9 +318,9 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return false;
         }
-        if (victim.invulnerableTime > 10) {
+        if (victim.damageCooldownTime > 10) {
             LOGGER.debug("Hypostasis split damage skipped during invulnerable frames: elem={}, target={}, invul={}",
-                    getElement().id, victim.getScoreboardName(), victim.invulnerableTime);
+                    getElement().id, victim.getScoreboardName(), victim.damageCooldownTime);
             return false;
         }
         float pierceRatio = GenshinHypostasesConfig.ELEMENTAL_PIERCE_RATIO.get().floatValue();
@@ -334,11 +334,11 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
 
         boolean hitElem = false;
         if (magicPart > 0.05F && victim.isAlive() && (totalPhys <= 0.05F || hitPhys)) {
-            int prevInvul = victim.invulnerableTime;
-            victim.invulnerableTime = 0;
+            int prevInvul = victim.damageCooldownTime;
+            victim.damageCooldownTime = 0;
             DamageSource magicSrc = this.damageSources().indirectMagic(directSource != null ? directSource : this, this);
             hitElem = victim.hurtServer(serverLevel, magicSrc, magicPart);
-            victim.invulnerableTime = Math.max(prevInvul, 20);
+            victim.damageCooldownTime = Math.max(prevInvul, 20);
         }
 
         if (hitPhys || hitElem) {
@@ -361,7 +361,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
             case ANEMO -> {
                 Vec3 dv = victim.getDeltaMovement();
                 victim.setDeltaMovement(dv.x, Math.min(0.32D, dv.y + 0.12D), dv.z);
-                victim.hurtMarked = true;
+                victim.needsSync = true;
             }
             case GEO -> victim.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE, 50, 0, true, true));
             case CRYO -> victim.setTicksFrozen(Math.min(victim.getTicksRequiredToFreeze() + 45, victim.getTicksFrozen() + 65));

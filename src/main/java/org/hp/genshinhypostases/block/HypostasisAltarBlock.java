@@ -1,6 +1,5 @@
 package org.hp.genshinhypostases.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -24,15 +23,8 @@ import org.jetbrains.annotations.Nullable;
 
 // 无相场地中央「无相地脉复苏基座」方块：齐平镶嵌在七大无相圆盘祭坛正中心，支持玩家右键反复唤醒对应无相 Boss。
 public final class HypostasisAltarBlock extends BaseEntityBlock {
-    public static final MapCodec<HypostasisAltarBlock> CODEC = simpleCodec(HypostasisAltarBlock::new);
-
     public HypostasisAltarBlock(Properties properties) {
         super(properties);
-    }
-
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
     }
 
     @Override

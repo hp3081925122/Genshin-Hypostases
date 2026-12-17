@@ -39,6 +39,7 @@ import org.hp.genshinhypostases.entity.sub.ElectroPrisonPillarEntity;
 import org.hp.genshinhypostases.entity.sub.ElementalConstructEntity;
 import org.hp.genshinhypostases.entity.sub.HydroDropletEntity;
 import org.hp.genshinhypostases.entity.sub.RevivalPrismEntity;
+import org.hp.hpslib.render.vfx.HpsVfxRenderTypes;
 import org.jetbrains.annotations.Nullable;
 
 // 七大无相与全部机制子实体的 GeckoLib 5.5.2 模型与自发光半透明渲染器集合：
@@ -130,7 +131,7 @@ public final class HypostasisGeoRenderers {
                 return;
             }
             Identifier glowTex = resolveGlowTexture(getTextureResource(renderPassInfo.renderState()));
-            RenderType glowRt = RenderTypes.entityTranslucentEmissive(glowTex, false);
+            RenderType glowRt = HpsVfxRenderTypes.translucentEmissive(glowTex, false);
             int prevLight = renderPassInfo.packedLight();
             renderPassInfo.renderState().addGeckolibData(DataTickets.PACKED_LIGHT, LightCoordsUtil.FULL_BRIGHT);
             this.renderer.submitRenderTasks(renderPassInfo, renderTasks.order(1), glowRt);
@@ -164,8 +165,8 @@ public final class HypostasisGeoRenderers {
         }
 
         @Override
-        public boolean shouldRender(T livingEntity, Frustum camera, double camX, double camY, double camZ) {
-            if (super.shouldRender(livingEntity, camera, camX, camY, camZ)) {
+        public boolean shouldRender(T livingEntity, Frustum camera, double camX, double camY, double camZ, float partialTick) {
+            if (super.shouldRender(livingEntity, camera, camX, camY, camZ, partialTick)) {
                 return true;
             }
             return camera.isVisible(livingEntity.getBoundingBox().inflate(18.0D));
@@ -269,15 +270,15 @@ public final class HypostasisGeoRenderers {
             poseStack.pushPose();
             float yaw = renderState.getOrDefaultGeckolibData(SPIKE_YAW_TICKET, 0.0F);
             float s = renderState.getOrDefaultGeckolibData(SPIKE_SCALE_TICKET, 1.0F);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            poseStack.rotate(Axis.YP.rotationDegrees(-yaw));
             poseStack.scale(s, s, s);
             super.submit(renderState, poseStack, collector, cameraState);
             poseStack.popPose();
         }
 
         @Override
-        public boolean shouldRender(DendroVineSpikeEntity entity, Frustum camera, double camX, double camY, double camZ) {
-            if (super.shouldRender(entity, camera, camX, camY, camZ)) {
+        public boolean shouldRender(DendroVineSpikeEntity entity, Frustum camera, double camX, double camY, double camZ, float partialTick) {
+            if (super.shouldRender(entity, camera, camX, camY, camZ, partialTick)) {
                 return true;
             }
             return camera.isVisible(entity.getBoundingBox().inflate(3.0D));

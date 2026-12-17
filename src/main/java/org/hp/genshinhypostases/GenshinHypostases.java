@@ -21,7 +21,7 @@ public final class GenshinHypostases {
     public static final String MOD_ID = "genshin_hypostases";
 
     public GenshinHypostases(IEventBus modEventBus, ModContainer modContainer) {
-        modContainer.registerConfig(ModConfig.Type.COMMON, GenshinHypostasesConfig.SPEC);
+        modContainer.registerConfig(ModConfig.Type.LOCAL, GenshinHypostasesConfig.SPEC);
         ModRegistry.register(modEventBus);
         modEventBus.addListener(GenshinHypostases::onEntityAttributeCreation);
         modEventBus.addListener(HypostasisNetwork::onRegisterPayloads);

@@ -384,8 +384,8 @@ public final class StaffOfHomaItem extends Item {
                 continue;
             }
             // 仅对刚才第一段横扫命中的目标清一次无敌帧，确保「横扫 -> 穿刺」两段伤害完整结算
-            if (state.sweptIds.remove(target.getId()) && target.invulnerableTime > 10) {
-                target.invulnerableTime = 0;
+            if (state.sweptIds.remove(target.getId()) && target.damageCooldownTime > 10) {
+                target.damageCooldownTime = 0;
             }
             // 重击穿刺基础伤害 = 基础攻击力（含附魔）+ 自身 12% 最大生命值，并通过 playerAttack 自动吃被动增伤
             float damage = computeChargedThrustDamage(serverLevel, player, stack, target, source);

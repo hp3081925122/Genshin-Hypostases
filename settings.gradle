@@ -13,8 +13,8 @@ plugins {
 
 rootProject.name = 'genshin_hypostases'
 
-// 开发环境通过 Composite Build 直接链接本地 26.2 HPSlib 工程。
-def hpslibDir = file(providers.gradleProperty('hpslibDir').orElse('E:/模组/HPSlib/262-neoforge-HPSlib').get())
+// 开发环境通过 Composite Build 直接链接本地 26.3 HPSlib 工程。
+def hpslibDir = file(providers.gradleProperty('hpslibDir').orElse('E:/模组/HPSlib/263-neoforge-HPSlib').get())
 if (hpslibDir.isDirectory()) {
     includeBuild(hpslibDir) {
         dependencySubstitution {

@@ -226,7 +226,7 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
                     if (inflictHypostasisDamage(v, this, dmg, 0.24D, -dx, -dz)) {
                         // 命中后将目标吹飞滞空，衔接第二段巨型风刃追击
                         v.setDeltaMovement(v.getDeltaMovement().x * 0.5D, 0.66D, v.getDeltaMovement().z * 0.5D);
-                        v.hurtMarked = true;
+                        v.needsSync = true;
                         v.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 30, 0, true, false));
                     }
                 }
@@ -291,7 +291,7 @@ public final class AnemoHypostasisEntity extends AbstractHypostasisEntity {
                 if (dist > 1.35D && dist <= 15.5D) {
                     Vec3 pull = new Vec3(toCenter.x, 0.0D, toCenter.z).normalize().scale(pullPower);
                     v.setDeltaMovement(v.getDeltaMovement().add(pull));
-                    v.hurtMarked = true;
+                    v.needsSync = true;
                 }
             }
             if (st == 16 || st == 28 || st == 40 || st == 52) {
