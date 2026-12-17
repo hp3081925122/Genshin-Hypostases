@@ -1,5 +1,6 @@
 package org.hp.genshinhypostases.client;
 
+import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.ColorTargetState;
 import com.mojang.blaze3d.pipeline.DepthStencilState;
@@ -19,8 +20,8 @@ import java.util.Optional;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.OutputTarget;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -30,7 +31,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import org.hp.genshinhypostases.GenshinHypostases;
 import org.hp.genshinhypostases.HypostasisElement;
 import org.hp.genshinhypostases.entity.AbstractHypostasisEntity;
@@ -76,19 +77,20 @@ public final class HypostasisWorldVfxRenderer {
 
     // 绑定原版粒子渲染缓冲目标（炫彩画质与光影下写入 particlesTarget，高品质/流畅画质自动回退至主渲染目标）
     private static final OutputTarget PARTICLES_OUTPUT_TARGET = new OutputTarget(
-            "particles_target", () -> Minecraft.getInstance().levelRenderer.getParticlesTarget());
+            "particles_target", () -> Minecraft.getInstance().levelRenderer.particlesTarget());
 
+    // MC 26.2 启用 Reverse-Z 深度缓冲，因此不写深度且保留遮挡测试时使用 CompareOp.GREATER_THAN_OR_EQUAL
     private static final RenderPipeline VFX_TRANSLUCENT_PARTICLE_PIPELINE = RenderPipeline.builder(RenderPipelines.PARTICLE_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "pipeline/vfx_translucent_particle"))
-            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), ColorTargetState.WRITE_COLOR))
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false))
+            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR))
+            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .withCull(false)
             .build();
 
     private static final RenderPipeline VFX_ADDITIVE_PARTICLE_PIPELINE = RenderPipeline.builder(RenderPipelines.PARTICLE_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(GenshinHypostases.MOD_ID, "pipeline/vfx_additive_particle"))
-            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.LIGHTNING), ColorTargetState.WRITE_COLOR))
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false))
+            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.LIGHTNING), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR))
+            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .withCull(false)
             .build();
 
@@ -145,7 +147,6 @@ public final class HypostasisWorldVfxRenderer {
                         .useLightmap()
                         .setOutputTarget(PARTICLES_OUTPUT_TARGET)
                         .sortOnUpload()
-                        .bufferSize(8192)
                         .createRenderSetup());
     }
 
@@ -159,14 +160,13 @@ public final class HypostasisWorldVfxRenderer {
                         .useLightmap()
                         .setOutputTarget(PARTICLES_OUTPUT_TARGET)
                         .sortOnUpload()
-                        .bufferSize(8192)
                         .createRenderSetup());
     }
 
     private static final IntOpenHashSet SHAKEN_FX_IDS = new IntOpenHashSet();
     private static ClientLevel lastShakenLevel;
 
-    public static void renderAll(RenderLevelStageEvent.AfterTranslucentParticles event) {
+    public static void renderAll(SubmitCustomGeometryEvent event) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) {
@@ -178,7 +178,7 @@ public final class HypostasisWorldVfxRenderer {
         }
 
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        Camera camera = mc.gameRenderer.getMainCamera();
+        Camera camera = mc.gameRenderer.mainCamera();
         Vec3 cam = camera.position();
         Vector3fc camLeftF = camera.leftVector();
         Vector3fc camUpF = camera.upVector();
@@ -246,61 +246,50 @@ public final class HypostasisWorldVfxRenderer {
         }
 
         PoseStack poseStack = event.getPoseStack();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        SubmitNodeCollector collector = event.getSubmitNodeCollector();
 
         poseStack.pushPose();
         poseStack.translate(-cam.x, -cam.y, -cam.z);
-        Matrix4f mat = poseStack.last().pose();
 
         // Pass 1A: 极克制几何阵纹（仅用于无相之雷激光中心与落雷囚笼中心）
-        VertexConsumer vcCircle = buffers.getBuffer(RT_MAGIC_CIRCLE);
-        renderRestrainedMagicArraysPass(mat, vcCircle, bosses, electroPillarsByOwner, pt);
-        buffers.endBatch(RT_MAGIC_CIRCLE);
+        collector.order(10).submitCustomGeometry(poseStack, RT_MAGIC_CIRCLE,
+                (pose, vc) -> renderRestrainedMagicArraysPass(pose.pose(), vc, bosses, electroPillarsByOwner, pt));
 
         // Pass 1B: 原神风极简柔光圆环（地面预警、安全内圈、持续领域、风场与护盾底座）
-        VertexConsumer vcTelegraph = buffers.getBuffer(RT_TELEGRAPH_RING);
-        renderTelegraphRingsPass(mat, vcTelegraph, bosses, fxList, vineSpikes, pt);
-        buffers.endBatch(RT_TELEGRAPH_RING);
+        collector.order(11).submitCustomGeometry(poseStack, RT_TELEGRAPH_RING,
+                (pose, vc) -> renderTelegraphRingsPass(pose.pose(), vc, bosses, fxList, vineSpikes, pt));
 
         // Pass 2: 刀锋羽化冲击波气浪环（扩散波、爆炸激波环、可烧穿缺口荆棘环底圈）
-        VertexConsumer vcWave = buffers.getBuffer(RT_SHOCKWAVE);
-        renderShockwavesPass(mat, vcWave, bosses, fxList, pt);
-        buffers.endBatch(RT_SHOCKWAVE);
+        collector.order(12).submitCustomGeometry(poseStack, RT_SHOCKWAVE,
+                (pose, vc) -> renderShockwavesPass(pose.pose(), vc, bosses, fxList, pt));
 
         // Pass 3: 等离子无缝流光带（旋转激光、龙卷风带、风压气墙、水浪墙、暴雨幕、弹体拖尾、充能光束）
-        VertexConsumer vcStream = buffers.getBuffer(RT_ENERGY_STREAM);
-        renderEnergyStreamsPass(mat, vcStream, level, bosses, fxList, prisms, constructs, piths, electroPillarsByOwner, pt);
-        buffers.endBatch(RT_ENERGY_STREAM);
+        collector.order(13).submitCustomGeometry(poseStack, RT_ENERGY_STREAM,
+                (pose, vc) -> renderEnergyStreamsPass(pose.pose(), vc, level, bosses, fxList, prisms, constructs, piths, electroPillarsByOwner, pt));
 
         // Pass 4A: 六角结晶能量晶格（仅限无相之岩共振护盾穹顶罩与无相之冰凛冬护盾球）
-        VertexConsumer vcHex = buffers.getBuffer(RT_HEX_SHIELD);
-        renderHexShieldsPass(mat, vcHex, bosses, fxList, pt);
-        buffers.endBatch(RT_HEX_SHIELD);
+        collector.order(14).submitCustomGeometry(poseStack, RT_HEX_SHIELD,
+                (pose, vc) -> renderHexShieldsPass(pose.pose(), vc, bosses, fxList, pt));
 
         // Pass 4B: 光滑通透水膜/日冕球壳（水泡援护、禁锢水泡、治愈水球与核爆新星日冕）
-        VertexConsumer vcBubble = buffers.getBuffer(RT_BUBBLE_SHELL);
-        renderSmoothBubbleShellsPass(mat, vcBubble, bosses, fxList, pt);
-        buffers.endBatch(RT_BUBBLE_SHELL);
+        collector.order(15).submitCustomGeometry(poseStack, RT_BUBBLE_SHELL,
+                (pose, vc) -> renderSmoothBubbleShellsPass(pose.pose(), vc, bosses, fxList, pt));
 
         // Pass 5A: 雷球/火球深邃球腔实心压底层（先行压底遮挡尾部拖尾，为内部 3D 立体晶核提供高对比暗底）
-        VertexConsumer vcOrbSolid = buffers.getBuffer(RT_ELECTRO_ORB_SOLID);
-        renderElectroOrbSolidPass(mat, vcOrbSolid, fxList, camRight, camUp, pt);
-        buffers.endBatch(RT_ELECTRO_ORB_SOLID);
+        collector.order(16).submitCustomGeometry(poseStack, RT_ELECTRO_ORB_SOLID,
+                (pose, vc) -> renderElectroOrbSolidPass(pose.pose(), vc, fxList, camRight, camUp, pt));
 
         // Pass 5B: 像素风 3D 专属实体几何（含雷球内部高速旋转的 3D 紫晶八面体棱核、冰锥/荆棘/石碑/火蝶/海豚）
-        VertexConsumer vcCore = buffers.getBuffer(RT_PIXEL_SOLIDS);
-        renderCoresAndSolidsPass(mat, vcCore, bosses, fxList, cam, camLook, pt);
-        buffers.endBatch(RT_PIXEL_SOLIDS);
+        collector.order(17).submitCustomGeometry(poseStack, RT_PIXEL_SOLIDS,
+                (pose, vc) -> renderCoresAndSolidsPass(pose.pose(), vc, bosses, fxList, cam, camLook, pt));
 
         // Pass 6A: 高能雷球加法辉光层（柔和径向紫电光晕 + 仅前半球菲涅尔游走电浆壳 + 纤细晶核针芒）
-        VertexConsumer vcOrbAdd = buffers.getBuffer(RT_ELECTRO_ORB_ADDITIVE);
-        renderElectroOrbAdditivePass(mat, vcOrbAdd, fxList, camRight, camUp, camLook, pt);
-        buffers.endBatch(RT_ELECTRO_ORB_ADDITIVE);
+        collector.order(18).submitCustomGeometry(poseStack, RT_ELECTRO_ORB_ADDITIVE,
+                (pose, vc) -> renderElectroOrbAdditivePass(pose.pose(), vc, fxList, camRight, camUp, camLook, pt));
 
         // Pass 6B: 全套高压像素闪电加法自发光层（贴合球面弧度的立体游走电蛇 + 雷潮间歇跳弧 + 激光/囚笼/天雷闪电）
-        VertexConsumer vcBoltAdd = buffers.getBuffer(RT_LIGHTNING_ADDITIVE);
-        renderAdditiveLightningPass(mat, vcBoltAdd, bosses, fxList, prisms, piths, electroPillarsByOwner, camRight, camUp, camLook, pt);
-        buffers.endBatch(RT_LIGHTNING_ADDITIVE);
+        collector.order(19).submitCustomGeometry(poseStack, RT_LIGHTNING_ADDITIVE,
+                (pose, vc) -> renderAdditiveLightningPass(pose.pose(), vc, bosses, fxList, prisms, piths, electroPillarsByOwner, camRight, camUp, camLook, pt));
 
         poseStack.popPose();
     }

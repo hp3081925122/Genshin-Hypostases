@@ -1155,7 +1155,7 @@ public final class HypostasisFxEntity extends Entity {
                         absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.PYRO);
                     } else if (st.is(Blocks.WATER)) {
                         absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.HYDRO);
-                    } else if (st.is(Blocks.LIGHTNING_ROD)) {
+                    } else if (Blocks.LIGHTNING_ROD.asList().contains(st.getBlock())) {
                         absorbed = pickHigherAbsorptionPriority(absorbed, HypostasisElement.ELECTRO);
                     } else if (st.is(Blocks.ICE) || st.is(Blocks.PACKED_ICE) || st.is(Blocks.BLUE_ICE)
                             || st.is(Blocks.POWDER_SNOW) || st.is(Blocks.SNOW_BLOCK)) {

@@ -279,7 +279,7 @@ public final class StaffOfHomaItem extends Item {
                 hitIds.add(target.getId());
                 target.igniteForSeconds(2.0F);
                 // 轻度击退，避免把目标推离紧随其后的穿刺路径
-                target.knockback(0.16D, -fwdX, -fwdZ);
+                target.knockback(0.16D, -fwdX, -fwdZ, source, damage);
                 serverLevel.sendParticles(ParticleTypes.FLAME,
                         target.getX(), target.getY() + target.getBbHeight() * 0.55D, target.getZ(),
                         5, 0.25D, 0.25D, 0.25D, 0.05D);
@@ -391,7 +391,7 @@ public final class StaffOfHomaItem extends Item {
             float damage = computeChargedThrustDamage(serverLevel, player, stack, target, source);
             if (target.hurtServer(serverLevel, source, damage)) {
                 target.igniteForSeconds(3.0F);
-                target.knockback(0.24D, -state.dirX, -state.dirZ);
+                target.knockback(0.24D, -state.dirX, -state.dirZ, source, damage);
                 serverLevel.sendParticles(ParticleTypes.FLAME,
                         target.getX(), target.getY() + target.getBbHeight() * 0.55D, target.getZ(),
                         10, 0.30D, 0.35D, 0.30D, 0.08D);

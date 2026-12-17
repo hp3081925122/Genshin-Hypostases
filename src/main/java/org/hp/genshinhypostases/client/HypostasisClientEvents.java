@@ -8,7 +8,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.hp.genshinhypostases.GenshinHypostases;
@@ -57,7 +57,7 @@ public final class HypostasisClientEvents {
     }
 
     @SubscribeEvent
-    public static void onRenderAfterTranslucentParticles(RenderLevelStageEvent.AfterTranslucentParticles event) {
+    public static void onSubmitCustomGeometry(SubmitCustomGeometryEvent event) {
         HypostasisWorldVfxRenderer.renderAll(event);
     }
 

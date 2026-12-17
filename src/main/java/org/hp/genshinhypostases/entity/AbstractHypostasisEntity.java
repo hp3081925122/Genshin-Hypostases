@@ -245,8 +245,13 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         return (float) Math.max(1.0D, this.getAttributeValue(Attributes.ATTACK_DAMAGE) * multiplier * phaseFactor);
     }
 
-    // 受控温和击退，调用原版 knockback 以确保目标的击退抗性生效。
+    // 受控温和击退，调用原版 26.2 knockback 以确保目标的击退抗性生效。
     public void applyControlledKnockback(LivingEntity target, double strength, double rx, double rz) {
+        applyControlledKnockback(target, strength, rx, rz, this.damageSources().mobAttack(this), 0.0F);
+    }
+
+    public void applyControlledKnockback(LivingEntity target, double strength, double rx, double rz,
+                                         DamageSource source, float damage) {
         double clamped = Mth.clamp(strength, 0.05D, 0.56D);
         double dx = rx;
         double dz = rz;
@@ -254,7 +259,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
             dx = this.getX() - target.getX();
             dz = this.getZ() - target.getZ();
         }
-        target.knockback(clamped, dx, dz);
+        target.knockback(clamped, dx, dz, source, damage);
     }
 
     // 混合结算物理重击与元素魔法穿透伤害（总和严格等于基础攻击力*倍率），并附加元素压制异常状态。
@@ -299,7 +304,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         if (hitPhys || hitElem) {
             LOGGER.debug("Hypostasis damage dealt: elem={}, target={}, total={}, phys={}, magic={}",
                     afflictionElement.id, victim.getScoreboardName(), totalDamage, physPart, elemPart);
-            applyControlledKnockback(victim, knockbackStrength, rx, rz);
+            applyControlledKnockback(victim, knockbackStrength, rx, rz, physSrc, totalDamage);
             applyElementalAfflictionFor(victim, afflictionElement);
             return true;
         }
@@ -339,7 +344,7 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
         if (hitPhys || hitElem) {
             LOGGER.debug("Hypostasis split damage dealt: elem={}, target={}, phys={}, magic={}",
                     getElement().id, victim.getScoreboardName(), totalPhys, magicPart);
-            applyControlledKnockback(victim, knockbackStrength, rx, rz);
+            applyControlledKnockback(victim, knockbackStrength, rx, rz, physSrc, totalPhys + magicPart);
             applyElementalAffliction(victim);
             return true;
         }
@@ -602,7 +607,8 @@ public abstract class AbstractHypostasisEntity extends Monster implements GeoEnt
                     || held.is(Items.MOSS_BLOCK) || held.is(Items.VINE)) {
                 return HypostasisElement.DENDRO;
             }
-            if (held.is(Items.REDSTONE) || held.is(Items.REDSTONE_BLOCK) || held.is(Items.LIGHTNING_ROD) || held.is(Items.TRIDENT)) {
+            if (held.is(Items.REDSTONE) || held.is(Items.REDSTONE_BLOCK)
+                    || Items.LIGHTNING_ROD.asList().contains(held.getItem()) || held.is(Items.TRIDENT)) {
                 return HypostasisElement.ELECTRO;
             }
             if (held.is(ItemTags.PICKAXES) || held.is(ItemTags.AXES) || held.is(Items.MACE)) {

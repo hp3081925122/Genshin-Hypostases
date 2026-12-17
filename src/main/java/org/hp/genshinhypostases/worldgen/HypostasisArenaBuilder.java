@@ -155,7 +155,7 @@ public final class HypostasisArenaBuilder {
                     yield new FloorCell(Blocks.DEEPSLATE_TILES.defaultBlockState(), Blocks.DEEPSLATE_BRICKS.defaultBlockState());
                 }
                 if (onInnerRing || onMidRing || onOrthoAxis || (onDiagAxis && r <= 9.6D)) {
-                    BlockState glass = ((adx + adz) % 2 == 0 ? Blocks.PURPLE_STAINED_GLASS : Blocks.MAGENTA_STAINED_GLASS).defaultBlockState();
+                    BlockState glass = ((adx + adz) % 2 == 0 ? Blocks.STAINED_GLASS.purple() : Blocks.STAINED_GLASS.magenta()).defaultBlockState();
                     yield new FloorCell(glass, Blocks.OCHRE_FROGLIGHT.defaultBlockState());
                 }
                 if (Math.abs(r - 7.0D) <= 0.55D && (adx == 0 || adz == 0 || adx == adz)) {
@@ -176,7 +176,7 @@ public final class HypostasisArenaBuilder {
                 }
                 boolean windSwirl = r >= 2.2D && r <= 12.6D && Math.abs(spiral - 1.5D) < 0.30D;
                 if (onInnerRing || onMidRing || windSwirl) {
-                    BlockState glass = ((adx + adz) % 2 == 0 ? Blocks.CYAN_STAINED_GLASS : Blocks.LIGHT_BLUE_STAINED_GLASS).defaultBlockState();
+                    BlockState glass = ((adx + adz) % 2 == 0 ? Blocks.STAINED_GLASS.cyan() : Blocks.STAINED_GLASS.lightBlue()).defaultBlockState();
                     yield new FloorCell(glass, Blocks.SEA_LANTERN.defaultBlockState());
                 }
                 BlockState stone = r < 7.0D
@@ -193,7 +193,7 @@ public final class HypostasisArenaBuilder {
                 boolean geoDiamond = (manhattan == 5 || manhattan == 10 || manhattan == 14)
                         || (Math.max(adx, adz) == 7 && r <= 10.5D);
                 if (geoDiamond || onInnerRing) {
-                    BlockState glass = ((adx + adz) % 2 == 0 ? Blocks.YELLOW_STAINED_GLASS : Blocks.ORANGE_STAINED_GLASS).defaultBlockState();
+                    BlockState glass = ((adx + adz) % 2 == 0 ? Blocks.STAINED_GLASS.yellow() : Blocks.STAINED_GLASS.orange()).defaultBlockState();
                     yield new FloorCell(glass, Blocks.SHROOMLIGHT.defaultBlockState());
                 }
                 BlockState stone = ((dx + dz) & 1) == 0 ? Blocks.MUD_BRICKS.defaultBlockState() : Blocks.SMOOTH_SANDSTONE.defaultBlockState();
@@ -206,7 +206,7 @@ public final class HypostasisArenaBuilder {
                 // 雪山八角大雪花冰晶法阵
                 boolean chevron = (adx == 2 && adz >= 7 && adz <= 10) || (adz == 2 && adx >= 7 && adx <= 10);
                 if (onInnerRing || onOrthoAxis || onDiagAxis || chevron) {
-                    BlockState glass = ((adx + adz) % 2 == 0 ? Blocks.LIGHT_BLUE_STAINED_GLASS : Blocks.WHITE_STAINED_GLASS).defaultBlockState();
+                    BlockState glass = ((adx + adz) % 2 == 0 ? Blocks.STAINED_GLASS.lightBlue() : Blocks.STAINED_GLASS.white()).defaultBlockState();
                     yield new FloorCell(glass, Blocks.SEA_LANTERN.defaultBlockState());
                 }
                 BlockState iceFloor = r < 8.5D
@@ -225,8 +225,8 @@ public final class HypostasisArenaBuilder {
                 }
                 boolean flameVortex = r >= 2.2D && r <= 12.8D && Math.abs(flame - 1.0D) < 0.24D;
                 if (onInnerRing || onMidRing || flameVortex) {
-                    BlockState glass = (r < 6.5D ? Blocks.YELLOW_STAINED_GLASS
-                            : (((adx + adz) & 1) == 0 ? Blocks.ORANGE_STAINED_GLASS : Blocks.RED_STAINED_GLASS)).defaultBlockState();
+                    BlockState glass = (r < 6.5D ? Blocks.STAINED_GLASS.yellow()
+                            : (((adx + adz) & 1) == 0 ? Blocks.STAINED_GLASS.orange() : Blocks.STAINED_GLASS.red())).defaultBlockState();
                     yield new FloorCell(glass, Blocks.SHROOMLIGHT.defaultBlockState());
                 }
                 BlockState basalt = ((dx + dz) & 1) == 0
@@ -241,8 +241,8 @@ public final class HypostasisArenaBuilder {
                 // 海祇岛水月池水镜涟漪：齐平含水上半砖 + 湛蓝发光涟漪环（行走如履平地且泛起真实水面波光！）
                 if (onInnerRing || onMidRing || Math.abs(r - 12.0D) <= 0.52D) {
                     BlockState glass = ((adx + adz) & 1) == 0
-                            ? Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState()
-                            : Blocks.CYAN_STAINED_GLASS.defaultBlockState();
+                            ? Blocks.STAINED_GLASS.lightBlue().defaultBlockState()
+                            : Blocks.STAINED_GLASS.cyan().defaultBlockState();
                     yield new FloorCell(glass, Blocks.SEA_LANTERN.defaultBlockState());
                 }
                 if ((r > 5.2D && r < 8.8D) && ((adx + adz) & 1) == 0) {
@@ -266,8 +266,8 @@ public final class HypostasisArenaBuilder {
                 boolean floralSpiral = r >= 2.0D && r <= 12.6D && Math.abs(vine - 1.5D) < 0.28D;
                 if (onInnerRing || onMidRing || floralSpiral) {
                     BlockState glass = ((adx + adz) & 1) == 0
-                            ? Blocks.LIME_STAINED_GLASS.defaultBlockState()
-                            : Blocks.GREEN_STAINED_GLASS.defaultBlockState();
+                            ? Blocks.STAINED_GLASS.lime().defaultBlockState()
+                            : Blocks.STAINED_GLASS.green().defaultBlockState();
                     yield new FloorCell(glass, Blocks.VERDANT_FROGLIGHT.defaultBlockState());
                 }
                 BlockState floor = ((dx * 7 + dz * 3) % 5 == 0)
@@ -355,9 +355,9 @@ public final class HypostasisArenaBuilder {
                 BlockState layerRock = switch (dy % 5) {
                     case 0 -> Blocks.SMOOTH_RED_SANDSTONE.defaultBlockState();
                     case 1 -> Blocks.TERRACOTTA.defaultBlockState();
-                    case 2 -> Blocks.ORANGE_TERRACOTTA.defaultBlockState();
+                    case 2 -> Blocks.DYED_TERRACOTTA.orange().defaultBlockState();
                     case 3 -> Blocks.RED_SANDSTONE.defaultBlockState();
-                    default -> Blocks.BROWN_TERRACOTTA.defaultBlockState();
+                    default -> Blocks.DYED_TERRACOTTA.brown().defaultBlockState();
                 };
                 setIfInSlice(level, sliceBox, mpos.set(wx, cy + dy, wz), layerRock);
             }
@@ -444,7 +444,7 @@ public final class HypostasisArenaBuilder {
             int gx = cx + Mth.floor(dirX * 15.6D);
             int gz = cz + Mth.floor(dirZ * 15.6D);
             setIfInSlice(level, sliceBox, mp.set(gx, cy + 1, gz), Blocks.RAW_GOLD_BLOCK.defaultBlockState());
-            setIfInSlice(level, sliceBox, mp.set(gx, cy + 2, gz), Blocks.YELLOW_STAINED_GLASS.defaultBlockState());
+            setIfInSlice(level, sliceBox, mp.set(gx, cy + 2, gz), Blocks.STAINED_GLASS.yellow().defaultBlockState());
         }
     }
 
